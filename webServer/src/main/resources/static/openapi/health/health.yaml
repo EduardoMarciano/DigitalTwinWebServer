@@ -1,0 +1,53 @@
+#file: noinspection YAMLSchemaValidation
+openapi: 3.1.0
+info:
+  title: Digital Twin WebServer Health API
+  version: 0.0.1
+  description: Documentação do grupo de endpoints Health do webServer.
+servers:
+  - url: http://localhost:8080
+    description: Ambiente local via Docker Compose
+tags:
+  - name: Health
+    description: Verificação operacional da API.
+paths:
+  /api/health:
+    get:
+      tags:
+        - Health
+      summary: Verifica se a API está respondendo
+      description: Retorna um payload simples para validar disponibilidade da aplicação durante execuções experimentais.
+      operationId: getHealth
+      responses:
+        "200":
+          description: API respondendo normalmente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: "UP"
+                timestamp: "2026-05-12T21:30:00Z"
+                application: "digital-twin-web-server"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - application
+      properties:
+        status:
+          type: string
+          description: Estado atual da aplicação.
+          example: "UP"
+        timestamp:
+          type: string
+          format: date-time
+          description: Data e hora em que a resposta foi gerada.
+          example: "2026-05-12T21:30:00Z"
+        application:
+          type: string
+          description: Nome da aplicação.
+          example: "digital-twin-web-server"

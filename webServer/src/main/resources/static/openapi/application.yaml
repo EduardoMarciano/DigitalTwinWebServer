@@ -1,0 +1,19 @@
+#file: noinspection YAMLSchemaValidation
+openapi: 3.1.0
+info:
+  title: Digital Twin WebServer API
+  version: 0.0.1
+  description: API alvo usada como sistema controlado para os experimentos do gêmeos digital.
+servers:
+  - url: http://localhost:8080
+    description: Ambiente local via Docker Compose
+tags:
+  - name: Health
+    description: Endpoints de verificação operacional da API.
+paths:
+  /api/health:
+    $ref: "./health/health.yaml#/paths/~1api~1health"
+components:
+  schemas:
+    HealthResponse:
+      $ref: "./health/health.yaml#/components/schemas/HealthResponse"

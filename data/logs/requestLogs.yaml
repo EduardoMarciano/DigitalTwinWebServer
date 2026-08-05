@@ -1,0 +1,40 @@
+logs:
+  requests:
+    - request_id
+    - timestamp
+    - http_method
+    - route
+    - http_status
+    - duration_ms
+    - request_size_bytes
+
+  container:
+    - timestamp
+    - cpu_percent
+    - memory_usage_bytes
+
+metadata:
+  - scenario_id
+  - cpu_limit
+  - memory_limit_bytes
+
+dataset:
+  scenario:
+    - cpu_limit
+    - memory_limit_bytes
+
+  workload:
+    - requests_per_second
+    - avg_request_size_bytes
+    - std_request_size_bytes
+    - error_rate
+
+  system_state:
+    - cpu_percent_avg
+    - cpu_percent_std
+    - memory_usage_bytes_avg
+
+  network:
+    - latency_avg_ms
+    - latency_std_ms
+    - latency_p95_ms
