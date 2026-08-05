@@ -4,12 +4,10 @@ Este diretório contém a API Spring Boot usada como sistema-alvo do projeto. A 
 
 ## Configuração
 
-Crie o arquivo `.env` neste diretório:
+Copie `.env.example` para `.env` e substitua as senhas de exemplo:
 
-```dotenv
-DB_ROOT_PASSWORD=senha_root_local
-DB_USERNAME=digital_twin
-DB_PASSWORD=senha_local
+```bash
+cp .env.example .env
 ```
 
 ## Executar um cenário
@@ -36,6 +34,21 @@ O Dockerfile multi-stage compila e executa a aplicação com Amazon Corretto 25.
 
 O gerador de carga possui ciclo de vida e Compose próprios no diretório `../loadGenerator`. Depois de iniciar o cenário, siga as instruções em `loadGenerator/README.md` para gerar carga contra a API pela rede compartilhada `digital-twin-experiment`.
 
+## Coleta de métricas
+
+O cAdvisor utiliza um intervalo fixo de housekeeping de 1 segundo, com ajuste dinâmico desabilitado. O job `cadvisor` do Prometheus declara explicitamente um intervalo fixo de coleta de 1 segundo. Diferentemente do housekeeping do cAdvisor, o Prometheus não ajusta dinamicamente esse intervalo.
+
+```text
+cAdvisor housekeeping: 1s
+Prometheus scrape:      1s
+```
+
+Essa configuração mantém a coleta uniforme entre as execuções experimentais. O cAdvisor atualiza internamente as métricas a cada segundo, e o Prometheus persiste uma amostra a cada segundo.
+
+Os dados do Prometheus são armazenados no volume Docker nomeado `digital-twin-prometheus-data`, montado em `/prometheus` no contêiner. O volume é preservado quando os contêineres são interrompidos ou recriados. Para removê-lo intencionalmente, é necessário excluir o volume explicitamente.
+
+O Grafana utiliza o volume persistente `digital-twin-grafana-data`. O datasource Prometheus e o dashboard `Digital Twin / Web Server Overview` são provisionados automaticamente pelos arquivos versionados em `observability/grafana/`. O dashboard apresenta CPU, memória por réplica, memória total agregada e tráfego de rede do serviço `web-server`.
+
 ## Links
 
 API:
@@ -55,6 +68,14 @@ Prometheus:
 ```text
 http://localhost:9090
 ```
+
+Grafana:
+
+```text
+http://localhost:3000
+```
+
+As credenciais são definidas por `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD`. Quando essas variáveis não forem informadas, o ambiente local utiliza `admin` para ambos os campos.
 
 cAdvisor:
 

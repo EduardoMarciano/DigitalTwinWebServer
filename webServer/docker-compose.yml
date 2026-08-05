@@ -18,8 +18,8 @@ services:
   web-server:
     build: .
     container_name: digital-twin-web-server
-    cpus: ${SCENARIO_CPU_LIMIT_CORES:-1}
-    mem_limit: ${SCENARIO_MEMORY_LIMIT_BYTES:-536870912}
+    cpus: ${SCENARIO_CPU_LIMIT_CORES}
+    mem_limit: ${SCENARIO_MEMORY_LIMIT_BYTES}
     env_file:
       - .env
     environment:
@@ -39,8 +39,11 @@ services:
       - experiment-network
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
+    image: ghcr.io/google/cadvisor:v0.60.5
     container_name: digital-twin-cadvisor
+    command:
+      - "--allow_dynamic_housekeeping=false"
+      - "--housekeeping_interval=1s"
     ports:
       - "8081:8080"
     volumes:
@@ -54,18 +57,36 @@ services:
       - /dev/kmsg:/dev/kmsg
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.12.0
     container_name: digital-twin-prometheus
     ports:
       - "9090:9090"
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     depends_on:
       - cadvisor
 
+  grafana:
+    image: grafana/grafana:13.1.2
+    container_name: digital-twin-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
 volumes:
   prometheus-data:
+    name: digital-twin-prometheus-data
+  grafana-data:
+    name: digital-twin-grafana-data
 
 networks:
   experiment-network:
