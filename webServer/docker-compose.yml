@@ -18,17 +18,25 @@ services:
   web-server:
     build: .
     container_name: digital-twin-web-server
+    cpus: ${SCENARIO_CPU_LIMIT_CORES:-1}
+    mem_limit: ${SCENARIO_MEMORY_LIMIT_BYTES:-536870912}
     env_file:
       - .env
     environment:
       DB_URL: jdbc:mariadb://mariadb:3306/digital_twin
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
+      SPRING_CONFIG_IMPORT: optional:file:/config/scenario.yaml
+    volumes:
+      - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
     ports:
       - "8080:8080"
     depends_on:
       mariadb:
         condition: service_healthy
+    networks:
+      - default
+      - experiment-network
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
@@ -58,3 +66,7 @@ services:
 
 volumes:
   prometheus-data:
+
+networks:
+  experiment-network:
+    name: digital-twin-experiment

@@ -1,0 +1,13 @@
+services:
+  locust:
+    image: locustio/locust:2.44.0
+    container_name: digital-twin-locust
+    volumes:
+      - ./locustfile.py:/mnt/locust/locustfile.py:ro
+    networks:
+      - experiment-network
+
+networks:
+  experiment-network:
+    external: true
+    name: digital-twin-experiment

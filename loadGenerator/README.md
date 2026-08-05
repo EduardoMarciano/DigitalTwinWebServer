@@ -1,0 +1,38 @@
+# Load Generator
+
+Este diretório contém o Locust usado para gerar carga contra a API sem compartilhar o contêiner ou o ciclo de vida do sistema observado.
+
+## Pré-requisito
+
+Inicie primeiro um cenário da API. Esse processo cria a rede Docker compartilhada `digital-twin-experiment`:
+
+```bash
+cd ../webServer
+./run-scenario.sh r_01
+```
+
+## Executar a carga
+
+Em outro terminal:
+
+```bash
+cd ../loadGenerator
+./run-load-test.sh 10 2 5m 1
+```
+
+Os argumentos obrigatórios são:
+
+1. quantidade de usuários simultâneos;
+2. taxa de subida em usuários por segundo;
+3. duração, com sufixo `s`, `m` ou `h`;
+4. período desejado entre o início das requisições de cada usuário, em segundos.
+
+O exemplo executa 10 usuários, adiciona 2 usuários por segundo, mantém a carga por 5 minutos e tenta iniciar uma requisição por segundo para cada usuário. O teste é executado em modo headless e termina automaticamente.
+
+Para tentar duas requisições por segundo por usuário durante 30 segundos:
+
+```bash
+./run-load-test.sh 10 2 30s 0.5
+```
+
+O alvo é `http://web-server:8080/api/health`. O código HTTP e o campo `status` da resposta são validados pelo teste.

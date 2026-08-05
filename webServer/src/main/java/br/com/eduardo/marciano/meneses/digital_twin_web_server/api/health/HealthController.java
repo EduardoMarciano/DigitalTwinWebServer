@@ -1,6 +1,6 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.health;
 
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata.ApplicationMetadataProperties;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata.ApplicationProperties;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 
@@ -17,10 +17,14 @@ public class HealthController {
 	private Clock clock;
 
 	@Autowired
-	private ApplicationMetadataProperties applicationMetadata;
+	private ApplicationProperties applicationProperties;
 
 	@GetMapping
 	public HealthResponse health() {
-		return new HealthResponse("UP", OffsetDateTime.now(clock), applicationMetadata.name());
+		return new HealthResponse(
+				"UP",
+				OffsetDateTime.now(this.clock),
+				this.applicationProperties.application().metadata().name()
+		);
 	}
 }

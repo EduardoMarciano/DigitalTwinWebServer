@@ -1,0 +1,41 @@
+from locust import HttpUser, constant_pacing, events, task
+
+
+class HealthEndpointUser(HttpUser):
+    wait_time = constant_pacing(1)
+
+    @task
+    def get_health(self) -> None:
+        with self.client.get("/api/health", name="GET /api/health", catch_response=True) as response:
+            if response.status_code != 200:
+                response.failure(f"Expected HTTP 200, received {response.status_code}")
+                return
+
+            try:
+                response_body = response.json()
+            except ValueError:
+                response.failure("Response body is not valid JSON")
+                return
+
+            if response_body.get("status") != "UP":
+                response.failure("Response status is not UP")
+
+
+@events.init_command_line_parser.add_listener
+def add_request_period_argument(parser) -> None:
+    parser.add_argument(
+        "--request-period-seconds",
+        type=float,
+        required=True,
+        help="Target period in seconds between request starts for each virtual user.",
+    )
+
+
+@events.init.add_listener
+def configure_request_period(environment, **kwargs) -> None:
+    request_period_seconds = environment.parsed_options.request_period_seconds
+
+    if request_period_seconds <= 0:
+        raise ValueError("--request-period-seconds must be greater than zero")
+
+    HealthEndpointUser.wait_time = constant_pacing(request_period_seconds)
