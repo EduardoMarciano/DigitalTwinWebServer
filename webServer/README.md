@@ -15,20 +15,20 @@ cp .env.example .env
 O YAML do cenário é a fonte de verdade para os limites de CPU e memória e para a configuração carregada pelo Spring. O ID do cenário é um argumento obrigatório. Para iniciar o primeiro cenário regular (`r_01`):
 
 ```bash
-./run-scenario.sh r_01
+python run_scenario.py r_01
 ```
 
 O prefixo do ID determina automaticamente o grupo e o caminho do arquivo: `r` para regular, `g` para generalização e `e` para extrapolação. Exemplos:
 
 ```bash
-./run-scenario.sh r_03
-./run-scenario.sh g_02
-./run-scenario.sh e_01
+python run_scenario.py r_03
+python run_scenario.py g_02
+python run_scenario.py e_01
 ```
 
-O script usa a estrutura fixa em `data/scenarios`, lê `resources.cpu_limit_cores` e `resources.memory_limit_bytes`, passa os limites ao Docker Compose e monta o mesmo YAML em `/config/scenario.yaml`. A aplicação importa esse arquivo na inicialização. Os campos de réplicas e cache permanecem documentados no YAML, mas ainda não alteram a execução nesta etapa.
+O programa usa a estrutura fixa em `data/scenarios`, valida o YAML com `PyYAML`, lê `resources.cpu_limit_cores` e `resources.memory_limit_bytes`, passa os limites ao Docker Compose e monta o mesmo YAML em `/config/scenario.yaml`. A aplicação importa esse arquivo na inicialização. Os campos de réplicas e cache permanecem documentados no YAML, mas ainda não alteram a execução nesta etapa. Instale antes as dependências descritas no `README.md` da raiz.
 
-O Dockerfile multi-stage compila e executa a aplicação com Amazon Corretto 25. É necessário ter apenas Docker Engine com o plugin Docker Compose.
+O Dockerfile multi-stage compila e executa a aplicação com Amazon Corretto 25. Para a orquestração local, são necessários Python 3, as dependências fixadas em `requirements.txt`, Docker Engine e o plugin Docker Compose.
 
 ## Gerar carga com Locust
 

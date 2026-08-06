@@ -1,4 +1,20 @@
+import json
+from datetime import datetime, timezone
+
 from locust import HttpUser, constant_pacing, events, task
+
+
+EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
+
+
+def emit_experiment_event(event: str) -> None:
+    timestamp = datetime.now(timezone.utc)
+    payload = {
+        "event": event,
+        "timestamp": timestamp.isoformat().replace("+00:00", "Z"),
+        "timestamp_unix": timestamp.timestamp(),
+    }
+    print(f"{EVENT_PREFIX}{json.dumps(payload, separators=(',', ':'))}", flush=True)
 
 
 class HealthEndpointUser(HttpUser):
@@ -39,3 +55,13 @@ def configure_request_period(environment, **kwargs) -> None:
         raise ValueError("--request-period-seconds must be greater than zero")
 
     HealthEndpointUser.wait_time = constant_pacing(request_period_seconds)
+
+
+@events.test_start.add_listener
+def mark_test_start(environment, **kwargs) -> None:
+    emit_experiment_event("load_test_started")
+
+
+@events.test_stop.add_listener
+def mark_test_stop(environment, **kwargs) -> None:
+    emit_experiment_event("load_test_finished")

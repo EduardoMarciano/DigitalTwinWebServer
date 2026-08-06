@@ -8,7 +8,7 @@ Inicie primeiro um cenário da API. Esse processo cria a rede Docker compartilha
 
 ```bash
 cd ../webServer
-./run-scenario.sh r_01
+python run_scenario.py r_01
 ```
 
 ## Executar a carga
@@ -17,7 +17,7 @@ Em outro terminal:
 
 ```bash
 cd ../loadGenerator
-./run-load-test.sh 10 2 5m 1
+python run_load_test.py 10 2 5m 1
 ```
 
 Os argumentos obrigatórios são:
@@ -32,7 +32,7 @@ O exemplo executa 10 usuários, adiciona 2 usuários por segundo, mantém a carg
 Para tentar duas requisições por segundo por usuário durante 30 segundos:
 
 ```bash
-./run-load-test.sh 10 2 30s 0.5
+python run_load_test.py 10 2 30s 0.5
 ```
 
 O alvo é `http://web-server:8080/api/health`. O código HTTP e o campo `status` da resposta são validados pelo teste.
