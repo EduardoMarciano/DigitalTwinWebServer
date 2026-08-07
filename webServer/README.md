@@ -15,15 +15,15 @@ cp .env.example .env
 O YAML do cenário é a fonte de verdade para os limites de CPU e memória e para a configuração carregada pelo Spring. O ID do cenário é um argumento obrigatório. Para iniciar o primeiro cenário regular (`r_01`):
 
 ```bash
-python run_scenario.py r_01
+../.venv/bin/python run_scenario.py r_01
 ```
 
 O prefixo do ID determina automaticamente o grupo e o caminho do arquivo: `r` para regular, `g` para generalização e `e` para extrapolação. Exemplos:
 
 ```bash
-python run_scenario.py r_03
-python run_scenario.py g_02
-python run_scenario.py e_01
+../.venv/bin/python run_scenario.py r_03
+../.venv/bin/python run_scenario.py g_02
+../.venv/bin/python run_scenario.py e_01
 ```
 
 O programa usa a estrutura fixa em `data/scenarios`, valida o YAML com `PyYAML`, lê `resources.cpu_limit_cores` e `resources.memory_limit_bytes`, passa os limites ao Docker Compose e monta o mesmo YAML em `/config/scenario.yaml`. A aplicação importa esse arquivo na inicialização. Os campos de réplicas e cache permanecem documentados no YAML, mas ainda não alteram a execução nesta etapa. Instale antes as dependências descritas no `README.md` da raiz.

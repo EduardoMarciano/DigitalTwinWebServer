@@ -40,25 +40,6 @@ MEMORY_WORKING_SET_BYTES_QUERY = (
     'container_memory_working_set_bytes{'
     'container_label_com_docker_compose_service="web-server"}'
 )
-NETWORK_RECEIVE_BYTES_TOTAL_QUERY = (
-    'container_network_receive_bytes_total{'
-    'container_label_com_docker_compose_service="web-server"}'
-)
-NETWORK_TRANSMIT_BYTES_TOTAL_QUERY = (
-    'container_network_transmit_bytes_total{'
-    'container_label_com_docker_compose_service="web-server"}'
-)
-FILESYSTEM_READS_BYTES_TOTAL_QUERY = (
-    'container_fs_reads_bytes_total{'
-    'container_label_com_docker_compose_service="web-server"}'
-)
-FILESYSTEM_WRITES_BYTES_TOTAL_QUERY = (
-    'container_fs_writes_bytes_total{'
-    'container_label_com_docker_compose_service="web-server"}'
-)
-CONTAINER_LAST_SEEN_QUERY = (
-    'container_last_seen{container_label_com_docker_compose_service="web-server"}'
-)
 
 
 class ExperimentError(RuntimeError):
@@ -291,60 +272,10 @@ def collect_prometheus_data(
         started_event["timestamp"],
         finished_event["timestamp"],
     )
-    network_receive_bytes_total_count = collect_prometheus_metric(
-        prometheus_dir,
-        "network_receive_bytes_total",
-        NETWORK_RECEIVE_BYTES_TOTAL_QUERY,
-        start,
-        end,
-        started_event["timestamp"],
-        finished_event["timestamp"],
-    )
-    network_transmit_bytes_total_count = collect_prometheus_metric(
-        prometheus_dir,
-        "network_transmit_bytes_total",
-        NETWORK_TRANSMIT_BYTES_TOTAL_QUERY,
-        start,
-        end,
-        started_event["timestamp"],
-        finished_event["timestamp"],
-    )
-    filesystem_reads_bytes_total_count = collect_prometheus_metric(
-        prometheus_dir,
-        "filesystem_reads_bytes_total",
-        FILESYSTEM_READS_BYTES_TOTAL_QUERY,
-        start,
-        end,
-        started_event["timestamp"],
-        finished_event["timestamp"],
-    )
-    filesystem_writes_bytes_total_count = collect_prometheus_metric(
-        prometheus_dir,
-        "filesystem_writes_bytes_total",
-        FILESYSTEM_WRITES_BYTES_TOTAL_QUERY,
-        start,
-        end,
-        started_event["timestamp"],
-        finished_event["timestamp"],
-    )
-    container_last_seen_count = collect_prometheus_metric(
-        prometheus_dir,
-        "container_last_seen",
-        CONTAINER_LAST_SEEN_QUERY,
-        start,
-        end,
-        started_event["timestamp"],
-        finished_event["timestamp"],
-    )
 
     return {
         "cpu_usage_seconds_total": cpu_usage_seconds_total_count,
         "memory_working_set_bytes": memory_working_set_bytes_count,
-        "network_receive_bytes_total": network_receive_bytes_total_count,
-        "network_transmit_bytes_total": network_transmit_bytes_total_count,
-        "filesystem_reads_bytes_total": filesystem_reads_bytes_total_count,
-        "filesystem_writes_bytes_total": filesystem_writes_bytes_total_count,
-        "container_last_seen": container_last_seen_count,
     }
 
 
