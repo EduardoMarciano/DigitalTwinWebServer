@@ -24,12 +24,18 @@ EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
 SCENARIO_ID_PATTERN = re.compile(r"^[rge]_[0-9]{2}$")
 DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
+ALL_SCENARIO_IDS = tuple(
+    [f"r_{index:02d}" for index in range(1, 31)]
+    + [f"g_{index:02d}" for index in range(1, 7)]
+    + [f"e_{index:02d}" for index in range(1, 5)]
+)
 
 PROMETHEUS_URL = "http://localhost:9090"
 API_HEALTH_URL = "http://localhost:8080/api/health"
 
 READINESS_TIMEOUT_SECONDS = 300
 WARMUP_SECONDS = 60
+BETWEEN_SCENARIOS_WAIT_SECONDS = 60
 PROMETHEUS_STEP_SECONDS = 1
 
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
@@ -40,6 +46,16 @@ MEMORY_WORKING_SET_BYTES_QUERY = (
     'container_memory_working_set_bytes{'
     'container_label_com_docker_compose_service="web-server"}'
 )
+
+DIGITAL_TWIN_BANNER = r"""
+                         DIGITAL TWIN
+  ____  _       _ _        _   _____          _
+ |  _ \(_) __ _(_) |_ __ _| | |_   _|_      _(_)_ __
+ | | | | |/ _` | | __/ _` | |   | | \ \ /\ / / | '_ \
+ | |_| | | (_| | | || (_| | |   | |  \ V  V /| | | | |
+ |____/|_|\__, |_|\__\__,_|_|   |_|   \_/\_/ |_|_| |_|
+          |___/
+""".strip("\n")
 
 
 class ExperimentError(RuntimeError):
@@ -80,7 +96,10 @@ def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(
         description="Run a scenario and workload, then collect Prometheus data for the load interval."
     )
-    parser.add_argument("scenario_id", help="Scenario ID, such as r_01, g_02, or e_01.")
+    parser.add_argument(
+        "scenario_id",
+        help="Scenario ID, such as r_01, g_02, or e_01; use all to run every scenario.",
+    )
     parser.add_argument("users", type=positive_integer, help="Number of concurrent Locust users.")
     parser.add_argument("spawn_rate", type=positive_float, help="Locust users spawned per second.")
     parser.add_argument("duration", type=duration, help="Load duration with an s, m, or h suffix.")
@@ -90,8 +109,11 @@ def parse_arguments() -> argparse.Namespace:
         help="Target request period for each user.",
     )
     arguments = parser.parse_args()
-    if SCENARIO_ID_PATTERN.fullmatch(arguments.scenario_id) is None:
-        parser.error("scenario_id must use a format such as r_01, g_02, or e_01")
+    if (
+        arguments.scenario_id != "all"
+        and SCENARIO_ID_PATTERN.fullmatch(arguments.scenario_id) is None
+    ):
+        parser.error("scenario_id must be all or use a format such as r_01, g_02, or e_01")
     return arguments
 
 
@@ -101,6 +123,18 @@ def utc_now() -> datetime:
 
 def timestamp_text(timestamp: datetime) -> str:
     return timestamp.isoformat().replace("+00:00", "Z")
+
+
+def print_scenario_banner(scenario_id: str, position: int, total: int) -> None:
+    separator = "=" * 58
+    print(
+        f"\n{separator}\n"
+        f"{DIGITAL_TWIN_BANNER}\n\n"
+        f"Scenario: {scenario_id}\n"
+        f"Progress: {position}/{total}\n"
+        f"{separator}",
+        flush=True,
+    )
 
 
 def http_json(url: str, timeout: float = 10) -> dict[str, Any]:
@@ -402,16 +436,49 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
 
 def main() -> int:
     arguments = parse_arguments()
+    scenario_ids = (
+        ALL_SCENARIO_IDS if arguments.scenario_id == "all" else (arguments.scenario_id,)
+    )
+    output_dirs: list[Path] = []
+    failures: list[tuple[str, str]] = []
     try:
-        output_dir = run_experiment(arguments)
+        for position, scenario_id in enumerate(scenario_ids, start=1):
+            print_scenario_banner(scenario_id, position, len(scenario_ids))
+            scenario_arguments = argparse.Namespace(**vars(arguments))
+            scenario_arguments.scenario_id = scenario_id
+            try:
+                output_dirs.append(run_experiment(scenario_arguments))
+            except (ExperimentError, OSError, ValueError) as error:
+                if len(scenario_ids) == 1:
+                    raise
+                failures.append((scenario_id, str(error)))
+                print(f"Experiment {scenario_id} failed: {error}", file=sys.stderr)
+            if position < len(scenario_ids):
+                print(
+                    f"Environment destroyed. Waiting {BETWEEN_SCENARIOS_WAIT_SECONDS} "
+                    "seconds before the next scenario.",
+                    flush=True,
+                )
+                time.sleep(BETWEEN_SCENARIOS_WAIT_SECONDS)
     except (ExperimentError, OSError, ValueError) as error:
         print(f"Experiment failed: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Experiment interrupted.", file=sys.stderr)
         return 130
-    print(f"Experiment completed. Raw data: {output_dir}")
-    return 0
+    if failures:
+        print(
+            f"Batch completed with {len(output_dirs)} successful and "
+            f"{len(failures)} failed experiments. Raw data: data/raw/",
+            file=sys.stderr,
+        )
+        for scenario_id, reason in failures:
+            print(f"- {scenario_id}: {reason}", file=sys.stderr)
+    elif len(output_dirs) == 1:
+        print(f"Experiment completed. Raw data: {output_dirs[0]}")
+    else:
+        print(f"All {len(output_dirs)} experiments completed. Raw data: data/raw/")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

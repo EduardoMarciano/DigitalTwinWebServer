@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+import importlib
+import sys
+import types
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+
+class EventHook:
+    def add_listener(self, function):
+        return function
+
+
+fake_locust = types.ModuleType("locust")
+fake_locust.HttpUser = type("HttpUser", (), {})
+fake_locust.constant_pacing = lambda seconds: seconds
+fake_locust.events = SimpleNamespace(
+    init_command_line_parser=EventHook(),
+    init=EventHook(),
+    test_start=EventHook(),
+    test_stop=EventHook(),
+)
+fake_locust.task = lambda function: function
+sys.modules["locust"] = fake_locust
+locustfile = importlib.import_module("loadGenerator.locustfile")
+del sys.modules["locust"]
+
+
+class TestLocustFile:
+    def test_emits_a_machine_readable_experiment_marker(self, capsys) -> None:
+        locustfile.emit_experiment_event("load_test_started")
+
+        line = capsys.readouterr().out.strip()
+        assert line.startswith(locustfile.EVENT_PREFIX)
+        payload = json.loads(line.removeprefix(locustfile.EVENT_PREFIX))
+        assert payload["event"] == "load_test_started"
+        assert "timestamp" in payload
+        assert "timestamp_unix" in payload
+
+    def test_configures_the_requested_constant_pacing(self, monkeypatch) -> None:
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(request_period_seconds=0.5)
+        )
+        pacing = object()
+        observed: list[float] = []
+
+        def constant_pacing(seconds: float):
+            observed.append(seconds)
+            return pacing
+
+        monkeypatch.setattr(locustfile, "constant_pacing", constant_pacing)
+        locustfile.configure_request_period(environment)
+
+        assert observed == [0.5]
+        assert locustfile.HealthEndpointUser.wait_time is pacing
+
+    def test_rejects_a_non_positive_request_period(self) -> None:
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(request_period_seconds=0)
+        )
+        with pytest.raises(ValueError):
+            locustfile.configure_request_period(environment)
+
+    def test_health_task_rejects_an_unhealthy_response(self) -> None:
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"status": "DOWN"}
+        client = MagicMock()
+        client.get.return_value = nullcontext(response)
+        user = SimpleNamespace(client=client)
+
+        locustfile.HealthEndpointUser.get_health(user)
+
+        response.failure.assert_called_once_with("Response status is not UP")

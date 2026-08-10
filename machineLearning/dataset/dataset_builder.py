@@ -15,6 +15,11 @@ from typing import Any
 import pandas as pd
 import yaml
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+
+from machineLearning.configuration import DATASET_GROUPS
+
 
 WINDOW_SECONDS = 5
 
@@ -44,6 +49,12 @@ FIELD_NAMES = [
     "memory_usage_bytes_avg_t_plus_1",
 ]
 
+SCENARIO_GROUPS = {
+    "r": "regular",
+    "g": "generalization",
+    "e": "extrapolation",
+}
+
 
 class DatasetError(RuntimeError):
     pass
@@ -53,7 +64,7 @@ class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: python {self.prog} 06_08_2026", file=sys.stderr)
+        print(f"Example: .venv/bin/python {self.prog} 06_08_2026", file=sys.stderr)
         self.exit(2)
 
 
@@ -263,16 +274,21 @@ def write_dataset(path: Path, rows: list[dict[str, Any]]) -> None:
     dataset.to_csv(path, index=False, encoding="utf-8")
 
 
-def build_dataset(date: str) -> Path:
-    repository_directory = Path(__file__).resolve().parent.parent
+def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
+    if repository_directory is None:
+        repository_directory = Path(__file__).resolve().parent.parent.parent
     raw_directory = repository_directory / "data" / "raw"
-    output_directory = repository_directory / "dataset" / date
+    output_directory = repository_directory / "machineLearning" / "dataset" / date
     runs = discover_runs(raw_directory, date)
     if not runs:
         raise DatasetError(f"No raw executions found for {date}")
 
-    rows: list[dict[str, Any]] = []
-    included: list[str] = []
+    rows_by_group: dict[str, list[dict[str, Any]]] = {
+        group: [] for group in DATASET_GROUPS
+    }
+    included_by_group: dict[str, list[str]] = {
+        group: [] for group in DATASET_GROUPS
+    }
     skipped: list[dict[str, str]] = []
     for run_directory in runs:
         try:
@@ -280,21 +296,36 @@ def build_dataset(date: str) -> Path:
         except (DatasetError, KeyError, TypeError, ValueError) as error:
             skipped.append({"run_id": run_directory.name, "reason": str(error)})
             continue
-        rows.extend(execution_rows)
-        included.append(run_directory.name)
+        directory_match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
+        assert directory_match is not None
+        group = SCENARIO_GROUPS[directory_match.group("scenario")[0]]
+        rows_by_group[group].extend(execution_rows)
+        included_by_group[group].append(run_directory.name)
 
-    if not rows:
+    if not any(rows_by_group.values()):
         raise DatasetError(f"No valid dataset rows could be generated for {date}")
 
     output_directory.mkdir(parents=True, exist_ok=True)
-    write_dataset(output_directory / "dataset.csv", rows)
+    datasets: dict[str, dict[str, Any]] = {}
+    for group in DATASET_GROUPS:
+        dataset_file = f"{group}.csv"
+        dataset_path = output_directory / dataset_file
+        if not rows_by_group[group]:
+            if dataset_path.exists():
+                dataset_path.unlink()
+            continue
+        write_dataset(dataset_path, rows_by_group[group])
+        datasets[group] = {
+            "dataset_file": dataset_file,
+            "row_count": len(rows_by_group[group]),
+            "included_executions": included_by_group[group],
+        }
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "date": date,
         "window_seconds": WINDOW_SECONDS,
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-        "dataset_file": "dataset.csv",
-        "row_count": len(rows),
+        "datasets": datasets,
         "features": [
             "cpu_limit_cores",
             "memory_limit_bytes",
@@ -307,7 +338,6 @@ def build_dataset(date: str) -> Path:
             "cpu_usage_percent_std_t_plus_1",
             "memory_usage_bytes_avg_t_plus_1",
         ],
-        "included_executions": included,
         "skipped_executions": skipped,
     }
     (output_directory / "manifest.json").write_text(

@@ -122,25 +122,35 @@ def run_scenario(scenario_id: str) -> None:
             "(replicas are ignored at this stage).",
             flush=True,
         )
-        compose_process = subprocess.Popen(
-            [
-                "docker",
-                "compose",
-                "--project-directory",
-                str(web_server_dir),
-                "--env-file",
-                str(web_server_dir / ".env"),
-                "--env-file",
-                env_file.name,
-                "up",
-                "--build",
-            ]
-        )
+        compose_prefix = [
+            "docker",
+            "compose",
+            "--project-directory",
+            str(web_server_dir),
+            "--env-file",
+            str(web_server_dir / ".env"),
+            "--env-file",
+            env_file.name,
+        ]
+        destroy_command = [
+            *compose_prefix,
+            "down",
+            "--volumes",
+            "--remove-orphans",
+        ]
+        print("Removing any environment left by an earlier execution.", flush=True)
+        subprocess.run(destroy_command, check=True)
+        compose_process = subprocess.Popen([*compose_prefix, "up", "--build"])
         previous_sigint_handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             return_code = compose_process.wait()
         finally:
             signal.signal(signal.SIGINT, previous_sigint_handler)
+            print(
+                f"Destroying the isolated environment for {scenario_id}.",
+                flush=True,
+            )
+            subprocess.run(destroy_command, check=True)
 
         if return_code not in (0, 130):
             raise subprocess.CalledProcessError(return_code, compose_process.args)

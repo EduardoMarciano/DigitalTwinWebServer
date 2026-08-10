@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from machineLearning.data import WindowDataset
+from machineLearning.ridge import RidgeModel
+
+
+def window_dataset(group: str = "regular") -> WindowDataset:
+    static_features = np.asarray(
+        [[1.0, 512.0], [2.0, 1024.0], [3.0, 2048.0], [4.0, 3072.0]]
+    )
+    state_sequences = np.asarray(
+        [
+            [[1.0, 0.1, 100.0], [2.0, 0.2, 110.0]],
+            [[2.0, 0.2, 200.0], [3.0, 0.3, 210.0]],
+            [[3.0, 0.3, 300.0], [4.0, 0.4, 310.0]],
+            [[4.0, 0.4, 400.0], [5.0, 0.5, 410.0]],
+        ]
+    )
+    targets = np.asarray(
+        [[3.0, 0.3, 120.0], [4.0, 0.4, 220.0], [5.0, 0.5, 320.0], [6.0, 0.6, 420.0]]
+    )
+    return WindowDataset(
+        lookback_windows=2,
+        lookback_seconds=10,
+        identifiers=pd.DataFrame({"run_id": ["run_1"] * 4}),
+        static_features=static_features,
+        state_sequences=state_sequences,
+        targets=targets,
+        group=group,
+    )
+
+
+class TestRidgeModel:
+    def test_trains_and_predicts_all_targets(self) -> None:
+        dataset = window_dataset()
+        model = RidgeModel(alpha=1.0)
+
+        model.train(dataset)
+        predictions = model.predict(dataset)
+
+        assert predictions.shape == dataset.targets.shape
+        assert np.isfinite(predictions).all()
+        parameters = model.parameters()
+        assert parameters["fitted_parameters"] is True
+        assert parameters["alpha"] == 1.0
+        assert len(parameters["feature_names"]) == 8
+        assert np.asarray(parameters["coefficients"]).shape == (3, 8)
+
+    def test_uses_a_trained_model_on_another_scenario_group(self) -> None:
+        model = RidgeModel()
+        model.train(window_dataset("regular"))
+
+        predictions = model.predict(window_dataset("generalization"))
+
+        assert predictions.shape == (4, 3)
+
+    def test_prediction_requires_training(self) -> None:
+        with pytest.raises(RuntimeError):
+            RidgeModel().predict(window_dataset())
+
+    def test_rejects_a_different_prediction_lookback(self) -> None:
+        model = RidgeModel()
+        model.train(window_dataset())
+        incompatible = window_dataset()
+        object.__setattr__(incompatible, "lookback_windows", 1)
+
+        with pytest.raises(ValueError):
+            model.predict(incompatible)

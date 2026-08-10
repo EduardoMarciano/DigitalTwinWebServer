@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+
+"""Train and evaluate every implemented model for each temporal lookback."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+from time import perf_counter
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from machineLearning.data import DatasetError, load_window_datasets
+from machineLearning.dataset import build_dataset
+from machineLearning.moving_average import MovingAverageModel
+from machineLearning.persistence import PersistenceModel
+from machineLearning.random_forest import RandomForestModel
+from machineLearning.ridge import RidgeModel
+from machineLearning.xgboost_model import XGBoostModel
+from machineLearning.results import (
+    create_results_directory,
+    save_experiment_summary,
+    save_results,
+    utc_now,
+)
+
+
+DATE_PATTERN = re.compile(r"^[0-9]{2}_[0-9]{2}_[0-9]{4}$")
+MODEL_CLASSES = [
+    PersistenceModel,
+    MovingAverageModel,
+    RidgeModel,
+    RandomForestModel,
+    XGBoostModel,
+]
+
+
+def parse_date(value: str) -> str:
+    if DATE_PATTERN.fullmatch(value) is None:
+        raise argparse.ArgumentTypeError("must use the DD_MM_YYYY format")
+    try:
+        datetime.strptime(value, "%d_%m_%Y")
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a valid date in DD_MM_YYYY format") from error
+    return value
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run every implemented model for each temporal lookback."
+    )
+    parser.add_argument("date", type=parse_date, help="Dataset date in DD_MM_YYYY format.")
+    return parser.parse_args()
+
+
+def run(date: str) -> Path:
+    repository_directory = Path(__file__).resolve().parent.parent
+    build_dataset(date)
+    datasets_by_group = load_window_datasets(repository_directory, date)
+    if "regular" not in datasets_by_group:
+        raise DatasetError(
+            f"The regular dataset is required to train models for {date}"
+        )
+    regular_datasets = datasets_by_group["regular"]
+    training_id, results_directory = create_results_directory(
+        repository_directory / "machineLearning" / "results", date
+    )
+    started_at = utc_now()
+    summaries = []
+
+    for lookback_index, training_dataset in enumerate(regular_datasets):
+        for model_class in MODEL_CLASSES:
+            model = model_class()
+            started_counter = perf_counter()
+            model.train(training_dataset)
+            training_duration_seconds = perf_counter() - started_counter
+            for group, group_datasets in datasets_by_group.items():
+                evaluation_dataset = group_datasets[lookback_index]
+                evaluation_started_counter = perf_counter()
+                predictions = model.predict(evaluation_dataset)
+                summaries.append(
+                    save_results(
+                        results_directory,
+                        evaluation_dataset,
+                        model,
+                        predictions,
+                        training_duration_seconds
+                        + perf_counter()
+                        - evaluation_started_counter,
+                    )
+                )
+
+    manifest = {
+        "training_id": training_id,
+        "dataset_date": date,
+        "dataset_paths": {
+            group: f"machineLearning/dataset/{date}/{group}.csv"
+            for group in datasets_by_group
+        },
+        "training_dataset_group": "regular",
+        "evaluation_dataset_groups": list(datasets_by_group),
+        "models": [model_class.name for model_class in MODEL_CLASSES],
+        "lookbacks_seconds": [
+            dataset.lookback_seconds for dataset in regular_datasets
+        ],
+        "started_at": started_at,
+        "finished_at": utc_now(),
+        "status": "completed",
+    }
+    save_experiment_summary(results_directory, manifest, summaries)
+    return results_directory
+
+
+def main() -> int:
+    arguments = parse_arguments()
+    try:
+        output_directory = run(arguments.date)
+    except (DatasetError, OSError, ValueError) as error:
+        print(f"Machine learning run failed: {error}", file=sys.stderr)
+        return 1
+    print(f"Machine learning results generated: {output_directory}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

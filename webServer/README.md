@@ -30,6 +30,12 @@ O programa usa a estrutura fixa em `data/scenarios`, valida o YAML com `PyYAML`,
 
 O Dockerfile multi-stage compila e executa a aplicação com Amazon Corretto 25. Para a orquestração local, são necessários Python 3, as dependências fixadas em `requirements.txt`, Docker Engine e o plugin Docker Compose.
 
+Ao encerrar `run_scenario.py`, o ambiente é destruído com `docker compose down
+--volumes --remove-orphans`. Isso remove os contêineres e volumes da execução para
+que um cenário posterior não reutilize estado de MariaDB, Prometheus ou Grafana.
+A mesma limpeza é executada antes da subida, removendo eventuais resíduos de uma
+execução anterior interrompida.
+
 ## Gerar carga com Locust
 
 O gerador de carga possui ciclo de vida e Compose próprios no diretório `../loadGenerator`. Depois de iniciar o cenário, siga as instruções em `loadGenerator/README.md` para gerar carga contra a API pela rede compartilhada `digital-twin-experiment`.
@@ -45,9 +51,9 @@ Prometheus scrape:      1s
 
 Essa configuração mantém a coleta uniforme entre as execuções experimentais. O cAdvisor atualiza internamente as métricas a cada segundo, e o Prometheus persiste uma amostra a cada segundo.
 
-Os dados do Prometheus são armazenados no volume Docker nomeado `digital-twin-prometheus-data`, montado em `/prometheus` no contêiner. O volume é preservado quando os contêineres são interrompidos ou recriados. Para removê-lo intencionalmente, é necessário excluir o volume explicitamente.
+Os dados do Prometheus são armazenados durante o cenário no volume Docker nomeado `digital-twin-prometheus-data`, montado em `/prometheus` no contêiner. O encerramento de `run_scenario.py` remove esse volume depois que `run_experiment.py` exporta as séries para `data/raw/`.
 
-O Grafana utiliza o volume persistente `digital-twin-grafana-data`. O datasource Prometheus e o dashboard `Digital Twin / Web Server Overview` são provisionados automaticamente pelos arquivos versionados em `observability/grafana/`. O dashboard apresenta CPU, memória por réplica, memória total agregada e tráfego de rede do serviço `web-server`.
+O Grafana utiliza o volume `digital-twin-grafana-data` somente durante a execução do cenário; ele também é removido no encerramento. O datasource Prometheus e o dashboard `Digital Twin / Web Server Overview` são provisionados automaticamente pelos arquivos versionados em `observability/grafana/`. O dashboard apresenta CPU, memória por réplica, memória total agregada e tráfego de rede do serviço `web-server`.
 
 ## Links
 
