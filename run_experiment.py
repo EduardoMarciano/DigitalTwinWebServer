@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from machineLearning.split_protocol import REGULAR_EXECUTION_NUMBERS, regular_split
+
 
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
@@ -29,6 +31,7 @@ ALL_SCENARIO_IDS = tuple(
     + [f"g_{index:02d}" for index in range(1, 7)]
     + [f"e_{index:02d}" for index in range(1, 5)]
 )
+REGULAR_SCENARIO_IDS = tuple(f"r_{index:02d}" for index in range(1, 31))
 
 PROMETHEUS_URL = "http://localhost:9090"
 API_HEALTH_URL = "http://localhost:8080/api/health"
@@ -125,12 +128,15 @@ def timestamp_text(timestamp: datetime) -> str:
     return timestamp.isoformat().replace("+00:00", "Z")
 
 
-def print_scenario_banner(scenario_id: str, position: int, total: int) -> None:
+def print_scenario_banner(
+    scenario_id: str, position: int, total: int, execution_number: int = 1
+) -> None:
     separator = "=" * 58
     print(
         f"\n{separator}\n"
         f"{DIGITAL_TWIN_BANNER}\n\n"
         f"Scenario: {scenario_id}\n"
+        f"Execution: {execution_number}\n"
         f"Progress: {position}/{total}\n"
         f"{separator}",
         flush=True,
@@ -332,9 +338,13 @@ def create_output_dir(
     repository_dir: Path,
     scenario_id: str,
     started_at: datetime,
+    execution_number: int,
 ) -> tuple[str, Path]:
     local_started_at = started_at.astimezone()
-    run_id = f"{local_started_at.strftime('%d_%m_%Y_%H_%M')}_{scenario_id}"
+    run_id = (
+        f"{local_started_at.strftime('%d_%m_%Y_%H_%M')}_"
+        f"{scenario_id}_exec{execution_number}"
+    )
     output_dir = repository_dir / "data" / "raw" / scenario_id / run_id
     try:
         output_dir.mkdir(parents=True, exist_ok=False)
@@ -355,6 +365,17 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     return path
 
 
+def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]]:
+    """Expand regular scenarios into independent executions in a stable order."""
+    return [
+        (scenario_id, execution_number)
+        for scenario_id in scenario_ids
+        for execution_number in (
+            REGULAR_EXECUTION_NUMBERS if scenario_id in REGULAR_SCENARIO_IDS else (1,)
+        )
+    ]
+
+
 def run_experiment(arguments: argparse.Namespace) -> Path:
     repository_dir = Path(__file__).resolve().parent
     source_scenario_file = scenario_file(repository_dir, arguments.scenario_id)
@@ -363,6 +384,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         repository_dir,
         arguments.scenario_id,
         orchestrator_started_at,
+        arguments.execution_number,
     )
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
     scenario_process = subprocess.Popen(
@@ -397,9 +419,15 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         started_event, finished_event = run_load_generator(repository_dir, arguments)
         series_counts = collect_prometheus_data(output_dir, started_event, finished_event)
         metadata = {
-            "schema_version": 1,
+            "schema_version": 2,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
+            "execution_number": arguments.execution_number,
+            "regular_split": (
+                regular_split(arguments.scenario_id, arguments.execution_number)
+                if arguments.scenario_id.startswith("r_")
+                else None
+            ),
             "orchestrator_started_at": timestamp_text(orchestrator_started_at),
             "orchestrator_finished_at": timestamp_text(utc_now()),
             "warmup_seconds": WARMUP_SECONDS,
@@ -425,6 +453,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             {
                 "run_id": run_id,
                 "scenario_id": arguments.scenario_id,
+                "execution_number": arguments.execution_number,
                 "failed_at": timestamp_text(utc_now()),
                 "error": str(error),
             },
@@ -436,24 +465,28 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
 
 def main() -> int:
     arguments = parse_arguments()
-    scenario_ids = (
+    selected_scenario_ids = (
         ALL_SCENARIO_IDS if arguments.scenario_id == "all" else (arguments.scenario_id,)
     )
+    experiment_plan = build_experiment_plan(selected_scenario_ids)
     output_dirs: list[Path] = []
     failures: list[tuple[str, str]] = []
     try:
-        for position, scenario_id in enumerate(scenario_ids, start=1):
-            print_scenario_banner(scenario_id, position, len(scenario_ids))
+        for position, (scenario_id, execution_number) in enumerate(experiment_plan, start=1):
+            print_scenario_banner(
+                scenario_id, position, len(experiment_plan), execution_number
+            )
             scenario_arguments = argparse.Namespace(**vars(arguments))
             scenario_arguments.scenario_id = scenario_id
+            scenario_arguments.execution_number = execution_number
             try:
                 output_dirs.append(run_experiment(scenario_arguments))
             except (ExperimentError, OSError, ValueError) as error:
-                if len(scenario_ids) == 1:
+                if len(experiment_plan) == 1:
                     raise
                 failures.append((scenario_id, str(error)))
                 print(f"Experiment {scenario_id} failed: {error}", file=sys.stderr)
-            if position < len(scenario_ids):
+            if position < len(experiment_plan):
                 print(
                     f"Environment destroyed. Waiting {BETWEEN_SCENARIOS_WAIT_SECONDS} "
                     "seconds before the next scenario.",

@@ -8,6 +8,7 @@ import pandas as pd
 import yaml
 
 from machineLearning.dataset.dataset_builder import build_dataset
+from machineLearning.dataset.seed import COMBINED_EXTERNAL_SCENARIO_ORDER
 
 
 GROUP_SCENARIOS = {
@@ -29,9 +30,14 @@ def prometheus_document(values: list[list[float | str]]) -> dict[str, object]:
     }
 
 
-def create_raw_execution(repository_directory: Path, group: str, scenario_id: str) -> str:
+def create_raw_execution(
+    repository_directory: Path,
+    group: str,
+    scenario_id: str,
+    execution_number: int = 1,
+) -> str:
     date = "10_08_2026"
-    run_id = f"{date}_12_00_{scenario_id}"
+    run_id = f"{date}_12_00_{scenario_id}_exec{execution_number}"
     run_directory = repository_directory / "data" / "raw" / scenario_id / run_id
     prometheus_directory = run_directory / "prometheus"
     prometheus_directory.mkdir(parents=True)
@@ -46,6 +52,7 @@ def create_raw_execution(repository_directory: Path, group: str, scenario_id: st
             {
                 "run_id": run_id,
                 "scenario_id": scenario_id,
+                "execution_number": execution_number,
                 "load": {
                     "started_at": datetime.fromtimestamp(start, timezone.utc).isoformat(),
                     "finished_at": datetime.fromtimestamp(
@@ -141,3 +148,28 @@ class TestDatasetBuilder:
 
         assert regular.groupby("run_id").size().nunique() == 1
         assert not regular.duplicated(["run_id", "window_index"]).any()
+
+    def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
+        for scenario_id in ("r_01", "r_20", "r_15"):
+            for execution_number in (3, 1, 2):
+                create_raw_execution(
+                    tmp_path, "regular", scenario_id, execution_number
+                )
+
+        output_directory = build_dataset("10_08_2026", tmp_path)
+        regular = pd.read_csv(output_directory / "regular.csv")
+        ordered_runs = regular.drop_duplicates("run_id")[
+            ["scenario_id", "execution_number"]
+        ]
+
+        assert ordered_runs.to_records(index=False).tolist() == [
+            (scenario_id, execution_number)
+            for scenario_id in ("r_20", "r_15", "r_01")
+            for execution_number in (1, 2, 3)
+        ]
+
+    def test_exposes_the_selected_combined_external_order(self) -> None:
+        assert COMBINED_EXTERNAL_SCENARIO_ORDER == (
+            "e_02", "g_04", "g_03", "e_03", "g_06",
+            "e_01", "e_04", "g_05", "g_01", "g_02",
+        )

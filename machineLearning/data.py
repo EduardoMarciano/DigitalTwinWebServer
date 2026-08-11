@@ -19,6 +19,7 @@ from machineLearning.configuration import (
     TARGET_COLUMNS,
     WINDOW_SECONDS,
 )
+from machineLearning.split_protocol import REGULAR_SPLITS, regular_split
 
 
 class DatasetError(RuntimeError):
@@ -146,12 +147,52 @@ def load_window_datasets(
     available_groups = [group for group in DATASET_GROUPS if group in datasets]
     if not available_groups:
         raise DatasetError(f"Dataset manifest contains no datasets for {date}")
-    return {
-        group: create_window_datasets(
-            _read_source_dataset(repository_directory, date, group), group
-        )
-        for group in available_groups
+    loaded: dict[str, list[WindowDataset]] = {}
+    for group in available_groups:
+        frame = _read_source_dataset(repository_directory, date, group)
+        if group != "regular":
+            loaded[group] = create_window_datasets(frame, group)
+            continue
+        for split, split_frame in split_regular_runs(frame).items():
+            group_name = f"regular_{split}"
+            loaded[group_name] = create_window_datasets(split_frame, group_name)
+    return loaded
+
+
+def split_regular_runs(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Split complete runs, and reject inconsistent or overlapping run metadata."""
+    assignments: dict[str, str] = {}
+    scenario_executions: set[tuple[str, int]] = set()
+    for run_id, run_frame in frame.groupby("run_id", sort=False):
+        scenarios = run_frame["scenario_id"].astype(str).unique().tolist()
+        executions = run_frame["execution_number"].astype(int).unique().tolist()
+        if len(scenarios) != 1 or len(executions) != 1:
+            raise DatasetError(f"Run {run_id} has inconsistent scenario or execution metadata")
+        key = (scenarios[0], executions[0])
+        if key in scenario_executions:
+            raise DatasetError(f"Duplicate regular scenario execution: {key}")
+        scenario_executions.add(key)
+        assignments[str(run_id)] = regular_split(*key)
+
+    split_frames = {
+        split: frame[frame["run_id"].astype(str).map(assignments) == split].copy()
+        for split in REGULAR_SPLITS
     }
+    run_sets = {
+        split: set(split_frame["run_id"].astype(str))
+        for split, split_frame in split_frames.items()
+    }
+    for left_index, left in enumerate(REGULAR_SPLITS):
+        for right in REGULAR_SPLITS[left_index + 1 :]:
+            overlap = run_sets[left] & run_sets[right]
+            if overlap:
+                raise DatasetError(
+                    f"Regular split leakage between {left} and {right}: {sorted(overlap)}"
+                )
+    empty_splits = [split for split, split_frame in split_frames.items() if split_frame.empty]
+    if empty_splits:
+        raise DatasetError(f"Regular dataset has empty splits: {', '.join(empty_splits)}")
+    return split_frames
 
 
 def create_window_datasets(

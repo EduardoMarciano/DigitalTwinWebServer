@@ -30,7 +30,13 @@ def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
             SimpleNamespace(group=group, lookback_seconds=5),
             SimpleNamespace(group=group, lookback_seconds=10),
         ]
-        for group in ("regular", "generalization", "extrapolation")
+        for group in (
+            "regular_train",
+            "regular_validation",
+            "regular_test",
+            "generalization",
+            "extrapolation",
+        )
     }
 
 
@@ -94,19 +100,25 @@ class TestRunModels:
         output_directory = run_models.run("10_08_2026")
 
         assert output_directory == results_directory
-        assert RecordingModel.trained_groups == ["regular", "regular"]
+        assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
         assert RecordingModel.predicted_groups == [
-            "regular",
+            "regular_train",
+            "regular_validation",
+            "regular_test",
             "generalization",
             "extrapolation",
-            "regular",
+            "regular_train",
+            "regular_validation",
+            "regular_test",
             "generalization",
             "extrapolation",
         ]
         manifest = saved["manifest"]
-        assert manifest["training_dataset_group"] == "regular"
+        assert manifest["training_dataset_group"] == "regular_train"
         assert manifest["evaluation_dataset_groups"] == [
-            "regular",
+            "regular_train",
+            "regular_validation",
+            "regular_test",
             "generalization",
             "extrapolation",
         ]
@@ -114,13 +126,22 @@ class TestRunModels:
     def test_runs_only_regular_when_other_groups_have_no_data_for_the_date(
         self, monkeypatch, tmp_path: Path
     ) -> None:
-        regular_only = {"regular": grouped_datasets()["regular"]}
+        regular_only = {
+            group: grouped_datasets()[group]
+            for group in ("regular_train", "regular_validation", "regular_test")
+        }
         _, saved = configure_run(monkeypatch, tmp_path, regular_only)
         run_models.run("10_08_2026")
 
-        assert RecordingModel.trained_groups == ["regular", "regular"]
-        assert RecordingModel.predicted_groups == ["regular", "regular"]
-        assert saved["manifest"]["evaluation_dataset_groups"] == ["regular"]
+        assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
+        assert RecordingModel.predicted_groups == [
+            "regular_train",
+            "regular_validation",
+            "regular_test",
+            "regular_train",
+            "regular_validation",
+            "regular_test",
+        ]
 
     def test_main_reports_a_dataset_failure(self, monkeypatch) -> None:
         monkeypatch.setattr(

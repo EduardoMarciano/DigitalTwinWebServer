@@ -19,6 +19,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from machineLearning.configuration import DATASET_GROUPS
+from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
 
 
 WINDOW_SECONDS = 5
@@ -26,7 +27,8 @@ WINDOW_SECONDS = 5
 DATE_PATTERN = re.compile(r"^[0-9]{2}_[0-9]{2}_[0-9]{4}$")
 
 RUN_DIRECTORY_PATTERN = re.compile(
-    r"^(?P<date>[0-9]{2}_[0-9]{2}_[0-9]{4})_[0-9]{2}_[0-9]{2}_(?P<scenario>[rge]_[0-9]{2})$"
+    r"^(?P<date>[0-9]{2}_[0-9]{2}_[0-9]{4})_[0-9]{2}_[0-9]{2}_"
+    r"(?P<scenario>[rge]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)$"
 )
 
 CPU_FILE = "cpu_usage_seconds_total.json"
@@ -36,6 +38,7 @@ MEMORY_FILE = "memory_working_set_bytes.json"
 FIELD_NAMES = [
     "run_id",
     "scenario_id",
+    "execution_number",
     "window_index",
     "window_start_timestamp",
     "window_end_timestamp",
@@ -202,10 +205,13 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     load = required_mapping(metadata, "load", metadata_path)
 
     scenario_id = directory_match.group("scenario")
+    execution_number = int(directory_match.group("execution"))
     if metadata.get("run_id") != run_directory.name:
         raise DatasetError("run_id does not match the run directory")
     if metadata.get("scenario_id") != scenario_id or scenario.get("id") != scenario_id:
         raise DatasetError("scenario_id is inconsistent between directory, metadata, and YAML")
+    if metadata.get("execution_number") != execution_number:
+        raise DatasetError("execution_number is inconsistent between directory and metadata")
 
     start = datetime.fromisoformat(str(load["started_at"]).replace("Z", "+00:00")).timestamp()
     end = datetime.fromisoformat(str(load["finished_at"]).replace("Z", "+00:00")).timestamp()
@@ -237,6 +243,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
             {
                 "run_id": run_directory.name,
                 "scenario_id": scenario_id,
+                "execution_number": execution_number,
                 "window_index": index,
                 "window_start_timestamp": iso_timestamp(window_start),
                 "window_end_timestamp": iso_timestamp(window_start + WINDOW_SECONDS),
@@ -305,6 +312,12 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
     if not any(rows_by_group.values()):
         raise DatasetError(f"No valid dataset rows could be generated for {date}")
 
+    for group in DATASET_GROUPS:
+        rows_by_group[group] = order_dataset_rows(rows_by_group[group], group)
+        included_by_group[group] = list(
+            dict.fromkeys(str(row["run_id"]) for row in rows_by_group[group])
+        )
+
     output_directory.mkdir(parents=True, exist_ok=True)
     datasets: dict[str, dict[str, Any]] = {}
     for group in DATASET_GROUPS:
@@ -321,9 +334,12 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
             "included_executions": included_by_group[group],
         }
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "date": date,
         "window_seconds": WINDOW_SECONDS,
+        "scenario_order": {
+            group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in DATASET_GROUPS
+        },
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "datasets": datasets,
         "features": [

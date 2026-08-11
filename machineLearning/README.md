@@ -7,8 +7,8 @@ Este diretório contém os modelos de previsão de próximo estado do servidor.
 O pipeline possui quatro etapas diretas:
 
 1. `dataset/dataset_builder.py` reconstrói somente os grupos que possuem execuções válidas na data a partir de `data/raw/`;
-2. `data.py` carrega os arquivos disponíveis e transforma cada um em cinco datasets com lookbacks de 1, 2, 4, 8 e 16 janelas;
-3. `run_models.py` exige o dataset regular para treino e chama `predict()` separadamente em cada grupo disponível;
+2. `data.py` atribui runs regulares inteiros aos splits determinísticos de treino, validação e teste e transforma cada grupo em cinco datasets com lookbacks de 1, 2, 4, 8 e 16 janelas;
+3. `run_models.py` treina exclusivamente em `regular_train` e chama `predict()` separadamente nos splits regulares e nos grupos externos disponíveis;
 4. `results.py` salva parâmetros, previsões, métricas e resumos.
 
 Cada modelo fica isolado em seu próprio diretório e implementa necessariamente:
@@ -50,7 +50,9 @@ machineLearning/results/<dataset_date>/<training_id>/
     ├── 5_seconds/
     │   ├── persistence/
     │   │   ├── parameters.json
-    │   │   ├── regular/
+    │   │   ├── regular_train/
+    │   │   ├── regular_validation/
+    │   │   ├── regular_test/
     │   │   ├── generalization/
     │   │   └── extrapolation/
     │   ├── moving_average/

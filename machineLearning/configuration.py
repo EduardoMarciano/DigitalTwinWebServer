@@ -10,6 +10,7 @@ DATASET_GROUPS = ["regular", "generalization", "extrapolation"]
 IDENTIFIER_COLUMNS = [
     "run_id",
     "scenario_id",
+    "execution_number",
     "window_index",
     "window_start_timestamp",
     "window_end_timestamp",

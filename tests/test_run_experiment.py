@@ -75,8 +75,11 @@ class TestRunExperiment:
         return_code = run_experiment.main()
 
         assert return_code == 0
-        assert executed == list(run_experiment.ALL_SCENARIO_IDS)
-        assert waits == [run_experiment.BETWEEN_SCENARIOS_WAIT_SECONDS] * 39
+        assert len(executed) == 100
+        assert executed[:3] == ["r_01"] * 3
+        assert executed[87:90] == ["r_30"] * 3
+        assert executed[90:] == list(run_experiment.ALL_SCENARIO_IDS[30:])
+        assert waits == [run_experiment.BETWEEN_SCENARIOS_WAIT_SECONDS] * 99
 
     def test_batch_continues_after_an_experiment_failure(self, monkeypatch) -> None:
         completed: list[str] = []
@@ -94,4 +97,4 @@ class TestRunExperiment:
         return_code = run_experiment.main()
 
         assert return_code == 1
-        assert completed == ["r_01", "r_03"]
+        assert completed == ["r_01"] * 3 + ["r_03"] * 3

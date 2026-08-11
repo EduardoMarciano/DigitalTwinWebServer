@@ -61,11 +61,11 @@ def run(date: str) -> Path:
     repository_directory = Path(__file__).resolve().parent.parent
     build_dataset(date)
     datasets_by_group = load_window_datasets(repository_directory, date)
-    if "regular" not in datasets_by_group:
+    if "regular_train" not in datasets_by_group:
         raise DatasetError(
             f"The regular dataset is required to train models for {date}"
         )
-    regular_datasets = datasets_by_group["regular"]
+    regular_datasets = datasets_by_group["regular_train"]
     training_id, results_directory = create_results_directory(
         repository_directory / "machineLearning" / "results", date
     )
@@ -98,10 +98,16 @@ def run(date: str) -> Path:
         "training_id": training_id,
         "dataset_date": date,
         "dataset_paths": {
-            group: f"machineLearning/dataset/{date}/{group}.csv"
+            group: (
+                f"machineLearning/dataset/{date}/regular.csv"
+                if group.startswith("regular_")
+                else f"machineLearning/dataset/{date}/{group}.csv"
+            )
             for group in datasets_by_group
         },
-        "training_dataset_group": "regular",
+        "training_dataset_group": "regular_train",
+        "model_selection_dataset_group": "regular_validation",
+        "held_out_regular_test_group": "regular_test",
         "evaluation_dataset_groups": list(datasets_by_group),
         "models": [model_class.name for model_class in MODEL_CLASSES],
         "lookbacks_seconds": [

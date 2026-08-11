@@ -4,8 +4,14 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
-from machineLearning.data import create_window_datasets, load_window_datasets
+from machineLearning.data import (
+    DatasetError,
+    create_window_datasets,
+    load_window_datasets,
+    split_regular_runs,
+)
 
 
 def source_frame(window_indices: list[int]) -> pd.DataFrame:
@@ -14,6 +20,7 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
         {
             "run_id": ["run_1"] * len(values),
             "scenario_id": ["r_01"] * len(values),
+            "execution_number": [1] * len(values),
             "window_index": window_indices,
             "window_start_timestamp": [f"start_{index}" for index in window_indices],
             "window_end_timestamp": [f"end_{index}" for index in window_indices],
@@ -53,7 +60,16 @@ class TestDataset:
         frame = source_frame([0, 1])
         groups = ["regular", "generalization", "extrapolation"]
         for group in groups:
-            frame.to_csv(dataset_directory / f"{group}.csv", index=False)
+            group_frame = frame
+            if group == "regular":
+                regular_runs = []
+                for execution_number in (1, 2, 3):
+                    run = frame.copy()
+                    run["execution_number"] = execution_number
+                    run["run_id"] = f"r_01_exec{execution_number}"
+                    regular_runs.append(run)
+                group_frame = pd.concat(regular_runs, ignore_index=True)
+            group_frame.to_csv(dataset_directory / f"{group}.csv", index=False)
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
@@ -62,7 +78,7 @@ class TestDataset:
                     "datasets": {
                         group: {
                             "dataset_file": f"{group}.csv",
-                            "row_count": len(frame),
+                            "row_count": 6 if group == "regular" else len(frame),
                         }
                         for group in groups
                     },
@@ -73,15 +89,26 @@ class TestDataset:
 
         datasets = load_window_datasets(tmp_path, "10_08_2026")
 
-        assert list(datasets) == groups
-        for group in groups:
-            assert datasets[group][0].group == group
+        assert list(datasets) == [
+            "regular_train",
+            "regular_validation",
+            "regular_test",
+            "generalization",
+            "extrapolation",
+        ]
 
     def test_loads_only_groups_described_by_the_manifest(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
-        frame.to_csv(dataset_directory / "regular.csv", index=False)
+        regular_runs = []
+        for execution_number in (1, 2, 3):
+            run = frame.copy()
+            run["execution_number"] = execution_number
+            run["run_id"] = f"r_01_exec{execution_number}"
+            regular_runs.append(run)
+        regular_frame = pd.concat(regular_runs, ignore_index=True)
+        regular_frame.to_csv(dataset_directory / "regular.csv", index=False)
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
@@ -90,7 +117,7 @@ class TestDataset:
                     "datasets": {
                         "regular": {
                             "dataset_file": "regular.csv",
-                            "row_count": len(frame),
+                            "row_count": len(regular_frame),
                         }
                     },
                 }
@@ -100,4 +127,37 @@ class TestDataset:
 
         datasets = load_window_datasets(tmp_path, "10_08_2026")
 
-        assert list(datasets) == ["regular"]
+        assert list(datasets) == [
+            "regular_train",
+            "regular_validation",
+            "regular_test",
+        ]
+
+    def test_rotates_complete_regular_runs_without_leakage(self) -> None:
+        runs = []
+        for scenario_number in (1, 11, 21):
+            for execution_number in (1, 2, 3):
+                frame = source_frame([0, 1])
+                frame["scenario_id"] = f"r_{scenario_number:02d}"
+                frame["execution_number"] = execution_number
+                frame["run_id"] = f"r_{scenario_number:02d}_exec{execution_number}"
+                runs.append(frame)
+
+        splits = split_regular_runs(pd.concat(runs, ignore_index=True))
+
+        assert {
+            split: set(split_frame["run_id"])
+            for split, split_frame in splits.items()
+        } == {
+            "train": {"r_01_exec1", "r_11_exec3", "r_21_exec2"},
+            "validation": {"r_01_exec2", "r_11_exec1", "r_21_exec3"},
+            "test": {"r_01_exec3", "r_11_exec2", "r_21_exec1"},
+        }
+
+    def test_rejects_duplicate_scenario_executions(self) -> None:
+        first = source_frame([0, 1])
+        second = source_frame([0, 1])
+        second["run_id"] = "another_run"
+
+        with pytest.raises(DatasetError, match="Duplicate regular scenario execution"):
+            split_regular_runs(pd.concat([first, second], ignore_index=True))
