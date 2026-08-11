@@ -104,3 +104,23 @@ Cada combinação de modelo e lookback contém `parameters.json`. Cada subdiret�
 Lookbacks sem nenhuma amostra em `regular_train` são ignorados antes da criação e
 do treinamento dos modelos. O `run_manifest.json` registra todos os lookbacks
 configurados, os efetivamente executados e os ignorados com sua justificativa.
+
+## Benchmark público
+
+As implementações também podem ser validadas, sem alterar suas classes, no dataset
+Jena Climate usado pelo tutorial oficial de séries temporais do TensorFlow. O
+adaptador usa temperatura, umidade relativa e pressão como sequência, seno/cosseno
+da hora como entradas auxiliares e prevê temperatura e pressão 24 horas à frente.
+O split é cronológico (70%/20%/10%), feito antes das janelas, e os resultados ficam
+separados dos experimentos do TCC:
+
+```bash
+.venv/bin/python machineLearning/benchmarks/jena_weather.py
+```
+
+Por padrão são usadas 6.000 janelas distribuídas ao longo de todo o período, sem
+alterar a sequência horária dentro de cada janela, com lookback de 24 horas e
+horizonte de 24 horas. Use `--horizon 1` para previsão da próxima hora e
+`--max-rows 0` para todas as janelas. O relatório compara MAE, RMSE, R² e MAE
+normalizado, além de calcular o ganho relativo sobre a persistência. O benchmark
+serve como verificação técnica; não substitui a avaliação nos dados do servidor.
