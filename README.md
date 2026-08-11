@@ -14,10 +14,13 @@ Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem 
 Crie um ambiente virtual e instale a dependência dos scripts de automação:
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 . .venv/bin/activate
 .venv/bin/python -m pip install -r requirements.txt
 ```
+
+O ambiente de machine learning é padronizado em Python 3.12, TensorFlow 2.19.1
+e `keras-tcn` 3.5.6. O arquivo `.python-version` registra a versão do Python.
 
 Para desenvolvimento e execução dos testes, instale também as dependências de
 desenvolvimento, que incluem as dependências principais:

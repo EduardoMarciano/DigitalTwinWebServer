@@ -7,6 +7,9 @@ O desvio padrão de CPU da janela atual permanece como feature de entrada, mas n
 é um target, pois janelas de cinco segundos contêm poucas amostras para estimar de
 forma robusta a dispersão futura.
 
+Todos os modelos e operações estocásticas usam a seed experimental centralizada
+`RANDOM_SEED = 312` para garantir reprodutibilidade.
+
 ## Fluxo
 
 O pipeline possui quatro etapas diretas:
@@ -23,22 +26,37 @@ model.train(dataset)
 predictions = model.predict(dataset.prediction_input())
 ```
 
+As implementações ficam agrupadas em `machineLearning/models/`, com um subpacote
+por técnica. A base compartilhada por GRU, LSTM e TCN fica em
+`models/temporal_neural.py`. Os testes espelham essa organização em
+`tests/machineLearning/models/`.
+
 `train()` recebe o `WindowDataset` completo somente para `regular_train`.
 `predict()` aceita exclusivamente `PredictionInput`, um objeto que contém features
 e identificadores, mas não expõe `targets`. A validação em tempo de execução rejeita
 um `WindowDataset` completo na inferência, impedindo acesso acidental ao gabarito de
 validação, teste, generalização ou extrapolação.
 
+Os modelos neurais usam `regular_validation` somente como `validation_data` para
+early stopping com paciência de 15 épocas e restauração dos melhores pesos. Os
+scalers continuam ajustados apenas em `regular_train`; `regular_test` e os grupos
+externos nunca participam do treinamento ou da escolha da época.
+
 Modelos implementados:
 
 - `PersistenceModel`;
 - `MovingAverageModel`.
-- `RidgeModel`, com padronização das features e regularização L2 (`alpha=1.0`).
-- `RandomForestModel`, com regressão multialvo nativa, 200 árvores e semente fixa.
-- `XGBoostModel`, com suporte multioutput nativo na estratégia `one_output_per_tree`, 200 árvores e semente fixa.
+- `RidgeModel`, com padronização das features e targets e regularização L2 (`alpha=1.0`).
+- `SVRModel`, com padronização das features e targets e um epsilon-SVR RBF por target.
+- `MLPModel`, implementado em Keras 3 com backend TensorFlow, suporte multialvo nativo e padronização separada de features e targets.
+- `GRUModel`, com camada recorrente GRU nativa do Keras.
+- `LSTMModel`, com camada recorrente LSTM nativa do Keras.
+- `TCNModel`, com convoluções causais dilatadas da biblioteca `keras-tcn`.
+- `RandomForestModel`, com regressão multialvo nativa, targets padronizados para equilibrar CPU e memória, 200 árvores e semente fixa.
+- `XGBoostModel`, com targets padronizados, suporte multioutput nativo na estratégia `one_output_per_tree`, 200 árvores e semente fixa.
 
 Os modelos usam as implementações nativas das bibliotecas sempre que elas preservam
-a semântica experimental: `Ridge`, `Pipeline` e `StandardScaler` do scikit-learn,
+a semântica experimental: `Ridge`, `SVR`, `MultiOutputRegressor`, `Pipeline` e `StandardScaler` do scikit-learn, além de Keras 3 com backend TensorFlow para os modelos neurais,
 multioutput nativo no `RandomForestRegressor` e no `XGBRegressor`. Os baselines de
 persistência e média móvel usam diretamente `numpy.copy` e `numpy.mean` sobre o
 lookback de cada amostra. Classes como `DummyRegressor` calculam constantes globais
@@ -68,6 +86,11 @@ machineLearning/results/<dataset_date>/<training_id>/
     │   │   └── extrapolation/
     │   ├── moving_average/
     │   ├── ridge/
+    │   ├── svr/
+    │   ├── mlp/
+    │   ├── gru/
+    │   ├── lstm/
+    │   ├── tcn/
     │   ├── random_forest/
     │   └── xgboost/
     ├── 10_seconds/

@@ -16,11 +16,16 @@ if __package__ in (None, ""):
 
 from machineLearning.data import DatasetError, load_window_datasets
 from machineLearning.dataset import build_dataset
-from machineLearning.moving_average import MovingAverageModel
-from machineLearning.persistence import PersistenceModel
-from machineLearning.random_forest import RandomForestModel
-from machineLearning.ridge import RidgeModel
-from machineLearning.xgboost_model import XGBoostModel
+from machineLearning.models.gru import GRUModel
+from machineLearning.models.lstm import LSTMModel
+from machineLearning.models.mlp import MLPModel
+from machineLearning.models.moving_average import MovingAverageModel
+from machineLearning.models.persistence import PersistenceModel
+from machineLearning.models.random_forest import RandomForestModel
+from machineLearning.models.ridge import RidgeModel
+from machineLearning.models.svr import SVRModel
+from machineLearning.models.tcn import TCNModel
+from machineLearning.models.xgboost import XGBoostModel
 from machineLearning.results import (
     create_results_directory,
     save_experiment_summary,
@@ -34,6 +39,11 @@ MODEL_CLASSES = [
     PersistenceModel,
     MovingAverageModel,
     RidgeModel,
+    SVRModel,
+    MLPModel,
+    GRUModel,
+    LSTMModel,
+    TCNModel,
     RandomForestModel,
     XGBoostModel,
 ]
@@ -88,7 +98,16 @@ def run(date: str) -> Path:
         for model_class in MODEL_CLASSES:
             model = model_class()
             started_counter = perf_counter()
-            model.train(training_dataset)
+            if getattr(model, "uses_validation_data", False):
+                validation_datasets = datasets_by_group.get("regular_validation")
+                validation_dataset = (
+                    validation_datasets[lookback_index]
+                    if validation_datasets is not None
+                    else None
+                )
+                model.train(training_dataset, validation_dataset)
+            else:
+                model.train(training_dataset)
             training_duration_seconds = perf_counter() - started_counter
             for group, group_datasets in datasets_by_group.items():
                 evaluation_dataset = group_datasets[lookback_index]

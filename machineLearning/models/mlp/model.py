@@ -1,0 +1,194 @@
+"""Keras multi-target MLP model for next-state prediction."""
+
+from __future__ import annotations
+
+import math
+import os
+
+os.environ.setdefault("KERAS_BACKEND", "tensorflow")
+os.environ.setdefault("TF_DETERMINISTIC_OPS", "1")
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
+import keras
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
+from machineLearning.configuration import RANDOM_SEED, TARGET_COLUMNS
+from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.features import flattened_features, temporal_feature_names
+
+
+class MLPModel:
+    """Fit a deterministic Keras feed-forward network to all targets."""
+
+    name = "mlp"
+    uses_validation_data = True
+
+    def __init__(
+        self,
+        hidden_layer_sizes: tuple[int, ...] = (64, 32),
+        activation: str = "relu",
+        learning_rate: float = 0.001,
+        epochs: int = 200,
+        batch_size: int = 32,
+        patience: int = 15,
+        random_state: int = RANDOM_SEED,
+    ) -> None:
+        if not hidden_layer_sizes or any(size <= 0 for size in hidden_layer_sizes):
+            raise ValueError("MLP hidden layers must contain positive sizes")
+        if not math.isfinite(learning_rate) or learning_rate <= 0:
+            raise ValueError("MLP learning rate must be a finite number greater than zero")
+        if epochs <= 0:
+            raise ValueError("MLP epochs must be greater than zero")
+        if batch_size <= 0:
+            raise ValueError("MLP batch_size must be greater than zero")
+        if patience <= 0:
+            raise ValueError("MLP patience must be greater than zero")
+
+        self.hidden_layer_sizes = tuple(hidden_layer_sizes)
+        self.activation = activation
+        self.learning_rate = float(learning_rate)
+        self.epochs = epochs
+        self.batch_size = batch_size
+        self.patience = patience
+        self.random_state = random_state
+        self._feature_scaler = StandardScaler()
+        self._target_scaler = StandardScaler()
+        self._model: keras.Model | None = None
+        self._lookback_windows: int | None = None
+        self._feature_names: list[str] = []
+        self._epochs_ran = 0
+        self._final_loss: float | None = None
+        self._early_stopping_monitor = "loss"
+        self._best_epoch: int | None = None
+        self._best_monitored_loss: float | None = None
+        self._stopped_early = False
+
+    def _build_model(self, feature_count: int) -> keras.Model:
+        keras.utils.set_random_seed(self.random_state)
+        inputs = keras.Input(shape=(feature_count,), name="features")
+        values = inputs
+        for index, units in enumerate(self.hidden_layer_sizes, start=1):
+            values = keras.layers.Dense(
+                units, activation=self.activation, name=f"hidden_{index}"
+            )(values)
+        outputs = keras.layers.Dense(len(TARGET_COLUMNS), name="next_state")(values)
+        model = keras.Model(inputs=inputs, outputs=outputs, name="mlp_next_state")
+        model.compile(
+            optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
+            loss="mean_squared_error",
+        )
+        return model
+
+    def train(
+        self,
+        dataset: WindowDataset,
+        validation_dataset: WindowDataset | None = None,
+    ) -> None:
+        if dataset.sample_count == 0:
+            raise ValueError("MLP requires at least one training sample")
+        if dataset.targets.ndim != 2 or dataset.targets.shape[0] != dataset.sample_count:
+            raise ValueError("MLP targets must be a two-dimensional sample matrix")
+        features = flattened_features(dataset, "MLP")
+        scaled_features = self._feature_scaler.fit_transform(features)
+        scaled_targets = self._target_scaler.fit_transform(dataset.targets)
+        validation_data: tuple[np.ndarray, np.ndarray] | None = None
+        if validation_dataset is not None and validation_dataset.sample_count > 0:
+            if validation_dataset.lookback_windows != dataset.lookback_windows:
+                raise ValueError("MLP validation lookback must match training")
+            validation_data = (
+                self._feature_scaler.transform(
+                    flattened_features(validation_dataset, "MLP validation")
+                ),
+                self._target_scaler.transform(validation_dataset.targets),
+            )
+            self._early_stopping_monitor = "val_loss"
+        else:
+            self._early_stopping_monitor = "loss"
+        self._model = self._build_model(scaled_features.shape[1])
+        early_stopping = keras.callbacks.EarlyStopping(
+            monitor=self._early_stopping_monitor,
+            patience=self.patience,
+            restore_best_weights=True,
+        )
+        history = self._model.fit(
+            scaled_features,
+            scaled_targets,
+            epochs=self.epochs,
+            batch_size=min(self.batch_size, dataset.sample_count),
+            shuffle=False,
+            validation_data=validation_data,
+            callbacks=[early_stopping],
+            verbose=0,
+        )
+        losses = history.history["loss"]
+        self._epochs_ran = len(losses)
+        self._final_loss = float(losses[-1])
+        self._best_epoch = int(early_stopping.best_epoch) + 1
+        self._best_monitored_loss = float(early_stopping.best)
+        self._stopped_early = self._epochs_ran < self.epochs
+        self._lookback_windows = dataset.lookback_windows
+        self._feature_names = temporal_feature_names(dataset.lookback_windows)
+
+    def predict(self, dataset: PredictionInput) -> np.ndarray:
+        dataset = require_prediction_input(dataset)
+        if self._model is None or self._lookback_windows is None:
+            raise RuntimeError("MLPModel must be trained before prediction")
+        if dataset.lookback_windows != self._lookback_windows:
+            raise ValueError("MLP prediction lookback must match training")
+        if dataset.sample_count == 0:
+            return np.empty((0, len(TARGET_COLUMNS)), dtype=float)
+        scaled_features = self._feature_scaler.transform(
+            flattened_features(dataset, "MLP")
+        )
+        scaled_predictions = self._model.predict(scaled_features, verbose=0)
+        return np.asarray(
+            self._target_scaler.inverse_transform(scaled_predictions), dtype=float
+        )
+
+    def parameters(self) -> dict[str, object]:
+        parameters: dict[str, object] = {
+            "model": self.name,
+            "library": "keras",
+            "keras_version": keras.__version__,
+            "backend": keras.backend.backend(),
+            "hidden_layer_sizes": list(self.hidden_layer_sizes),
+            "activation": self.activation,
+            "optimizer": "adam",
+            "loss": "mean_squared_error",
+            "learning_rate": self.learning_rate,
+            "epochs": self.epochs,
+            "batch_size": self.batch_size,
+            "early_stopping": True,
+            "early_stopping_patience": self.patience,
+            "restore_best_weights": True,
+            "shuffle": False,
+            "random_state": self.random_state,
+            "deterministic_operations": True,
+            "feature_scaling": "standard_scaler",
+            "target_scaling": "standard_scaler",
+            "multi_target_strategy": "native",
+            "fitted_parameters": self._model is not None,
+        }
+        if self._model is None:
+            return parameters
+        parameters.update(
+            {
+                "feature_names": self._feature_names,
+                "target_names": list(TARGET_COLUMNS),
+                "epochs_ran": self._epochs_ran,
+                "final_loss": self._final_loss,
+                "early_stopping_monitor": self._early_stopping_monitor,
+                "best_epoch": self._best_epoch,
+                "best_monitored_loss": self._best_monitored_loss,
+                "stopped_early": self._stopped_early,
+                "trainable_parameters": int(self._model.count_params()),
+                "layer_units": [
+                    len(self._feature_names),
+                    *self.hidden_layer_sizes,
+                    len(TARGET_COLUMNS),
+                ],
+            }
+        )
+        return parameters

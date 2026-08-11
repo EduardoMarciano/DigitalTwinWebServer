@@ -4,6 +4,7 @@ from __future__ import annotations
 
 
 WINDOW_SECONDS = 5
+RANDOM_SEED = 312
 LOOKBACK_WINDOWS = [1, 2, 4, 8, 16]
 DATASET_GROUPS = ["regular", "generalization", "extrapolation"]
 

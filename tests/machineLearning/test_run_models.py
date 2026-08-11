@@ -24,6 +24,21 @@ class RecordingModel:
         return np.empty((0, 2))
 
 
+class RecordingValidationModel(RecordingModel):
+    uses_validation_data = True
+    validation_groups: list[str | None] = []
+
+    def train(
+        self,
+        dataset: SimpleNamespace,
+        validation_dataset: SimpleNamespace | None = None,
+    ) -> None:
+        super().train(dataset)
+        self.validation_groups.append(
+            validation_dataset.group if validation_dataset is not None else None
+        )
+
+
 def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
     def dataset(group: str, lookback_windows: int, lookback_seconds: int, sample_count: int):
         prediction_input = SimpleNamespace(
@@ -59,6 +74,7 @@ def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
 def reset_recording_model() -> None:
     RecordingModel.trained_groups = []
     RecordingModel.predicted_groups = []
+    RecordingValidationModel.validation_groups = []
 
 
 def configure_run(monkeypatch, tmp_path: Path, datasets):
@@ -109,6 +125,11 @@ class TestRunModels:
             "persistence",
             "moving_average",
             "ridge",
+            "svr",
+            "mlp",
+            "gru",
+            "lstm",
+            "tcn",
             "random_forest",
             "xgboost",
         ]
@@ -183,6 +204,24 @@ class TestRunModels:
                 "lookback_seconds": 80,
                 "reason": "regular_train has no samples for this lookback",
             }
+        ]
+
+    def test_passes_only_regular_validation_to_models_that_use_it(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        datasets = grouped_datasets()
+        configure_run(monkeypatch, tmp_path, datasets)
+        monkeypatch.setattr(run_models, "MODEL_CLASSES", [RecordingValidationModel])
+
+        run_models.run("10_08_2026")
+
+        assert RecordingValidationModel.trained_groups == [
+            "regular_train",
+            "regular_train",
+        ]
+        assert RecordingValidationModel.validation_groups == [
+            "regular_validation",
+            "regular_validation",
         ]
 
     def test_runs_only_regular_when_other_groups_have_no_data_for_the_date(

@@ -1,0 +1,120 @@
+"""Scaled multi-target Support Vector Regression model."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from sklearn.multioutput import MultiOutputRegressor
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVR
+
+from machineLearning.configuration import TARGET_COLUMNS
+from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.features import flattened_features, temporal_feature_names
+
+
+class SVRModel:
+    """Fit one scaled epsilon-SVR per next-state target."""
+
+    name = "svr"
+
+    def __init__(
+        self,
+        kernel: str = "rbf",
+        c: float = 1.0,
+        epsilon: float = 0.1,
+        gamma: str | float = "scale",
+        tolerance: float = 0.001,
+    ) -> None:
+        if not kernel:
+            raise ValueError("SVR kernel must not be empty")
+        if not math.isfinite(c) or c <= 0:
+            raise ValueError("SVR C must be a finite number greater than zero")
+        if not math.isfinite(epsilon) or epsilon < 0:
+            raise ValueError("SVR epsilon must be a finite non-negative number")
+        if not math.isfinite(tolerance) or tolerance <= 0:
+            raise ValueError("SVR tolerance must be a finite number greater than zero")
+        if isinstance(gamma, float) and (not math.isfinite(gamma) or gamma <= 0):
+            raise ValueError("SVR gamma must be a finite number greater than zero")
+
+        self.kernel = kernel
+        self.c = float(c)
+        self.epsilon = float(epsilon)
+        self.gamma = gamma
+        self.tolerance = float(tolerance)
+        self._pipeline = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                (
+                    "regressor",
+                    MultiOutputRegressor(
+                        SVR(
+                            kernel=self.kernel,
+                            C=self.c,
+                            epsilon=self.epsilon,
+                            gamma=self.gamma,
+                            tol=self.tolerance,
+                        ),
+                        n_jobs=1,
+                    ),
+                ),
+            ]
+        )
+        self._target_scaler = StandardScaler()
+        self._lookback_windows: int | None = None
+        self._feature_names: list[str] = []
+
+    def train(self, dataset: WindowDataset) -> None:
+        if dataset.sample_count == 0:
+            raise ValueError("SVR requires at least one training sample")
+        if dataset.targets.ndim != 2 or dataset.targets.shape[0] != dataset.sample_count:
+            raise ValueError("SVR targets must be a two-dimensional sample matrix")
+        scaled_targets = self._target_scaler.fit_transform(dataset.targets)
+        self._pipeline.fit(flattened_features(dataset, "SVR"), scaled_targets)
+        self._lookback_windows = dataset.lookback_windows
+        self._feature_names = temporal_feature_names(dataset.lookback_windows)
+
+    def predict(self, dataset: PredictionInput) -> np.ndarray:
+        dataset = require_prediction_input(dataset)
+        if self._lookback_windows is None:
+            raise RuntimeError("SVRModel must be trained before prediction")
+        if dataset.lookback_windows != self._lookback_windows:
+            raise ValueError("SVR prediction lookback must match training")
+        if dataset.sample_count == 0:
+            return np.empty((0, len(TARGET_COLUMNS)), dtype=float)
+        scaled_predictions = self._pipeline.predict(flattened_features(dataset, "SVR"))
+        return np.asarray(
+            self._target_scaler.inverse_transform(scaled_predictions), dtype=float
+        )
+
+    def parameters(self) -> dict[str, object]:
+        parameters: dict[str, object] = {
+            "model": self.name,
+            "kernel": self.kernel,
+            "C": self.c,
+            "epsilon": self.epsilon,
+            "gamma": self.gamma,
+            "tolerance": self.tolerance,
+            "feature_scaling": "standard_scaler",
+            "target_scaling": "standard_scaler",
+            "multi_target_strategy": "one_svr_per_target",
+            "n_jobs": 1,
+            "fitted_parameters": self._lookback_windows is not None,
+        }
+        if self._lookback_windows is None:
+            return parameters
+        regressor = self._pipeline.named_steps["regressor"]
+        parameters.update(
+            {
+                "feature_names": self._feature_names,
+                "target_names": list(TARGET_COLUMNS),
+                "target_scaler_means": self._target_scaler.mean_.tolist(),
+                "target_scaler_scales": self._target_scaler.scale_.tolist(),
+                "support_vector_counts": [
+                    int(len(estimator.support_)) for estimator in regressor.estimators_
+                ],
+            }
+        )
+        return parameters
