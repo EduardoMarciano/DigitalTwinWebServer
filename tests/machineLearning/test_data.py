@@ -31,7 +31,6 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
             "cpu_usage_percent_std_t": values,
             "memory_usage_bytes_avg_t": values,
             "cpu_usage_percent_avg_t_plus_1": values,
-            "cpu_usage_percent_std_t_plus_1": values,
             "memory_usage_bytes_avg_t_plus_1": values,
         }
     )
@@ -43,6 +42,30 @@ class TestDataset:
 
         assert [dataset.lookback_windows for dataset in datasets] == [1, 2, 4, 8, 16]
         assert [dataset.sample_count for dataset in datasets] == [20, 19, 17, 13, 5]
+
+    def test_prediction_input_does_not_expose_targets(self) -> None:
+        dataset = create_window_datasets(source_frame([0, 1]))[0]
+
+        prediction_input = dataset.prediction_input()
+
+        assert not hasattr(prediction_input, "targets")
+        assert prediction_input.sample_count == dataset.sample_count
+
+    @pytest.mark.parametrize(
+        ("row_count", "expected_sample_counts"),
+        [
+            (3, [3, 2, 0, 0, 0]),
+            (6, [6, 5, 3, 0, 0]),
+            (10, [10, 9, 7, 3, 0]),
+            (13, [13, 12, 10, 6, 0]),
+        ],
+    )
+    def test_short_execution_keeps_only_feasible_lookbacks_non_empty(
+        self, row_count: int, expected_sample_counts: list[int]
+    ) -> None:
+        datasets = create_window_datasets(source_frame(list(range(row_count))))
+
+        assert [dataset.sample_count for dataset in datasets] == expected_sample_counts
 
     def test_does_not_create_sequences_across_a_gap(self) -> None:
         datasets = create_window_datasets(source_frame([0, 1, 3, 4]))

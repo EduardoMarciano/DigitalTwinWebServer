@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from machineLearning.data import WindowDataset
+from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.features import target_state_sequences
 
 
 class PersistenceModel:
@@ -20,10 +21,11 @@ class PersistenceModel:
             raise ValueError("Persistence requires three-dimensional state sequences")
         self._trained = True
 
-    def predict(self, dataset: WindowDataset) -> np.ndarray:
+    def predict(self, dataset: PredictionInput) -> np.ndarray:
+        dataset = require_prediction_input(dataset)
         if not self._trained:
             raise RuntimeError("PersistenceModel must be trained before prediction")
-        return dataset.state_sequences[:, -1, :].copy()
+        return target_state_sequences(dataset)[:, -1, :].copy()
 
     def parameters(self) -> dict[str, object]:
         return {

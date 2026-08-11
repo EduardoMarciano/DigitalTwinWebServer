@@ -40,6 +40,11 @@ def parse_arguments() -> argparse.Namespace:
         description="Start the web server using a versioned experimental scenario."
     )
     parser.add_argument("scenario_id", help="Scenario ID, such as r_03, g_02, or e_01.")
+    parser.add_argument(
+        "--grafana",
+        action="store_true",
+        help="Start the optional Grafana visualization service.",
+    )
     return parser.parse_args()
 
 
@@ -104,7 +109,7 @@ def format_cpu_limit(cpu_limit: float) -> str:
     return str(int(cpu_limit)) if cpu_limit.is_integer() else str(cpu_limit)
 
 
-def run_scenario(scenario_id: str) -> None:
+def run_scenario(scenario_id: str, enable_grafana: bool = False) -> None:
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
     scenario_file = resolve_scenario_file(repository_dir, scenario_id)
@@ -132,15 +137,21 @@ def run_scenario(scenario_id: str) -> None:
             "--env-file",
             env_file.name,
         ]
+        destroy_prefix = [*compose_prefix, "--profile", "grafana"]
+        up_prefix = (
+            [*compose_prefix, "--profile", "grafana"]
+            if enable_grafana
+            else compose_prefix
+        )
         destroy_command = [
-            *compose_prefix,
+            *destroy_prefix,
             "down",
             "--volumes",
             "--remove-orphans",
         ]
         print("Removing any environment left by an earlier execution.", flush=True)
         subprocess.run(destroy_command, check=True)
-        compose_process = subprocess.Popen([*compose_prefix, "up", "--build"])
+        compose_process = subprocess.Popen([*up_prefix, "up", "--build"])
         previous_sigint_handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             return_code = compose_process.wait()
@@ -159,7 +170,7 @@ def run_scenario(scenario_id: str) -> None:
 def main() -> int:
     arguments = parse_arguments()
     try:
-        run_scenario(arguments.scenario_id)
+        run_scenario(arguments.scenario_id, arguments.grafana)
     except ScenarioError as error:
         print(error, file=sys.stderr)
         return 1

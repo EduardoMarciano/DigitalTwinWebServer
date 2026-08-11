@@ -6,7 +6,7 @@ import numpy as np
 from xgboost import XGBRegressor
 
 from machineLearning.configuration import TARGET_COLUMNS
-from machineLearning.data import WindowDataset
+from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
 from machineLearning.features import flattened_features, temporal_feature_names
 
 
@@ -50,7 +50,8 @@ class XGBoostModel:
         self._lookback_windows = dataset.lookback_windows
         self._feature_names = temporal_feature_names(dataset.lookback_windows)
 
-    def predict(self, dataset: WindowDataset) -> np.ndarray:
+    def predict(self, dataset: PredictionInput) -> np.ndarray:
+        dataset = require_prediction_input(dataset)
         if self._lookback_windows is None:
             raise RuntimeError("XGBoostModel must be trained before prediction")
         if dataset.lookback_windows != self._lookback_windows:

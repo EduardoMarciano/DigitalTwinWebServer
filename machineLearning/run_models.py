@@ -71,8 +71,20 @@ def run(date: str) -> Path:
     )
     started_at = utc_now()
     summaries = []
+    executed_lookbacks_seconds: list[int] = []
+    skipped_lookbacks: list[dict[str, object]] = []
 
     for lookback_index, training_dataset in enumerate(regular_datasets):
+        if training_dataset.sample_count == 0:
+            skipped_lookbacks.append(
+                {
+                    "lookback_windows": training_dataset.lookback_windows,
+                    "lookback_seconds": training_dataset.lookback_seconds,
+                    "reason": "regular_train has no samples for this lookback",
+                }
+            )
+            continue
+        executed_lookbacks_seconds.append(training_dataset.lookback_seconds)
         for model_class in MODEL_CLASSES:
             model = model_class()
             started_counter = perf_counter()
@@ -81,7 +93,7 @@ def run(date: str) -> Path:
             for group, group_datasets in datasets_by_group.items():
                 evaluation_dataset = group_datasets[lookback_index]
                 evaluation_started_counter = perf_counter()
-                predictions = model.predict(evaluation_dataset)
+                predictions = model.predict(evaluation_dataset.prediction_input())
                 summaries.append(
                     save_results(
                         results_directory,
@@ -110,9 +122,11 @@ def run(date: str) -> Path:
         "held_out_regular_test_group": "regular_test",
         "evaluation_dataset_groups": list(datasets_by_group),
         "models": [model_class.name for model_class in MODEL_CLASSES],
-        "lookbacks_seconds": [
+        "configured_lookbacks_seconds": [
             dataset.lookback_seconds for dataset in regular_datasets
         ],
+        "lookbacks_seconds": executed_lookbacks_seconds,
+        "skipped_lookbacks": skipped_lookbacks,
         "started_at": started_at,
         "finished_at": utc_now(),
         "status": "completed",

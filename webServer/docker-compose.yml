@@ -69,6 +69,7 @@ services:
 
   grafana:
     image: grafana/grafana:13.1.2
+    profiles: ["grafana"]
     container_name: digital-twin-grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}

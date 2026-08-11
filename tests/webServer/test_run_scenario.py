@@ -64,12 +64,17 @@ class TestRunScenario:
         compose_process = MagicMock()
         compose_process.wait.return_value = 0
         compose_calls: list[tuple[list[str], bool]] = []
+        up_commands: list[list[str]] = []
 
         monkeypatch.setattr(
             run_scenario, "resolve_scenario_file", lambda root, scenario: Path("scenario.yaml")
         )
         monkeypatch.setattr(run_scenario, "load_scenario", lambda path, scenario: (1.0, 536870912))
-        monkeypatch.setattr(run_scenario.subprocess, "Popen", lambda command: compose_process)
+        monkeypatch.setattr(
+            run_scenario.subprocess,
+            "Popen",
+            lambda command: up_commands.append(command) or compose_process,
+        )
         monkeypatch.setattr(
             run_scenario.subprocess,
             "run",
@@ -83,6 +88,21 @@ class TestRunScenario:
             assert "--volumes" in command
             assert "--remove-orphans" in command
             assert check is True
+        assert "--profile" not in up_commands[0]
+
+    def test_enables_grafana_profile_only_for_up_when_requested(self, monkeypatch) -> None:
+        compose_process = MagicMock()
+        compose_process.wait.return_value = 0
+        up_commands = []
+        monkeypatch.setattr(run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml"))
+        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512))
+        monkeypatch.setattr(run_scenario.subprocess, "Popen", lambda command: up_commands.append(command) or compose_process)
+        monkeypatch.setattr(run_scenario.subprocess, "run", lambda *args, **kwargs: None)
+
+        run_scenario.run_scenario("r_01", enable_grafana=True)
+
+        assert "--profile" in up_commands[0]
+        assert "grafana" in up_commands[0]
 
     def test_raises_when_compose_exits_unsuccessfully(self, monkeypatch) -> None:
         compose_process = MagicMock(args=["docker", "compose"])
@@ -105,11 +125,11 @@ class TestRunScenario:
         ],
     )
     def test_main_handles_expected_failures(self, monkeypatch, error, expected) -> None:
-        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01"})())
-        monkeypatch.setattr(run_scenario, "run_scenario", lambda _: (_ for _ in ()).throw(error))
+        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False})())
+        monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: (_ for _ in ()).throw(error))
         assert run_scenario.main() == expected
 
     def test_main_returns_success(self, monkeypatch) -> None:
-        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01"})())
-        monkeypatch.setattr(run_scenario, "run_scenario", lambda _: None)
+        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False})())
+        monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: None)
         assert run_scenario.main() == 0

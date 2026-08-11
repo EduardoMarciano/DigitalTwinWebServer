@@ -21,14 +21,29 @@ class RecordingModel:
 
     def predict(self, dataset: SimpleNamespace) -> np.ndarray:
         self.predicted_groups.append(dataset.group)
-        return np.empty((0, 3))
+        return np.empty((0, 2))
 
 
 def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
+    def dataset(group: str, lookback_windows: int, lookback_seconds: int, sample_count: int):
+        prediction_input = SimpleNamespace(
+            group=group,
+            lookback_windows=lookback_windows,
+            lookback_seconds=lookback_seconds,
+            sample_count=sample_count,
+        )
+        return SimpleNamespace(
+            group=group,
+            lookback_windows=lookback_windows,
+            lookback_seconds=lookback_seconds,
+            sample_count=sample_count,
+            prediction_input=lambda: prediction_input,
+        )
+
     return {
         group: [
-            SimpleNamespace(group=group, lookback_seconds=5),
-            SimpleNamespace(group=group, lookback_seconds=10),
+            dataset(group, 1, 5, 1),
+            dataset(group, 2, 10, 1),
         ]
         for group in (
             "regular_train",
@@ -128,6 +143,46 @@ class TestRunModels:
             "regular_test",
             "generalization",
             "extrapolation",
+        ]
+        assert manifest["lookbacks_seconds"] == [5, 10]
+        assert manifest["skipped_lookbacks"] == []
+
+    def test_skips_every_lookback_without_training_samples(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        datasets = grouped_datasets()
+        for group_datasets in datasets.values():
+            group = group_datasets[0].group
+            prediction_input = SimpleNamespace(
+                group=group,
+                lookback_windows=16,
+                lookback_seconds=80,
+                sample_count=0,
+            )
+            group_datasets.append(
+                SimpleNamespace(
+                    group=group,
+                    lookback_windows=16,
+                    lookback_seconds=80,
+                    sample_count=0,
+                    prediction_input=lambda value=prediction_input: value,
+                )
+            )
+        _, saved = configure_run(monkeypatch, tmp_path, datasets)
+
+        run_models.run("10_08_2026")
+
+        assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
+        assert len(RecordingModel.predicted_groups) == 10
+        manifest = saved["manifest"]
+        assert manifest["configured_lookbacks_seconds"] == [5, 10, 80]
+        assert manifest["lookbacks_seconds"] == [5, 10]
+        assert manifest["skipped_lookbacks"] == [
+            {
+                "lookback_windows": 16,
+                "lookback_seconds": 80,
+                "reason": "regular_train has no samples for this lookback",
+            }
         ]
 
     def test_runs_only_regular_when_other_groups_have_no_data_for_the_date(

@@ -29,6 +29,10 @@ STATE_FEATURE_COLUMNS = [
 
 TARGET_COLUMNS = [
     "cpu_usage_percent_avg_t_plus_1",
-    "cpu_usage_percent_std_t_plus_1",
     "memory_usage_bytes_avg_t_plus_1",
+]
+
+TARGET_STATE_FEATURE_COLUMNS = [
+    "cpu_usage_percent_avg_t",
+    "memory_usage_bytes_avg_t",
 ]

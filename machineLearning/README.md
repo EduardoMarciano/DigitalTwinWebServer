@@ -2,6 +2,11 @@
 
 Este diretório contém os modelos de previsão de próximo estado do servidor.
 
+Os modelos predizem a média de uso de CPU e a média de memória da próxima janela.
+O desvio padrão de CPU da janela atual permanece como feature de entrada, mas não
+é um target, pois janelas de cinco segundos contêm poucas amostras para estimar de
+forma robusta a dispersão futura.
+
 ## Fluxo
 
 O pipeline possui quatro etapas diretas:
@@ -15,8 +20,14 @@ Cada modelo fica isolado em seu próprio diretório e implementa necessariamente
 
 ```python
 model.train(dataset)
-predictions = model.predict(dataset)
+predictions = model.predict(dataset.prediction_input())
 ```
+
+`train()` recebe o `WindowDataset` completo somente para `regular_train`.
+`predict()` aceita exclusivamente `PredictionInput`, um objeto que contém features
+e identificadores, mas não expõe `targets`. A validação em tempo de execução rejeita
+um `WindowDataset` completo na inferência, impedindo acesso acidental ao gabarito de
+validação, teste, generalização ou extrapolação.
 
 Modelos implementados:
 
@@ -66,3 +77,7 @@ machineLearning/results/<dataset_date>/<training_id>/
 ```
 
 Cada combinação de modelo e lookback contém `parameters.json`. Cada subdiretório de grupo contém `metrics.json` e, quando existem amostras, `predictions.csv`. O `summary.csv` inclui a coluna `dataset_group`, permitindo comparar diretamente os três regimes de avaliação.
+
+Lookbacks sem nenhuma amostra em `regular_train` são ignorados antes da criação e
+do treinamento dos modelos. O `run_manifest.json` registra todos os lookbacks
+configurados, os efetivamente executados e os ignorados com sua justificativa.

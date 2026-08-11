@@ -66,12 +66,12 @@ class TestResults:
         dataset = regression_dataset_factory()
         with pytest.raises(ValueError, match="returned predictions"):
             results.save_results(
-                tmp_path, dataset, ResultModel(), np.empty((1, 3)), 0.1
+                tmp_path, dataset, ResultModel(), np.empty((1, 2)), 0.1
             )
 
     def test_saves_an_insufficient_data_result(self, tmp_path: Path) -> None:
         dataset = SimpleNamespace(
-            targets=np.empty((0, 3)),
+            targets=np.empty((0, 2)),
             identifiers=None,
             sample_count=0,
             lookback_windows=4,
@@ -80,7 +80,7 @@ class TestResults:
         )
 
         summary = results.save_results(
-            tmp_path, dataset, ResultModel(), np.empty((0, 3)), 0.2
+            tmp_path, dataset, ResultModel(), np.empty((0, 2)), 0.2
         )
 
         assert summary["status"] == "insufficient_data"

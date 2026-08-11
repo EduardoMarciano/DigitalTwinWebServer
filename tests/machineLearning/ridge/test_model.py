@@ -21,7 +21,7 @@ def window_dataset(group: str = "regular") -> WindowDataset:
         ]
     )
     targets = np.asarray(
-        [[3.0, 0.3, 120.0], [4.0, 0.4, 220.0], [5.0, 0.5, 320.0], [6.0, 0.6, 420.0]]
+        [[3.0, 120.0], [4.0, 220.0], [5.0, 320.0], [6.0, 420.0]]
     )
     return WindowDataset(
         lookback_windows=2,
@@ -40,7 +40,7 @@ class TestRidgeModel:
         model = RidgeModel(alpha=1.0)
 
         model.train(dataset)
-        predictions = model.predict(dataset)
+        predictions = model.predict(dataset.prediction_input())
 
         assert predictions.shape == dataset.targets.shape
         assert np.isfinite(predictions).all()
@@ -48,18 +48,22 @@ class TestRidgeModel:
         assert parameters["fitted_parameters"] is True
         assert parameters["alpha"] == 1.0
         assert len(parameters["feature_names"]) == 8
-        assert np.asarray(parameters["coefficients"]).shape == (3, 8)
+        assert np.asarray(parameters["coefficients"]).shape == (2, 8)
 
     def test_uses_a_trained_model_on_another_scenario_group(self) -> None:
         model = RidgeModel()
         model.train(window_dataset("regular"))
 
-        predictions = model.predict(window_dataset("generalization"))
+        predictions = model.predict(window_dataset("generalization").prediction_input())
 
-        assert predictions.shape == (4, 3)
+        assert predictions.shape == (4, 2)
 
     def test_prediction_requires_training(self) -> None:
         with pytest.raises(RuntimeError):
+            RidgeModel().predict(window_dataset().prediction_input())
+
+    def test_prediction_rejects_a_dataset_that_exposes_targets(self) -> None:
+        with pytest.raises(TypeError, match="targets-free"):
             RidgeModel().predict(window_dataset())
 
     def test_rejects_a_different_prediction_lookback(self) -> None:
@@ -69,4 +73,4 @@ class TestRidgeModel:
         object.__setattr__(incompatible, "lookback_windows", 1)
 
         with pytest.raises(ValueError):
-            model.predict(incompatible)
+            model.predict(incompatible.prediction_input())

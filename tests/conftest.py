@@ -22,9 +22,7 @@ def regression_dataset_factory() -> Callable[[str], WindowDataset]:
             ),
             axis=1,
         )
-        targets = np.column_stack(
-            (base + 2, base * 0.1 + 0.1, 120.0 + base)
-        )
+        targets = np.column_stack((base + 2, 120.0 + base))
         return WindowDataset(
             lookback_windows=2,
             lookback_seconds=10,

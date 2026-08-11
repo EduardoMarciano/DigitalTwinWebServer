@@ -20,10 +20,27 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
         spawn_rate=2.0,
         duration="5m",
         request_period_seconds=1.0,
+        grafana=None,
     )
 
 
 class TestRunExperiment:
+    def test_dev_selects_one_scenario_from_each_group(self) -> None:
+        assert run_experiment.selected_scenario_ids("dev") == (
+            "r_01",
+            "g_01",
+            "e_01",
+        )
+        assert run_experiment.build_experiment_plan(
+            run_experiment.selected_scenario_ids("dev")
+        ) == [
+            ("r_01", 1),
+            ("r_01", 2),
+            ("r_01", 3),
+            ("g_01", 1),
+            ("e_01", 1),
+        ]
+
     @pytest.mark.parametrize("value", ["0", "01", "-1", "x"])
     def test_positive_integer_rejects_invalid_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
@@ -200,6 +217,31 @@ class TestRunExperiment:
         metadata = json.loads((output / "metadata.json").read_text())
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
+        assert metadata["grafana_enabled"] is False
+
+    def test_propagates_the_optional_grafana_flag(self, tmp_path: Path, monkeypatch) -> None:
+        source = tmp_path / "source.yaml"
+        source.write_text("scenario: {}\n")
+        output = tmp_path / "run"
+        output.mkdir()
+        commands = []
+        process = MagicMock()
+        monkeypatch.setattr(run_experiment, "scenario_file", lambda *args: source)
+        monkeypatch.setattr(run_experiment, "create_output_dir", lambda *args: ("run_id", output))
+        monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda command, **kwargs: commands.append(command) or process)
+        monkeypatch.setattr(run_experiment, "wait_until_ready", lambda *args: None)
+        monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
+        monkeypatch.setattr(run_experiment, "run_load_generator", lambda *args: ({"timestamp": "start", "timestamp_unix": 1}, {"timestamp": "end", "timestamp_unix": 2}))
+        monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {})
+        monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
+        item = arguments("g_01")
+        item.execution_number = 1
+        item.grafana = "grafana"
+
+        run_experiment.run_experiment(item)
+
+        assert commands[0][-1] == "--grafana"
+        assert json.loads((output / "metadata.json").read_text())["grafana_enabled"] is True
 
     def test_all_runs_the_complete_ordered_experimental_space(
         self, monkeypatch

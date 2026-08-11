@@ -15,7 +15,7 @@ def window_dataset() -> WindowDataset:
         identifiers=pd.DataFrame({"run_id": ["run_1"]}),
         static_features=np.asarray([[1.0, 512.0]]),
         state_sequences=np.asarray([[[1.0, 3.0, 5.0], [3.0, 5.0, 7.0]]]),
-        targets=np.asarray([[4.0, 6.0, 8.0]]),
+        targets=np.asarray([[4.0, 8.0]]),
     )
 
 
@@ -25,10 +25,10 @@ class TestMovingAverageModel:
         model = MovingAverageModel()
         model.train(dataset)
 
-        predictions = model.predict(dataset)
+        predictions = model.predict(dataset.prediction_input())
 
-        np.testing.assert_array_equal(predictions, [[2.0, 4.0, 6.0]])
+        np.testing.assert_array_equal(predictions, [[2.0, 6.0]])
 
     def test_prediction_requires_training(self) -> None:
         with pytest.raises(RuntimeError):
-            MovingAverageModel().predict(window_dataset())
+            MovingAverageModel().predict(window_dataset().prediction_input())

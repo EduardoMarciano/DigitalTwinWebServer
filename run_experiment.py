@@ -32,6 +32,8 @@ ALL_SCENARIO_IDS = tuple(
     + [f"e_{index:02d}" for index in range(1, 5)]
 )
 REGULAR_SCENARIO_IDS = tuple(f"r_{index:02d}" for index in range(1, 31))
+DEV_SCENARIO_IDS = ("r_01", "g_01", "e_01")
+SCENARIO_SELECTION_MODES = ("all", "dev")
 
 PROMETHEUS_URL = "http://localhost:9090"
 API_HEALTH_URL = "http://localhost:8080/api/health"
@@ -101,7 +103,10 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "scenario_id",
-        help="Scenario ID, such as r_01, g_02, or e_01; use all to run every scenario.",
+        help=(
+            "Scenario ID, such as r_01, g_02, or e_01; use dev for r_01, g_01, "
+            "and e_01, or all for every scenario."
+        ),
     )
     parser.add_argument("users", type=positive_integer, help="Number of concurrent Locust users.")
     parser.add_argument("spawn_rate", type=positive_float, help="Locust users spawned per second.")
@@ -111,12 +116,20 @@ def parse_arguments() -> argparse.Namespace:
         type=positive_float,
         help="Target request period for each user.",
     )
+    parser.add_argument(
+        "grafana",
+        nargs="?",
+        choices=("grafana",),
+        help="Optionally start Grafana for visualization.",
+    )
     arguments = parser.parse_args()
     if (
-        arguments.scenario_id != "all"
+        arguments.scenario_id not in SCENARIO_SELECTION_MODES
         and SCENARIO_ID_PATTERN.fullmatch(arguments.scenario_id) is None
     ):
-        parser.error("scenario_id must be all or use a format such as r_01, g_02, or e_01")
+        parser.error(
+            "scenario_id must be all, dev, or use a format such as r_01, g_02, or e_01"
+        )
     return arguments
 
 
@@ -376,6 +389,15 @@ def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]
     ]
 
 
+def selected_scenario_ids(selection: str) -> tuple[str, ...]:
+    """Resolve a scenario ID or a named batch selection."""
+    if selection == "all":
+        return ALL_SCENARIO_IDS
+    if selection == "dev":
+        return DEV_SCENARIO_IDS
+    return (selection,)
+
+
 def run_experiment(arguments: argparse.Namespace) -> Path:
     repository_dir = Path(__file__).resolve().parent
     source_scenario_file = scenario_file(repository_dir, arguments.scenario_id)
@@ -387,12 +409,15 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         arguments.execution_number,
     )
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
-    scenario_process = subprocess.Popen(
-        [
+    scenario_command = [
             sys.executable,
             str(repository_dir / "webServer" / "run_scenario.py"),
             arguments.scenario_id,
-        ],
+        ]
+    if arguments.grafana == "grafana":
+        scenario_command.append("--grafana")
+    scenario_process = subprocess.Popen(
+        scenario_command,
         cwd=repository_dir,
         start_new_session=True,
         text=True,
@@ -428,6 +453,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 if arguments.scenario_id.startswith("r_")
                 else None
             ),
+            "grafana_enabled": arguments.grafana == "grafana",
             "orchestrator_started_at": timestamp_text(orchestrator_started_at),
             "orchestrator_finished_at": timestamp_text(utc_now()),
             "warmup_seconds": WARMUP_SECONDS,
@@ -465,10 +491,9 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
 
 def main() -> int:
     arguments = parse_arguments()
-    selected_scenario_ids = (
-        ALL_SCENARIO_IDS if arguments.scenario_id == "all" else (arguments.scenario_id,)
+    experiment_plan = build_experiment_plan(
+        selected_scenario_ids(arguments.scenario_id)
     )
-    experiment_plan = build_experiment_plan(selected_scenario_ids)
     output_dirs: list[Path] = []
     failures: list[tuple[str, str]] = []
     try:

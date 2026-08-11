@@ -17,7 +17,7 @@ class TestRandomForestModel:
         model = RandomForestModel(n_estimators=10)
 
         model.train(dataset)
-        predictions = model.predict(dataset)
+        predictions = model.predict(dataset.prediction_input())
 
         assert predictions.shape == dataset.targets.shape
         assert np.isfinite(predictions).all()
@@ -36,10 +36,15 @@ class TestRandomForestModel:
         first.train(dataset)
         second.train(dataset)
 
-        np.testing.assert_array_equal(first.predict(dataset), second.predict(dataset))
+        prediction_input = dataset.prediction_input()
+        np.testing.assert_array_equal(
+            first.predict(prediction_input), second.predict(prediction_input)
+        )
 
     def test_prediction_requires_training(
         self, regression_dataset_factory: Callable[[str], WindowDataset]
     ) -> None:
         with pytest.raises(RuntimeError):
-            RandomForestModel(n_estimators=10).predict(regression_dataset_factory())
+            RandomForestModel(n_estimators=10).predict(
+                regression_dataset_factory().prediction_input()
+            )

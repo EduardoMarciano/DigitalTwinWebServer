@@ -48,7 +48,6 @@ FIELD_NAMES = [
     "cpu_usage_percent_std_t",
     "memory_usage_bytes_avg_t",
     "cpu_usage_percent_avg_t_plus_1",
-    "cpu_usage_percent_std_t_plus_1",
     "memory_usage_bytes_avg_t_plus_1",
 ]
 
@@ -253,7 +252,6 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "cpu_usage_percent_std_t": current["cpu_std"],
                 "memory_usage_bytes_avg_t": current["memory_avg"],
                 "cpu_usage_percent_avg_t_plus_1": target["cpu_avg"],
-                "cpu_usage_percent_std_t_plus_1": target["cpu_std"],
                 "memory_usage_bytes_avg_t_plus_1": target["memory_avg"],
             }
         )
@@ -334,7 +332,7 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
             "included_executions": included_by_group[group],
         }
     manifest = {
-        "schema_version": 3,
+        "schema_version": 4,
         "date": date,
         "window_seconds": WINDOW_SECONDS,
         "scenario_order": {
@@ -351,7 +349,6 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
         ],
         "targets": [
             "cpu_usage_percent_avg_t_plus_1",
-            "cpu_usage_percent_std_t_plus_1",
             "memory_usage_bytes_avg_t_plus_1",
         ],
         "skipped_executions": skipped,

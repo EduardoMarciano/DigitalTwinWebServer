@@ -56,6 +56,24 @@ extrapolação, totalizando 100 runs com os mesmos parâmetros de carga:
 .venv/bin/python run_experiment.py all 10 2 5m 1
 ```
 
+Para um lote reduzido de desenvolvimento, use `dev`. Essa seleção executa
+`r_01` três vezes, conforme o protocolo regular, e `g_01` e `e_01` uma vez cada,
+totalizando cinco runs:
+
+```bash
+.venv/bin/python run_experiment.py dev 10 2 5m 1
+```
+
+O Grafana é opcional e não é iniciado por padrão. Para habilitá-lo, acrescente
+`grafana` ao final de qualquer comando:
+
+```bash
+.venv/bin/python run_experiment.py dev 10 2 5m 1 grafana
+```
+
+Prometheus e cAdvisor continuam ativos independentemente dessa opção, pois são
+necessários para a coleta experimental.
+
 Antes de cada execução, o orquestrador imprime um banner `Digital Twin` com o ID,
 o número da execução e o progresso do lote. Essa saída
 pertence ao script de orquestração e não aos logs do contêiner da aplicação.

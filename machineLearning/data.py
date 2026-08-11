@@ -27,6 +27,20 @@ class DatasetError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class PredictionInput:
+    lookback_windows: int
+    lookback_seconds: int
+    identifiers: pd.DataFrame
+    static_features: np.ndarray
+    state_sequences: np.ndarray
+    group: str = "regular"
+
+    @property
+    def sample_count(self) -> int:
+        return len(self.identifiers)
+
+
+@dataclass(frozen=True)
 class WindowDataset:
     lookback_windows: int
     lookback_seconds: int
@@ -39,6 +53,24 @@ class WindowDataset:
     @property
     def sample_count(self) -> int:
         return len(self.identifiers)
+
+    def prediction_input(self) -> PredictionInput:
+        """Return the features-only object accepted by model prediction methods."""
+        return PredictionInput(
+            group=self.group,
+            lookback_windows=self.lookback_windows,
+            lookback_seconds=self.lookback_seconds,
+            identifiers=self.identifiers,
+            static_features=self.static_features,
+            state_sequences=self.state_sequences,
+        )
+
+
+def require_prediction_input(dataset: object) -> PredictionInput:
+    """Reject training/evaluation datasets that still expose ground-truth targets."""
+    if not isinstance(dataset, PredictionInput):
+        raise TypeError("predict() requires a targets-free PredictionInput")
+    return dataset
 
 
 def _read_source_dataset(repository_directory: Path, date: str, group: str) -> pd.DataFrame:
