@@ -12,6 +12,7 @@ from machineLearning.data import (
     load_window_datasets,
     split_regular_runs,
 )
+from machineLearning.split_protocol import regular_split
 
 
 def source_frame(window_indices: list[int]) -> pd.DataFrame:
@@ -161,3 +162,13 @@ class TestDataset:
 
         with pytest.raises(DatasetError, match="Duplicate regular scenario execution"):
             split_regular_runs(pd.concat([first, second], ignore_index=True))
+
+    @pytest.mark.parametrize(
+        ("scenario_id", "execution_number", "message"),
+        [("g_01", 1, "scenario_id"), ("r_31", 1, "scenario_id"), ("r_01", 4, "execution_number")],
+    )
+    def test_rejects_invalid_regular_split_inputs(
+        self, scenario_id, execution_number, message
+    ) -> None:
+        with pytest.raises(ValueError, match=message):
+            regular_split(scenario_id, execution_number)

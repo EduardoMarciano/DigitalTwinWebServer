@@ -53,3 +53,41 @@ class TestRunLoadTest:
     def test_argument_validators_reject_non_positive_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             run_load_test.positive_float(value)
+
+    @pytest.mark.parametrize("value", ["0", "01", "-1", "one"])
+    def test_positive_integer_rejects_invalid_values(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_load_test.positive_integer(value)
+
+    @pytest.mark.parametrize("value", ["0s", "5", "1d", "abc"])
+    def test_duration_rejects_invalid_values(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_load_test.duration(value)
+
+    def test_parses_valid_arguments(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            run_load_test.sys,
+            "argv",
+            ["run_load_test.py", "10", "2.5", "30s", "0.5"],
+        )
+        parsed = run_load_test.parse_arguments()
+
+        assert vars(parsed) == vars(arguments())
+        assert run_load_test.format_number(2.0) == "2"
+        assert run_load_test.format_number(2.5) == "2.5"
+
+    def test_main_reports_a_missing_executable(self, monkeypatch, capsys) -> None:
+        monkeypatch.setattr(run_load_test, "parse_arguments", arguments)
+        monkeypatch.setattr(
+            run_load_test,
+            "run_load_test",
+            lambda _: (_ for _ in ()).throw(FileNotFoundError(2, "missing", "docker")),
+        )
+
+        assert run_load_test.main() == 1
+        assert "docker" in capsys.readouterr().err
+
+    def test_main_returns_success(self, monkeypatch) -> None:
+        monkeypatch.setattr(run_load_test, "parse_arguments", arguments)
+        monkeypatch.setattr(run_load_test, "run_load_test", lambda _: None)
+        assert run_load_test.main() == 0

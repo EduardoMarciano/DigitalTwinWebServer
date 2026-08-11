@@ -6,9 +6,15 @@ from pathlib import Path
 
 import pandas as pd
 import yaml
+import pytest
 
-from machineLearning.dataset.dataset_builder import build_dataset
-from machineLearning.dataset.seed import COMBINED_EXTERNAL_SCENARIO_ORDER
+from machineLearning.dataset import dataset_builder
+from machineLearning.dataset.dataset_builder import DatasetError, build_dataset
+from machineLearning.dataset.seed import (
+    COMBINED_EXTERNAL_SCENARIO_ORDER,
+    order_dataset_rows,
+    scenario_order,
+)
 
 
 GROUP_SCENARIOS = {
@@ -173,3 +179,78 @@ class TestDatasetBuilder:
             "e_02", "g_04", "g_03", "e_03", "g_06",
             "e_01", "e_04", "g_05", "g_01", "g_02",
         )
+        assert scenario_order("external", combine_external=True) == COMBINED_EXTERNAL_SCENARIO_ORDER
+        with pytest.raises(ValueError, match="requires group"):
+            scenario_order("regular", combine_external=True)
+        with pytest.raises(ValueError, match="Unknown dataset group"):
+            scenario_order("unknown")
+        with pytest.raises(ValueError, match="missing from"):
+            order_dataset_rows(
+                [{"scenario_id": "r_99", "execution_number": 1, "run_id": "x", "window_index": 0}],
+                "regular",
+            )
+
+    def test_rejects_missing_raw_data_and_invalid_json(self, tmp_path: Path) -> None:
+        with pytest.raises(DatasetError, match="No raw executions"):
+            build_dataset("10_08_2026", tmp_path)
+
+        invalid = tmp_path / "invalid.json"
+        invalid.write_text("{")
+        with pytest.raises(DatasetError, match="Unable to read"):
+            dataset_builder.read_json(invalid)
+
+        array = tmp_path / "array.json"
+        array.write_text("[]")
+        with pytest.raises(DatasetError, match="JSON object"):
+            dataset_builder.read_json(array)
+
+    def test_rejects_invalid_metric_documents(self, tmp_path: Path) -> None:
+        metric = tmp_path / "metric.json"
+        metric.write_text(json.dumps({"response": {"status": "error"}}))
+        with pytest.raises(DatasetError, match="not successful"):
+            dataset_builder.metric_series(metric)
+
+        metric.write_text(json.dumps({"response": {"status": "success", "data": {"resultType": "vector"}}}))
+        with pytest.raises(DatasetError, match="matrix"):
+            dataset_builder.metric_series(metric)
+
+        metric.write_text(json.dumps({"response": {"status": "success", "data": {"resultType": "matrix", "result": []}}}))
+        with pytest.raises(DatasetError, match="No Prometheus series"):
+            dataset_builder.metric_series(metric)
+
+    def test_rejects_invalid_yaml_and_required_mappings(self, tmp_path: Path) -> None:
+        invalid = tmp_path / "invalid.yaml"
+        invalid.write_text("mapping: [")
+        with pytest.raises(DatasetError, match="Unable to read"):
+            dataset_builder.read_scenario(invalid)
+
+        sequence = tmp_path / "sequence.yaml"
+        sequence.write_text("- item\n")
+        with pytest.raises(DatasetError, match="YAML mapping"):
+            dataset_builder.read_scenario(sequence)
+
+        with pytest.raises(DatasetError, match="Missing mapping"):
+            dataset_builder.required_mapping({}, "resources", sequence)
+
+    def test_rejects_metric_series_without_valid_samples(self) -> None:
+        with pytest.raises(DatasetError, match="CPU series"):
+            dataset_builder.cpu_rates([{"metric": {"cpu": "0"}, "values": [[1, "1"]]}])
+        with pytest.raises(DatasetError, match="Memory series"):
+            dataset_builder.memory_usage([{"values": "invalid"}])
+
+    def test_calculates_cpu_rates_and_aggregates_memory(self) -> None:
+        cpu = dataset_builder.cpu_rates(
+            [{"metric": {}, "values": [[1, "1"], [2, "3"]]}]
+        )
+        memory = dataset_builder.memory_usage(
+            [{"values": [[1, "10"], [2, "20"]]}, {"values": [[1, "5"]]}]
+        )
+
+        assert cpu == {2.0: 2.0}
+        assert memory == {1.0: 15.0, 2.0: 20.0}
+
+    def test_numeric_aggregation_helpers(self) -> None:
+        assert dataset_builder.average([1.0, 3.0]) == 2.0
+        assert dataset_builder.standard_deviation([1.0]) == 0.0
+        assert dataset_builder.group_by_window({1.0: 2.0, 6.0: 3.0}, 0, 10) == {0: [2.0], 1: [3.0]}
+        assert dataset_builder.iso_timestamp(0).endswith("Z")

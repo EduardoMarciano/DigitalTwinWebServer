@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from datetime import datetime, timezone
+import urllib.error
 
 import run_experiment
 
@@ -22,6 +24,67 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
 
 
 class TestRunExperiment:
+    @pytest.mark.parametrize("value", ["0", "01", "-1", "x"])
+    def test_positive_integer_rejects_invalid_values(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_experiment.positive_integer(value)
+
+    @pytest.mark.parametrize("value", ["bad", "0", "nan", "inf"])
+    def test_positive_float_rejects_invalid_values(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_experiment.positive_float(value)
+
+    def test_duration_and_timestamp_helpers(self) -> None:
+        assert run_experiment.duration("5m") == "5m"
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_experiment.duration("5d")
+        timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
+        assert run_experiment.timestamp_text(timestamp).endswith("Z")
+
+    def test_http_json_and_readiness(self, monkeypatch) -> None:
+        response = MagicMock(status=200)
+        response.__enter__.return_value = response
+        response.read.return_value = b'{"status": "ok"}'
+        monkeypatch.setattr(run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: response)
+
+        assert run_experiment.http_json("http://example.test") == {"status": "ok"}
+        assert run_experiment.http_is_ready("http://example.test") is True
+
+    def test_http_json_rejects_non_object(self, monkeypatch) -> None:
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b"[]"
+        monkeypatch.setattr(run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: response)
+        with pytest.raises(run_experiment.ExperimentError, match="JSON object"):
+            run_experiment.http_json("http://example.test")
+
+    def test_wait_until_ready_detects_stopped_process(self) -> None:
+        process = MagicMock(returncode=3)
+        process.poll.return_value = 3
+        with pytest.raises(run_experiment.ExperimentError, match="stopped"):
+            run_experiment.wait_until_ready("API", "http://api", process, 1)
+
+    def test_wait_until_ready_retries_then_succeeds(self, monkeypatch) -> None:
+        process = MagicMock()
+        process.poll.return_value = None
+        readiness = iter([urllib.error.URLError("down"), True])
+
+        def ready(_url):
+            value = next(readiness)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        monkeypatch.setattr(run_experiment, "http_is_ready", ready)
+        monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
+        run_experiment.wait_until_ready("API", "http://api", process, 1)
+
+    def test_parse_event_rejects_invalid_json_and_payload(self) -> None:
+        assert run_experiment.parse_event("ordinary line") is None
+        with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
+            run_experiment.parse_event(run_experiment.EVENT_PREFIX + "{")
+        with pytest.raises(run_experiment.ExperimentError, match="payload"):
+            run_experiment.parse_event(run_experiment.EVENT_PREFIX + "[]")
     def test_banner_identifies_the_scenario_and_batch_progress(self, capsys) -> None:
         run_experiment.print_scenario_banner("g_02", 32, 40)
 
@@ -58,6 +121,85 @@ class TestRunExperiment:
         )
         with pytest.raises(run_experiment.ExperimentError):
             run_experiment.query_prometheus("up", 1.0, 2.0)
+
+    def test_collects_and_writes_prometheus_metrics(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setattr(
+            run_experiment,
+            "query_prometheus",
+            lambda *args: {"status": "success", "data": {"result": [{}, {}]}},
+        )
+        started = {"timestamp_unix": 1.0, "timestamp": "start"}
+        finished = {"timestamp_unix": 2.0, "timestamp": "end"}
+
+        counts = run_experiment.collect_prometheus_data(tmp_path, started, finished)
+
+        assert counts == {"cpu_usage_seconds_total": 2, "memory_working_set_bytes": 2}
+        assert (tmp_path / "prometheus" / "cpu_usage_seconds_total.json").is_file()
+
+    def test_rejects_an_inverted_collection_interval(self, tmp_path: Path) -> None:
+        with pytest.raises(run_experiment.ExperimentError, match="precedes"):
+            run_experiment.collect_prometheus_data(
+                tmp_path,
+                {"timestamp_unix": 2, "timestamp": "start"},
+                {"timestamp_unix": 1, "timestamp": "end"},
+            )
+
+    def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
+        started = datetime(2026, 8, 11, 12, 30, tzinfo=timezone.utc)
+        run_id, output = run_experiment.create_output_dir(
+            tmp_path, "r_01", started, 2
+        )
+        assert run_id.endswith("r_01_exec2")
+        assert output.is_dir()
+        with pytest.raises(run_experiment.ExperimentError, match="Refusing to overwrite"):
+            run_experiment.create_output_dir(tmp_path, "r_01", started, 2)
+
+        scenario = tmp_path / "data/scenarios/regular/regular_01.yaml"
+        scenario.parent.mkdir(parents=True)
+        scenario.touch()
+        assert run_experiment.scenario_file(tmp_path, "r_01") == scenario
+        with pytest.raises(run_experiment.ExperimentError, match="Scenario not found"):
+            run_experiment.scenario_file(tmp_path, "g_01")
+
+    def test_stop_process_escalates_after_timeouts(self, monkeypatch) -> None:
+        process = MagicMock(pid=123)
+        process.poll.return_value = None
+        process.wait.side_effect = [run_experiment.subprocess.TimeoutExpired("cmd", 1), run_experiment.subprocess.TimeoutExpired("cmd", 1), 0]
+        signals = []
+        monkeypatch.setattr(run_experiment.os, "killpg", lambda pid, sig: signals.append(sig))
+
+        run_experiment.stop_process(process)
+
+        assert signals == [run_experiment.signal.SIGINT, run_experiment.signal.SIGTERM, run_experiment.signal.SIGKILL]
+
+    def test_runs_one_experiment_and_records_metadata(self, tmp_path: Path, monkeypatch) -> None:
+        source = tmp_path / "source.yaml"
+        source.write_text("scenario: {}\n")
+        output = tmp_path / "run"
+        output.mkdir()
+        process = MagicMock()
+        monkeypatch.setattr(run_experiment, "scenario_file", lambda *args: source)
+        monkeypatch.setattr(run_experiment, "create_output_dir", lambda *args: ("run_id", output))
+        monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda *args, **kwargs: process)
+        monkeypatch.setattr(run_experiment, "wait_until_ready", lambda *args: None)
+        monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
+        monkeypatch.setattr(
+            run_experiment,
+            "run_load_generator",
+            lambda *args: (
+                {"timestamp": "start", "timestamp_unix": 1},
+                {"timestamp": "end", "timestamp_unix": 2},
+            ),
+        )
+        monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {"cpu": 1})
+        monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
+        item = arguments("r_01")
+        item.execution_number = 1
+
+        assert run_experiment.run_experiment(item) == output
+        metadata = json.loads((output / "metadata.json").read_text())
+        assert metadata["regular_split"] == "train"
+        assert metadata["execution_number"] == 1
 
     def test_all_runs_the_complete_ordered_experimental_space(
         self, monkeypatch

@@ -76,3 +76,36 @@ class TestLocustFile:
         locustfile.HealthEndpointUser.get_health(user)
 
         response.failure.assert_called_once_with("Response status is not UP")
+
+    @pytest.mark.parametrize(
+        ("status_code", "body", "failure"),
+        [
+            (503, {"status": "UP"}, "Expected HTTP 200, received 503"),
+            (200, ValueError("invalid"), "Response body is not valid JSON"),
+        ],
+    )
+    def test_health_task_rejects_http_and_json_failures(
+        self, status_code, body, failure
+    ) -> None:
+        response = MagicMock(status_code=status_code)
+        if isinstance(body, Exception):
+            response.json.side_effect = body
+        else:
+            response.json.return_value = body
+        client = MagicMock()
+        client.get.return_value = nullcontext(response)
+
+        locustfile.HealthEndpointUser.get_health(SimpleNamespace(client=client))
+
+        response.failure.assert_called_once_with(failure)
+
+    def test_registers_argument_and_emits_start_stop_markers(self, capsys) -> None:
+        parser = MagicMock()
+        locustfile.add_request_period_argument(parser)
+        locustfile.mark_test_start(None)
+        locustfile.mark_test_stop(None)
+
+        parser.add_argument.assert_called_once()
+        output = capsys.readouterr().out
+        assert "load_test_started" in output
+        assert "load_test_finished" in output

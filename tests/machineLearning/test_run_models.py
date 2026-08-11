@@ -69,6 +69,13 @@ def configure_run(monkeypatch, tmp_path: Path, datasets):
 
 
 class TestRunModels:
+    @pytest.mark.parametrize("value", ["2026_08_10", "31_02_2026", "invalid"])
+    def test_rejects_invalid_dataset_dates(self, value: str) -> None:
+        with pytest.raises(Exception):
+            run_models.parse_date(value)
+
+    def test_parses_a_valid_dataset_date(self) -> None:
+        assert run_models.parse_date("10_08_2026") == "10_08_2026"
     def test_script_imports_from_the_machine_learning_directory(self) -> None:
         repository_directory = Path(__file__).resolve().parents[2]
         completed = subprocess.run(
@@ -157,3 +164,14 @@ class TestRunModels:
         return_code = run_models.main()
 
         assert return_code == 1
+
+    def test_main_reports_success(self, monkeypatch, tmp_path: Path, capsys) -> None:
+        monkeypatch.setattr(
+            run_models,
+            "parse_arguments",
+            lambda: SimpleNamespace(date="10_08_2026"),
+        )
+        monkeypatch.setattr(run_models, "run", lambda date: tmp_path)
+
+        assert run_models.main() == 0
+        assert str(tmp_path) in capsys.readouterr().out

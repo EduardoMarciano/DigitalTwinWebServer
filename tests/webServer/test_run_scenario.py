@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from unittest.mock import MagicMock
+import subprocess
 
 import pytest
 
@@ -28,6 +29,35 @@ class TestRunScenario:
         with pytest.raises(run_scenario.ScenarioError):
             run_scenario.resolve_scenario_file(Path("/repository"), "invalid")
 
+    def test_rejects_a_missing_scenario(self, tmp_path: Path) -> None:
+        with pytest.raises(run_scenario.ScenarioError, match="Scenario not found"):
+            run_scenario.resolve_scenario_file(tmp_path, "e_01")
+
+    @pytest.mark.parametrize(
+        ("document", "message"),
+        [
+            (None, "document must be a mapping"),
+            ({"scenario": {}, "resources": {}}, "expected id"),
+            ({"scenario": {"id": "r_01"}, "resources": {"cpu_limit_cores": 0, "memory_limit_bytes": 1}}, "cpu_limit"),
+            ({"scenario": {"id": "r_01"}, "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": True}}, "memory_limit"),
+        ],
+    )
+    def test_validates_scenario_documents(self, tmp_path: Path, document, message) -> None:
+        scenario = tmp_path / "scenario.yaml"
+        scenario.write_text("null" if document is None else __import__("yaml").safe_dump(document))
+
+        with pytest.raises(run_scenario.ScenarioError, match=message):
+            run_scenario.load_scenario(scenario, "r_01")
+
+    def test_loads_and_formats_valid_resources(self, tmp_path: Path) -> None:
+        scenario = tmp_path / "scenario.yaml"
+        scenario.write_text(
+            "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1.5\n  memory_limit_bytes: 512\n"
+        )
+        assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512)
+        assert run_scenario.format_cpu_limit(1.0) == "1"
+        assert run_scenario.format_cpu_limit(1.5) == "1.5"
+
     def test_removes_containers_and_volumes_before_and_after_the_scenario(
         self, monkeypatch
     ) -> None:
@@ -53,3 +83,33 @@ class TestRunScenario:
             assert "--volumes" in command
             assert "--remove-orphans" in command
             assert check is True
+
+    def test_raises_when_compose_exits_unsuccessfully(self, monkeypatch) -> None:
+        compose_process = MagicMock(args=["docker", "compose"])
+        compose_process.wait.return_value = 2
+        monkeypatch.setattr(run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml"))
+        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512))
+        monkeypatch.setattr(run_scenario.subprocess, "Popen", lambda command: compose_process)
+        monkeypatch.setattr(run_scenario.subprocess, "run", lambda *args, **kwargs: None)
+
+        with pytest.raises(subprocess.CalledProcessError) as error:
+            run_scenario.run_scenario("r_01")
+        assert error.value.returncode == 2
+
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [
+            (run_scenario.ScenarioError("bad scenario"), 1),
+            (FileNotFoundError(2, "missing", "docker"), 1),
+            (subprocess.CalledProcessError(7, ["docker"]), 7),
+        ],
+    )
+    def test_main_handles_expected_failures(self, monkeypatch, error, expected) -> None:
+        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01"})())
+        monkeypatch.setattr(run_scenario, "run_scenario", lambda _: (_ for _ in ()).throw(error))
+        assert run_scenario.main() == expected
+
+    def test_main_returns_success(self, monkeypatch) -> None:
+        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01"})())
+        monkeypatch.setattr(run_scenario, "run_scenario", lambda _: None)
+        assert run_scenario.main() == 0
