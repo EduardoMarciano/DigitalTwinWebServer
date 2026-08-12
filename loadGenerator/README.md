@@ -35,4 +35,6 @@ Para tentar duas requisições por segundo por usuário durante 30 segundos:
 ../.venv/bin/python run_load_test.py 10 2 30s 0.5
 ```
 
-O alvo é `http://web-server:8080/api/health`. O código HTTP e o campo `status` da resposta são validados pelo teste.
+O alvo é `http://nginx:80/api/health`. O Locust não compartilha a rede interna da
+API e não consegue acessá-la diretamente. O código HTTP e o campo `status` da
+resposta são validados pelo teste.

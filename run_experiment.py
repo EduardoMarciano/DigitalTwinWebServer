@@ -37,6 +37,7 @@ SCENARIO_SELECTION_MODES = ("all", "dev")
 
 PROMETHEUS_URL = "http://localhost:9090"
 API_HEALTH_URL = "http://localhost:8080/api/health"
+NGINX_RAW_REQUEST_LOG = Path("nginx") / "requests.jsonl"
 
 READINESS_TIMEOUT_SECONDS = 300
 WARMUP_SECONDS = 60
@@ -332,6 +333,14 @@ def collect_prometheus_data(
     }
 
 
+def require_nginx_request_log(output_dir: Path) -> Path:
+    """Confirm that the immutable Nginx access log exists for this execution."""
+    raw_path = output_dir / NGINX_RAW_REQUEST_LOG
+    if not raw_path.is_file():
+        raise ExperimentError(f"Nginx request log was not created: {raw_path}")
+    return raw_path
+
+
 def stop_process(process: subprocess.Popen[str]) -> None:
     if process.poll() is not None:
         return
@@ -409,11 +418,15 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         arguments.execution_number,
     )
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
+    nginx_log_directory = output_dir / "nginx"
+    nginx_log_directory.mkdir()
     scenario_command = [
-            sys.executable,
-            str(repository_dir / "webServer" / "run_scenario.py"),
-            arguments.scenario_id,
-        ]
+        sys.executable,
+        str(repository_dir / "webServer" / "run_scenario.py"),
+        arguments.scenario_id,
+        "--request-log-directory",
+        str(nginx_log_directory),
+    ]
     if arguments.grafana == "grafana":
         scenario_command.append("--grafana")
     scenario_process = subprocess.Popen(
@@ -443,8 +456,9 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         time.sleep(WARMUP_SECONDS)
         started_event, finished_event = run_load_generator(repository_dir, arguments)
         series_counts = collect_prometheus_data(output_dir, started_event, finished_event)
+        request_log_path = require_nginx_request_log(output_dir)
         metadata = {
-            "schema_version": 2,
+            "schema_version": 3,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
             "execution_number": arguments.execution_number,
@@ -469,6 +483,15 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 "url": PROMETHEUS_URL,
                 "step_seconds": PROMETHEUS_STEP_SECONDS,
                 "series_counts": series_counts,
+            },
+            "requests": {
+                "source": "nginx_access_log",
+                "raw_file": str(request_log_path.relative_to(output_dir)),
+                "format": "json_lines",
+                "timestamp_semantics": "request_completion_time",
+                "processing": "deferred_to_dataset_builder",
+                "request_size_semantics": "complete_client_request_including_headers",
+                "response_size_semantics": "response_body_only",
             },
         }
         write_json(output_dir / "metadata.json", metadata)

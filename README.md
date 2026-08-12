@@ -7,7 +7,8 @@ Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem 
 - `webServer/`: API alvo, cenários de execução e observabilidade.
 - `loadGenerator/`: geração reproduzível de carga com Locust.
 - `data/scenarios/`: 30 cenários regulares, 6 de generalização e 4 de extrapolação.
-- `machineLearning/`: treinamento e avaliação dos modelos de previsão de próximo estado.
+- `machineLearning/`: datasets, treinamento, avaliação e benchmark público dos modelos.
+- `tests/`: testes Python da orquestração, dos dados e dos modelos.
 
 ## Execução rápida
 
@@ -94,9 +95,9 @@ reutilizados, mas nenhum contêiner ou volume de execução é compartilhado ent
 cenários. A mesma limpeza também ocorre antes de cada `up`, evitando que o primeiro
 cenário reutilize resíduos de uma execução anterior.
 
-O Locust emite marcadores UTC nos eventos reais de início e fim do teste. Depois que a API e o Prometheus ficam prontos, o orquestrador aguarda um período fixo de estabilização de 60 segundos antes de iniciar a carga. Esse período fica fora do intervalo coletado e é registrado no `metadata.json`. Em seguida, o programa consulta as séries brutas `container_cpu_usage_seconds_total` e `container_memory_working_set_bytes`, em passos de 1 segundo, e salva os dados imutáveis em `data/raw/<scenario_id>/<DD_MM_AAAA_HH_MINUTO_scenario_id_execN>/`, por exemplo `data/raw/r_01/11_08_2026_19_01_r_01_exec1/`. O `metadata.json` registra `execution_number` e, para cenários regulares, o split determinístico. A coleta experimental é independente das consultas usadas apenas para visualização no Grafana. A data e a hora representam o início do orquestrador no fuso horário local. Para impedir sobrescrita, uma segunda execução com o mesmo cenário, número e minuto é recusada. Ao final, o ambiente do cenário é encerrado.
+O Locust emite marcadores UTC nos eventos reais de início e fim do teste. Depois que a API, através do Nginx, e o Prometheus ficam prontos, o orquestrador aguarda um período fixo de estabilização de 60 segundos antes de iniciar a carga. Esse período fica fora do intervalo experimental e é registrado no `metadata.json`. Em seguida, o programa consulta as séries brutas `container_cpu_usage_seconds_total` e `container_memory_working_set_bytes`, em passos de 1 segundo, e salva os dados imutáveis em `data/raw/<scenario_id>/<DD_MM_AAAA_HH_MINUTO_scenario_id_execN>/`, por exemplo `data/raw/r_01/11_08_2026_19_01_r_01_exec1/`. O Nginx é o único ponto de entrada HTTP e preserva seu access log integral em `nginx/requests.jsonl` dentro da run. A filtragem pelo intervalo do Locust, a conversão de duração e a agregação por janelas ficam para a construção do dataset. O `metadata.json` registra `execution_number` e, para cenários regulares, o split determinístico. A coleta experimental é independente das consultas usadas apenas para visualização no Grafana. A data e a hora representam o início do orquestrador no fuso horário local. Para impedir sobrescrita, uma segunda execução com o mesmo cenário, número e minuto é recusada. Ao final, o ambiente do cenário é encerrado.
 
-Serviços locais: API em `localhost:8080`, cAdvisor em `localhost:8081`, Prometheus em `localhost:9090` e Grafana em `localhost:3000`.
+Serviços locais: Nginx em `localhost:8080`, cAdvisor em `localhost:8081`, Prometheus em `localhost:9090` e Grafana em `localhost:3000`. A API não publica porta diretamente no host.
 
 ## Construção do dataset
 
@@ -118,6 +119,36 @@ Para executar as técnicas já implementadas sobre um dataset:
 
 O comando reconstrói primeiro os datasets disponíveis na data e divide o grupo regular por runs completos. A rotação determinística atribui uma execução de cada cenário a `regular_train`, `regular_validation` e `regular_test`, sem dividir janelas do mesmo `run_id`. Os modelos e scalers são ajustados exclusivamente em `regular_train`; validação fica reservada à seleção e o teste regular permanece retido. Generalization e extrapolation são avaliações externas e nunca participam do ajuste ou da seleção. Os artefatos são armazenados em uma nova execução dentro de `machineLearning/results/`, sem sobrescrever resultados anteriores. Consulte `machineLearning/README.md` para conhecer o formato dos resultados e o estado de implementação das técnicas.
 
+Cada um dos cinco lookbacks de 5, 10, 20, 40 e 80 segundos executa, quando há
+amostras de treino suficientes, os seguintes modelos:
+
+- baselines de persistência e média móvel;
+- Ridge, SVR, Random Forest e XGBoost;
+- MLP, GRU e LSTM com Keras e TensorFlow;
+- TCN causal com `keras-tcn`.
+
+Os métodos de inferência recebem um `PredictionInput` sem targets, evitando por
+construção que os modelos consultem o gabarito durante `predict()`. Lookbacks sem
+amostras de treino são ignorados e registrados no manifesto, sem interromper os
+demais treinamentos.
+
+## Benchmark público
+
+As mesmas implementações podem ser validadas no Jena Climate, separadamente dos
+experimentos do servidor:
+
+```bash
+.venv/bin/python machineLearning/benchmarks/jena_weather.py
+```
+
+O protocolo padrão usa 24 horas de histórico, horizonte de 24 horas e 6.000
+janelas distribuídas cronologicamente em treino, validação e teste na proporção
+70%/20%/10%. Ele prevê temperatura e pressão e reporta MAE, RMSE, R², MAE
+normalizado e ganho sobre a persistência. Dados baixados e resultados do benchmark
+são artefatos locais ignorados pelo Git. Esse ensaio verifica as implementações,
+mas não substitui a avaliação principal nem prova competitividade com o estado da
+arte, pois protocolos publicados podem usar outros horizontes, atributos e splits.
+
 ## Testes
 
 Os testes usam pytest e ficam em `tests/`, espelhando a estrutura dos componentes
@@ -126,5 +157,11 @@ dos datasets disponíveis, e a orquestração isolada dos experimentos. Execute 
 a partir da raiz:
 
 ```bash
-.venv/bin/python -m pytest
+.venv/bin/python -m pytest --cov=machineLearning --cov=loadGenerator \
+  --cov=webServer --cov=run_experiment --cov-branch \
+  --cov-report=term-missing --cov-fail-under=80
 ```
+
+A cobertura global deve permanecer acima de 80%. Exceções por módulo só devem ser
+aceitas quando justificadas por caminhos que não possam ser exercitados de maneira
+segura ou determinística.

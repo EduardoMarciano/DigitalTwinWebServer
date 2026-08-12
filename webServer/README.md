@@ -28,6 +28,10 @@ O prefixo do ID determina automaticamente o grupo e o caminho do arquivo: `r` pa
 
 O programa usa a estrutura fixa em `data/scenarios`, valida o YAML com `PyYAML`, lê `resources.cpu_limit_cores` e `resources.memory_limit_bytes`, passa os limites ao Docker Compose e monta o mesmo YAML em `/config/scenario.yaml`. A aplicação importa esse arquivo na inicialização. Os campos de réplicas e cache permanecem documentados no YAML, mas ainda não alteram a execução nesta etapa. Instale antes as dependências descritas no `README.md` da raiz.
 
+O Nginx é o único ponto de entrada HTTP. A porta `localhost:8080` pertence ao
+proxy, e o contêiner `web-server` permanece acessível somente pela rede interna do
+Compose. Na rede experimental externa, o Locust resolve apenas `nginx:80`.
+
 O Dockerfile multi-stage compila e executa a aplicação com Amazon Corretto 25. Para a orquestração local, são necessários Python 3, as dependências fixadas em `requirements.txt`, Docker Engine e o plugin Docker Compose.
 
 Ao encerrar `run_scenario.py`, o ambiente é destruído com `docker compose down
@@ -41,6 +45,12 @@ execução anterior interrompida.
 O gerador de carga possui ciclo de vida e Compose próprios no diretório `../loadGenerator`. Depois de iniciar o cenário, siga as instruções em `loadGenerator/README.md` para gerar carga contra a API pela rede compartilhada `digital-twin-experiment`.
 
 ## Coleta de métricas
+
+O Nginx registra cada requisição em JSON Lines e propaga o mesmo identificador no
+header `X-Request-ID` enviado à API e devolvido ao cliente. Durante uma execução
+orquestrada, o log bruto integral fica em `nginx/requests.jsonl` dentro da própria
+run. O intervalo real do Locust fica no `metadata.json`; filtragem, conversão de
+unidades e agregação serão realizadas somente ao construir o dataset.
 
 O cAdvisor utiliza um intervalo fixo de housekeeping de 1 segundo, com ajuste dinâmico desabilitado. O job `cadvisor` do Prometheus declara explicitamente um intervalo fixo de coleta de 1 segundo. Diferentemente do housekeeping do cAdvisor, o Prometheus não ajusta dinamicamente esse intervalo.
 

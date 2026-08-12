@@ -41,6 +41,11 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument("scenario_id", help="Scenario ID, such as r_03, g_02, or e_01.")
     parser.add_argument(
+        "--request-log-directory",
+        type=Path,
+        help="Directory where Nginx writes the raw per-request JSON Lines log.",
+    )
+    parser.add_argument(
         "--grafana",
         action="store_true",
         help="Start the optional Grafana visualization service.",
@@ -109,21 +114,33 @@ def format_cpu_limit(cpu_limit: float) -> str:
     return str(int(cpu_limit)) if cpu_limit.is_integer() else str(cpu_limit)
 
 
-def run_scenario(scenario_id: str, enable_grafana: bool = False) -> None:
+def run_scenario(
+    scenario_id: str,
+    enable_grafana: bool = False,
+    request_log_directory: Path | None = None,
+) -> None:
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
     scenario_file = resolve_scenario_file(repository_dir, scenario_id)
     cpu_limit, memory_limit = load_scenario(scenario_file, scenario_id)
     cpu_limit_text = format_cpu_limit(cpu_limit)
+    if request_log_directory is None:
+        request_log_directory = (
+            Path(tempfile.gettempdir()) / "digital-twin-nginx-request-logs"
+        )
+    request_log_directory = request_log_directory.resolve()
+    request_log_directory.mkdir(parents=True, exist_ok=True)
 
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="scenario-", suffix=".env") as env_file:
         env_file.write(f"SCENARIO_FILE={scenario_file}\n")
         env_file.write(f"SCENARIO_CPU_LIMIT_CORES={cpu_limit_text}\n")
         env_file.write(f"SCENARIO_MEMORY_LIMIT_BYTES={memory_limit}\n")
+        env_file.write(f"SCENARIO_REQUEST_LOG_DIRECTORY={request_log_directory}\n")
         env_file.flush()
 
         print(
             f"Starting {scenario_id}: CPU={cpu_limit_text}, memory={memory_limit} bytes "
+            f"and Nginx request logs={request_log_directory} "
             "(replicas are ignored at this stage).",
             flush=True,
         )
@@ -170,7 +187,11 @@ def run_scenario(scenario_id: str, enable_grafana: bool = False) -> None:
 def main() -> int:
     arguments = parse_arguments()
     try:
-        run_scenario(arguments.scenario_id, arguments.grafana)
+        run_scenario(
+            arguments.scenario_id,
+            arguments.grafana,
+            arguments.request_log_directory,
+        )
     except ScenarioError as error:
         print(error, file=sys.stderr)
         return 1

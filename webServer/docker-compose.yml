@@ -29,11 +29,24 @@ services:
       SPRING_CONFIG_IMPORT: optional:file:/config/scenario.yaml
     volumes:
       - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
     depends_on:
       mariadb:
         condition: service_healthy
+    networks:
+      - default
+
+  nginx:
+    image: nginx:1.28.0-alpine
+    container_name: digital-twin-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${SCENARIO_REQUEST_LOG_DIRECTORY}:/var/log/nginx
+    depends_on:
+      - web-server
     networks:
       - default
       - experiment-network

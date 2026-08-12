@@ -80,7 +80,7 @@ class TestRunScenario:
             "run",
             lambda command, check: compose_calls.append((command, check)),
         )
-        run_scenario.run_scenario("r_01")
+        run_scenario.run_scenario("r_01", request_log_directory=Path("/tmp/test-nginx-logs"))
 
         assert len(compose_calls) == 2
         for command, check in compose_calls:
@@ -99,7 +99,11 @@ class TestRunScenario:
         monkeypatch.setattr(run_scenario.subprocess, "Popen", lambda command: up_commands.append(command) or compose_process)
         monkeypatch.setattr(run_scenario.subprocess, "run", lambda *args, **kwargs: None)
 
-        run_scenario.run_scenario("r_01", enable_grafana=True)
+        run_scenario.run_scenario(
+            "r_01",
+            enable_grafana=True,
+            request_log_directory=Path("/tmp/test-nginx-logs"),
+        )
 
         assert "--profile" in up_commands[0]
         assert "grafana" in up_commands[0]
@@ -113,7 +117,9 @@ class TestRunScenario:
         monkeypatch.setattr(run_scenario.subprocess, "run", lambda *args, **kwargs: None)
 
         with pytest.raises(subprocess.CalledProcessError) as error:
-            run_scenario.run_scenario("r_01")
+            run_scenario.run_scenario(
+                "r_01", request_log_directory=Path("/tmp/test-nginx-logs")
+            )
         assert error.value.returncode == 2
 
     @pytest.mark.parametrize(
@@ -125,11 +131,11 @@ class TestRunScenario:
         ],
     )
     def test_main_handles_expected_failures(self, monkeypatch, error, expected) -> None:
-        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False})())
+        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False, "request_log_directory": None})())
         monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: (_ for _ in ()).throw(error))
         assert run_scenario.main() == expected
 
     def test_main_returns_success(self, monkeypatch) -> None:
-        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False})())
+        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False, "request_log_directory": None})())
         monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: None)
         assert run_scenario.main() == 0

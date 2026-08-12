@@ -161,6 +161,17 @@ class TestRunExperiment:
                 {"timestamp_unix": 1, "timestamp": "end"},
             )
 
+    def test_requires_the_raw_nginx_request_log(self, tmp_path: Path) -> None:
+        raw_directory = tmp_path / "nginx"
+        raw_directory.mkdir()
+        raw_log = raw_directory / "requests.jsonl"
+        raw_log.write_text("{}\n", encoding="utf-8")
+
+        assert run_experiment.require_nginx_request_log(tmp_path) == raw_log
+        raw_log.unlink()
+        with pytest.raises(run_experiment.ExperimentError, match="was not created"):
+            run_experiment.require_nginx_request_log(tmp_path)
+
     def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
         started = datetime(2026, 8, 11, 12, 30, tzinfo=timezone.utc)
         run_id, output = run_experiment.create_output_dir(
@@ -209,6 +220,8 @@ class TestRunExperiment:
             ),
         )
         monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {"cpu": 1})
+        raw_log = output / "nginx" / "requests.jsonl"
+        monkeypatch.setattr(run_experiment, "require_nginx_request_log", lambda *args: raw_log)
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("r_01")
         item.execution_number = 1
@@ -218,6 +231,8 @@ class TestRunExperiment:
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
+        assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
+        assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
 
     def test_propagates_the_optional_grafana_flag(self, tmp_path: Path, monkeypatch) -> None:
         source = tmp_path / "source.yaml"
@@ -233,6 +248,8 @@ class TestRunExperiment:
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
         monkeypatch.setattr(run_experiment, "run_load_generator", lambda *args: ({"timestamp": "start", "timestamp_unix": 1}, {"timestamp": "end", "timestamp_unix": 2}))
         monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {})
+        raw_log = output / "nginx" / "requests.jsonl"
+        monkeypatch.setattr(run_experiment, "require_nginx_request_log", lambda *args: raw_log)
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("g_01")
         item.execution_number = 1

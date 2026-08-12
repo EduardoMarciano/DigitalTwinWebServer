@@ -31,6 +31,7 @@ class TestRunLoadTest:
         command = observed["command"]
         assert command[:3] == ["docker", "compose", "--project-directory"]
         assert "--rm" in command
+        assert command[command.index("--host") + 1] == "http://nginx:80"
         assert command[command.index("--users") + 1] == "10"
         assert command[command.index("--spawn-rate") + 1] == "2.5"
         assert command[command.index("--run-time") + 1] == "30s"

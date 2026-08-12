@@ -81,7 +81,7 @@ def run_load_test(arguments: argparse.Namespace) -> None:
             "-f",
             "/mnt/locust/locustfile.py",
             "--host",
-            "http://web-server:8080",
+            "http://nginx:80",
             "--headless",
             "--users",
             str(arguments.users),

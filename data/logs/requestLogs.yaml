@@ -7,34 +7,35 @@ logs:
     - http_status
     - duration_ms
     - request_size_bytes
+    - response_size_bytes
 
   container:
     - timestamp
-    - cpu_percent
-    - memory_usage_bytes
+    - container_cpu_usage_seconds_total
+    - container_memory_working_set_bytes
 
 metadata:
   - scenario_id
-  - cpu_limit
+  - cpu_limit_cores
   - memory_limit_bytes
 
 dataset:
   scenario:
-    - cpu_limit
+    - cpu_limit_cores
     - memory_limit_bytes
 
   workload:
-    - requests_per_second
-    - avg_request_size_bytes
-    - std_request_size_bytes
-    - error_rate
+    - requests_per_second_t
+    - avg_request_size_bytes_t
+    - std_request_size_bytes_t
+    - error_rate_t
 
   system_state:
-    - cpu_percent_avg
-    - cpu_percent_std
-    - memory_usage_bytes_avg
+    - cpu_usage_percent_avg_t
+    - cpu_usage_percent_std_t
+    - memory_usage_bytes_avg_t
 
   network:
-    - latency_avg_ms
-    - latency_std_ms
-    - latency_p95_ms
+    - latency_avg_ms_t
+    - latency_std_ms_t
+    - latency_p95_ms_t
