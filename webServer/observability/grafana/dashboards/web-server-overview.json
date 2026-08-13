@@ -41,13 +41,13 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service=\"web-server\"}[10s])) * 100",
-          "legendFormat": "CPU",
+          "expr": "sum by (name, id, container_label_com_docker_compose_container_number) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service=\"web-server\"}[10s])) * 100",
+          "legendFormat": "Replica {{container_label_com_docker_compose_container_number}} — {{name}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "CPU usage",
+      "title": "CPU usage by raw replica series",
       "type": "timeseries"
     },
     {
@@ -83,7 +83,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "max by (name, container_label_com_docker_compose_container_number) (container_memory_working_set_bytes{container_label_com_docker_compose_service=\"web-server\"})",
+          "expr": "container_memory_working_set_bytes{container_label_com_docker_compose_service=\"web-server\"}",
           "legendFormat": "Replica {{container_label_com_docker_compose_container_number}} — {{name}}",
           "range": true,
           "refId": "A"
@@ -125,13 +125,13 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum(max by (name, container_label_com_docker_compose_container_number) (container_memory_working_set_bytes{container_label_com_docker_compose_service=\"web-server\"}))",
-          "legendFormat": "Total memory",
+          "expr": "sum(container_memory_working_set_bytes{container_label_com_docker_compose_service=\"web-server\"})",
+          "legendFormat": "Raw series sum",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Total memory working set",
+      "title": "Raw memory working set sum",
       "type": "timeseries"
     },
     {

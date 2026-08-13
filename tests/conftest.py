@@ -15,7 +15,14 @@ def regression_dataset_factory() -> Callable[[str], WindowDataset]:
     def create(group: str = "regular") -> WindowDataset:
         sample_count = 12
         base = np.arange(1, sample_count + 1, dtype=float)
-        static_features = np.column_stack((base % 4 + 1, 512.0 * (base % 3 + 1)))
+        static_features = np.column_stack(
+            (
+                base % 4 + 1,
+                512.0 * (base % 3 + 1),
+                base % 2 + 1,
+                base % 2,
+            )
+        )
         current_state = np.column_stack((base, base * 0.1, 100.0 + base))
         next_state = np.column_stack((base + 1, base * 0.1 + 0.05, 110.0 + base))
         padding = np.tile(base[:, np.newaxis], (1, len(STATE_FEATURE_COLUMNS) - 3))

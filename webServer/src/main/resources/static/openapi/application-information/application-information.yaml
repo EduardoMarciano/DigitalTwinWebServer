@@ -1,0 +1,47 @@
+#file: noinspection YAMLSchemaValidation
+openapi: 3.1.0
+info:
+  title: Digital Twin WebServer Application Information API
+  version: 0.0.1
+  description: Informações persistidas usadas para exercitar o cache de segundo nível do Hibernate.
+servers:
+  - url: http://localhost:8080
+    description: Ambiente local via Docker Compose
+tags:
+  - name: Application Information
+    description: Informações persistidas da aplicação experimental.
+paths:
+  /api/application-information:
+    get:
+      tags:
+        - Application Information
+      summary: Consulta as informações persistidas da aplicação
+      description: Carrega pelo nome configurado da aplicação a linha criada pelo Liquibase e elegível aos caches de consulta e de segundo nível do Hibernate.
+      operationId: getApplicationInformation
+      responses:
+        "200":
+          description: Informações da aplicação encontradas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationInformationResponse"
+              example:
+                id: 1
+                applicationName: "digital-twin-web-server"
+components:
+  schemas:
+    ApplicationInformationResponse:
+      type: object
+      required:
+        - id
+        - applicationName
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identificador fixo criado pelo Liquibase.
+          example: 1
+        applicationName:
+          type: string
+          description: Nome persistido da aplicação.
+          example: "digital-twin-web-server"

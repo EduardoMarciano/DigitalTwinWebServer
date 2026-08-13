@@ -483,7 +483,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         )
         request_log_path = require_nginx_request_log(output_dir)
         metadata = {
-            "schema_version": 3,
+            "schema_version": 4,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
             "execution_number": arguments.execution_number,

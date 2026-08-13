@@ -44,6 +44,12 @@ MEMORY_FILE = "memory_working_set_bytes.json"
 
 REQUEST_LOG = Path("nginx") / "requests.jsonl"
 
+REPLICA_LABEL = "container_label_com_docker_compose_container_number"
+
+HIBERNATE_SECOND_LEVEL_CACHE = "hibernate_second_level_cache"
+
+NO_CACHE = "none"
+
 FIELD_NAMES = (
     IDENTIFIER_COLUMNS + STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS + TARGET_COLUMNS
 )
@@ -58,6 +64,7 @@ REQUEST_LOG_FIELDS = {
     "request_time_seconds",
     "request_size_bytes",
     "response_size_bytes",
+    "upstream_address",
 }
 
 SCENARIO_GROUPS = {
@@ -135,37 +142,142 @@ def metric_series(path: Path) -> list[dict[str, Any]]:
     return result
 
 
-def cpu_rates(series: list[dict[str, Any]]) -> dict[float, float]:
-    aggregated: defaultdict[float, float] = defaultdict(float)
-    for item in series:
-        metric = item.get("metric", {})
-        if isinstance(metric, dict) and metric.get("cpu") not in (None, "total"):
-            continue
-        values = item.get("values")
-        if not isinstance(values, list):
-            continue
-        samples = sorted((float(sample[0]), float(sample[1])) for sample in values)
-        for previous, current in zip(samples, samples[1:]):
-            elapsed = current[0] - previous[0]
-            counter_delta = current[1] - previous[1]
-            if elapsed > 0 and counter_delta >= 0:
-                aggregated[current[0]] += counter_delta / elapsed
-    if not aggregated:
-        raise DatasetError("CPU series contain no valid counter intervals")
-    return dict(aggregated)
+def _metric_samples(item: dict[str, Any], metric_name: str) -> dict[float, float]:
+    values = item.get("values")
+    if not isinstance(values, list) or not values:
+        raise DatasetError(f"{metric_name} series contain no valid samples")
+    samples: dict[float, float] = {}
+    for sample in values:
+        if not isinstance(sample, list) or len(sample) != 2:
+            raise DatasetError(f"{metric_name} series contain invalid samples")
+        try:
+            timestamp = float(sample[0])
+            value = float(sample[1])
+        except (TypeError, ValueError) as error:
+            raise DatasetError(
+                f"{metric_name} series contain invalid samples"
+            ) from error
+        if not math.isfinite(timestamp) or not math.isfinite(value) or value < 0:
+            raise DatasetError(f"{metric_name} series contain invalid samples")
+        if timestamp in samples:
+            raise DatasetError(
+                f"{metric_name} series contain duplicate timestamp {timestamp}"
+            )
+        samples[timestamp] = value
+    return samples
 
 
-def memory_usage(series: list[dict[str, Any]]) -> dict[float, float]:
-    aggregated: defaultdict[float, float] = defaultdict(float)
+def _series_by_replica(
+    series: list[dict[str, Any]], expected_replicas: int, metric_name: str
+) -> dict[int, list[dict[str, Any]]]:
+    grouped: defaultdict[int, list[dict[str, Any]]] = defaultdict(list)
     for item in series:
-        values = item.get("values")
-        if not isinstance(values, list):
-            continue
-        for timestamp, value in values:
-            aggregated[float(timestamp)] += float(value)
-    if not aggregated:
-        raise DatasetError("Memory series contain no valid samples")
-    return dict(aggregated)
+        metric = item.get("metric")
+        if not isinstance(metric, dict):
+            raise DatasetError(f"{metric_name} series is missing metric labels")
+        replica_label = metric.get(REPLICA_LABEL)
+        if not isinstance(replica_label, str) or not replica_label.isdigit():
+            raise DatasetError(
+                f"{metric_name} series is missing a valid {REPLICA_LABEL} label"
+            )
+        replica = int(replica_label)
+        if replica <= 0:
+            raise DatasetError(
+                f"{metric_name} series is missing a valid {REPLICA_LABEL} label"
+            )
+        grouped[replica].append(item)
+
+    expected = set(range(1, expected_replicas + 1))
+    observed = set(grouped)
+    if observed != expected:
+        raise DatasetError(
+            f"{metric_name} replicas do not match deployment.replicas: "
+            f"expected {sorted(expected)}, found {sorted(observed)}"
+        )
+    return dict(grouped)
+
+
+def _counter_rates(item: dict[str, Any]) -> dict[float, float]:
+    samples = sorted(_metric_samples(item, "CPU").items())
+    rates: dict[float, float] = {}
+    for previous, current in zip(samples, samples[1:]):
+        elapsed = current[0] - previous[0]
+        counter_delta = current[1] - previous[1]
+        if elapsed > 0 and counter_delta >= 0:
+            rates[current[0]] = counter_delta / elapsed
+    return rates
+
+
+def _mean_complete_replica_samples(
+    samples_by_replica: dict[int, dict[float, float]], metric_name: str
+) -> dict[float, float]:
+    common_timestamps = set.intersection(
+        *(set(samples) for samples in samples_by_replica.values())
+    )
+    if not common_timestamps:
+        raise DatasetError(
+            f"{metric_name} replicas contain no aligned complete samples"
+        )
+    return {
+        timestamp: average(
+            [samples_by_replica[replica][timestamp] for replica in samples_by_replica]
+        )
+        for timestamp in sorted(common_timestamps)
+    }
+
+
+def mean_cpu_rates(
+    series: list[dict[str, Any]], expected_replicas: int
+) -> dict[float, float]:
+    grouped = _series_by_replica(series, expected_replicas, "CPU")
+    rates_by_replica: dict[int, dict[float, float]] = {}
+    for replica, replica_series in grouped.items():
+        series_by_cpu: dict[str, dict[str, Any]] = {}
+        for item in replica_series:
+            metric = item["metric"]
+            cpu_label = metric.get("cpu", "total")
+            if not isinstance(cpu_label, str) or not cpu_label:
+                raise DatasetError(f"CPU replica {replica} has an invalid cpu label")
+            if cpu_label in series_by_cpu:
+                raise DatasetError(
+                    f"CPU replica {replica} contains duplicate cpu series {cpu_label}"
+                )
+            series_by_cpu[cpu_label] = item
+        if "total" in series_by_cpu and len(series_by_cpu) > 1:
+            raise DatasetError(f"CPU replica {replica} mixes total and per-core series")
+
+        rates_by_cpu = {
+            cpu_label: _counter_rates(item) for cpu_label, item in series_by_cpu.items()
+        }
+        complete_timestamps = set.intersection(
+            *(set(rates) for rates in rates_by_cpu.values())
+        )
+        if not complete_timestamps:
+            raise DatasetError(
+                f"CPU replica {replica} contains no aligned complete counter intervals"
+            )
+        rates_by_replica[replica] = {
+            timestamp: sum(
+                rates_by_cpu[cpu_label][timestamp] for cpu_label in rates_by_cpu
+            )
+            for timestamp in sorted(complete_timestamps)
+        }
+    return _mean_complete_replica_samples(rates_by_replica, "CPU")
+
+
+def mean_memory_usage(
+    series: list[dict[str, Any]], expected_replicas: int
+) -> dict[float, float]:
+    grouped = _series_by_replica(series, expected_replicas, "Memory")
+    samples_by_replica: dict[int, dict[float, float]] = {}
+    for replica, replica_series in grouped.items():
+        if len(replica_series) != 1:
+            raise DatasetError(
+                f"Memory replica {replica} contains {len(replica_series)} series; "
+                "expected exactly one"
+            )
+        samples_by_replica[replica] = _metric_samples(replica_series[0], "Memory")
+    return _mean_complete_replica_samples(samples_by_replica, "Memory")
 
 
 def group_by_window(
@@ -173,7 +285,7 @@ def group_by_window(
 ) -> dict[int, list[float]]:
     windows: defaultdict[int, list[float]] = defaultdict(list)
     for timestamp, value in samples.items():
-        if timestamp < start or timestamp > end:
+        if timestamp < start or timestamp >= end:
             continue
         index = int((timestamp - start) // WINDOW_SECONDS)
         windows[index].append(value)
@@ -239,7 +351,13 @@ def request_windows(
             raise DatasetError(
                 f"Missing request fields on line {line_number} of {path}: {', '.join(missing)}"
             )
-        for field in ("request_id", "timestamp", "http_method", "route"):
+        for field in (
+            "request_id",
+            "timestamp",
+            "http_method",
+            "route",
+            "upstream_address",
+        ):
             if not isinstance(record[field], str) or not record[field].strip():
                 raise DatasetError(f"Invalid {field} on line {line_number} of {path}")
 
@@ -323,6 +441,9 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     scenario_document = read_scenario(scenario_path)
     scenario = required_mapping(scenario_document, "scenario", scenario_path)
     resources = required_mapping(scenario_document, "resources", scenario_path)
+    deployment = required_mapping(scenario_document, "deployment", scenario_path)
+    application = required_mapping(scenario_document, "application", scenario_path)
+    cache = required_mapping(application, "cache", scenario_path)
     load = required_mapping(metadata, "load", metadata_path)
 
     scenario_id = directory_match.group("scenario")
@@ -347,12 +468,41 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     if end <= start:
         raise DatasetError("Load interval is invalid")
 
-    cpu_limit = float(resources["cpu_limit_cores"])
-    if cpu_limit <= 0:
+    cpu_limit_value = resources.get("cpu_limit_cores")
+    if isinstance(cpu_limit_value, bool):
         raise DatasetError("cpu_limit_cores must be greater than zero")
-    cpu_windows = group_by_window(cpu_rates(metric_series(cpu_path)), start, end)
+    cpu_limit = float(cpu_limit_value)
+    if not math.isfinite(cpu_limit) or cpu_limit <= 0:
+        raise DatasetError("cpu_limit_cores must be greater than zero")
+    memory_limit = resources.get("memory_limit_bytes")
+    if (
+        isinstance(memory_limit, bool)
+        or not isinstance(memory_limit, int)
+        or memory_limit <= 0
+    ):
+        raise DatasetError("memory_limit_bytes must be a positive integer")
+    replicas = deployment.get("replicas")
+    if isinstance(replicas, bool) or not isinstance(replicas, int) or replicas <= 0:
+        raise DatasetError("deployment.replicas must be a positive integer")
+    cache_enabled = cache.get("enabled")
+    if not isinstance(cache_enabled, bool):
+        raise DatasetError("application.cache.enabled must be a boolean")
+    cache_implementation = cache.get("implementation")
+    expected_cache_implementation = (
+        HIBERNATE_SECOND_LEVEL_CACHE if cache_enabled else NO_CACHE
+    )
+    if cache_implementation != expected_cache_implementation:
+        raise DatasetError(
+            "application.cache.implementation must be "
+            f"{expected_cache_implementation} when application.cache.enabled is "
+            f"{cache_enabled}"
+        )
+
+    cpu_windows = group_by_window(
+        mean_cpu_rates(metric_series(cpu_path), replicas), start, end
+    )
     memory_windows = group_by_window(
-        memory_usage(metric_series(memory_path)), start, end
+        mean_memory_usage(metric_series(memory_path), replicas), start, end
     )
     arrivals_by_window, completions_by_window = request_windows(
         request_log_path, start, end
@@ -389,6 +539,8 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "window_end_timestamp": iso_timestamp(window_start + WINDOW_SECONDS),
                 "cpu_limit_cores": resources["cpu_limit_cores"],
                 "memory_limit_bytes": resources["memory_limit_bytes"],
+                "replicas": replicas,
+                "cache_enabled": cache_enabled,
                 **current,
                 "cpu_usage_percent_avg_t_plus_1": target["cpu_usage_percent_avg_t"],
                 "memory_usage_bytes_avg_t_plus_1": target["memory_usage_bytes_avg_t"],
@@ -510,7 +662,7 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
     if legacy_regular_path.exists():
         legacy_regular_path.unlink()
     manifest = {
-        "schema_version": 7,
+        "schema_version": 8,
         "date": date,
         "window_seconds": WINDOW_SECONDS,
         "scenario_order": {
@@ -520,6 +672,14 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
         "datasets": datasets,
         "features": STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS,
         "targets": TARGET_COLUMNS,
+        "replica_aggregation": {
+            "replica_label": REPLICA_LABEL,
+            "expected_replicas_source": "scenario.yaml:deployment.replicas",
+            "cpu_core_aggregation": "sum_counter_rates_per_replica",
+            "replica_aggregation": "arithmetic_mean_per_timestamp",
+            "incomplete_timestamp_policy": "discard",
+            "window_aggregation": "arithmetic_mean_over_complete_timestamps",
+        },
         "request_aggregation": {
             "source": str(REQUEST_LOG),
             "timestamp_semantics": "request_completion",

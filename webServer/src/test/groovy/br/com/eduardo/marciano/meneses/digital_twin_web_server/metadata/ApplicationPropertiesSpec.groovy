@@ -1,0 +1,36 @@
+package br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata
+
+import spock.lang.Specification
+import spock.lang.Unroll
+
+class ApplicationPropertiesSpec extends Specification {
+
+	@Unroll
+	def "accepts cache enabled=#enabled with implementation=#implementation"() {
+		when:
+		new ApplicationProperties.Cache(enabled, implementation)
+
+		then:
+		noExceptionThrown()
+
+		where:
+		enabled | implementation
+		true    | "hibernate_second_level_cache"
+		false   | "none"
+	}
+
+	@Unroll
+	def "rejects cache enabled=#enabled with implementation=#implementation"() {
+		when:
+		new ApplicationProperties.Cache(enabled, implementation)
+
+		then:
+		IllegalArgumentException exception = thrown()
+		exception.message.contains("must be ${expectedImplementation}")
+
+		where:
+		enabled | implementation                  | expectedImplementation
+		true    | "none"                          | "hibernate_second_level_cache"
+		false   | "hibernate_second_level_cache" | "none"
+	}
+}

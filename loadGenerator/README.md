@@ -35,6 +35,8 @@ Para tentar duas requisições por segundo por usuário durante 30 segundos:
 ../.venv/bin/python run_load_test.py 10 2 30s 0.5
 ```
 
-O alvo é `http://nginx:80/api/health`. O Locust não compartilha a rede interna da
-API e não consegue acessá-la diretamente. O código HTTP e o campo `status` da
-resposta são validados pelo teste.
+O Locust atribui o mesmo peso às tarefas `GET /api/health` e
+`GET /api/application-information`, produzindo uma distribuição esperada próxima
+de 50/50 ao longo da execução. Os códigos HTTP e os campos esperados de cada
+resposta são validados. O acesso ocorre sempre por `http://nginx:80`; o Locust não
+compartilha a rede interna da API e não consegue acessá-la diretamente.

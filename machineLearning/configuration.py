@@ -26,6 +26,8 @@ IDENTIFIER_COLUMNS = [
 STATIC_FEATURE_COLUMNS = [
     "cpu_limit_cores",
     "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
 ]
 
 SYSTEM_STATE_FEATURE_COLUMNS = [

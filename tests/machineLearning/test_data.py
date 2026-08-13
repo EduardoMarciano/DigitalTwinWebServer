@@ -27,6 +27,8 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
             "window_end_timestamp": [f"end_{index}" for index in window_indices],
             "cpu_limit_cores": [1.0] * len(values),
             "memory_limit_bytes": [512.0] * len(values),
+            "replicas": [1] * len(values),
+            "cache_enabled": [True] * len(values),
             "cpu_usage_percent_avg_t": values,
             "cpu_usage_percent_std_t": values,
             "memory_usage_bytes_avg_t": values,

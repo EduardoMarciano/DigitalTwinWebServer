@@ -13,7 +13,12 @@ from machineLearning.models.ridge import RidgeModel
 
 def window_dataset(group: str = "regular") -> WindowDataset:
     static_features = np.asarray(
-        [[1.0, 512.0], [2.0, 1024.0], [3.0, 2048.0], [4.0, 3072.0]]
+        [
+            [1.0, 512.0, 1.0, 0.0],
+            [2.0, 1024.0, 2.0, 1.0],
+            [3.0, 2048.0, 1.0, 0.0],
+            [4.0, 3072.0, 2.0, 1.0],
+        ]
     )
     state_sequences = np.asarray(
         [

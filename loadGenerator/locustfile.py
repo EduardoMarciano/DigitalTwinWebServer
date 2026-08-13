@@ -16,10 +16,10 @@ def emit_experiment_event(event: str) -> None:
     print(f"{EVENT_PREFIX}{json.dumps(payload, separators=(',', ':'))}", flush=True)
 
 
-class HealthEndpointUser(HttpUser):
+class WebServerUser(HttpUser):
     wait_time = constant_pacing(1)
 
-    @task
+    @task(1)
     def get_health(self) -> None:
         with self.client.get(
             "/api/health", name="GET /api/health", catch_response=True
@@ -36,6 +36,29 @@ class HealthEndpointUser(HttpUser):
 
             if response_body.get("status") != "UP":
                 response.failure("Response status is not UP")
+
+    @task(1)
+    def get_application_information(self) -> None:
+        with self.client.get(
+            "/api/application-information",
+            name="GET /api/application-information",
+            catch_response=True,
+        ) as response:
+            if response.status_code != 200:
+                response.failure(f"Expected HTTP 200, received {response.status_code}")
+                return
+
+            try:
+                response_body = response.json()
+            except ValueError:
+                response.failure("Response body is not valid JSON")
+                return
+
+            if response_body.get("id") != 1:
+                response.failure("Application information id is not 1")
+                return
+            if response_body.get("applicationName") != "digital-twin-web-server":
+                response.failure("Application name is not digital-twin-web-server")
 
 
 @events.init_command_line_parser.add_listener
@@ -55,7 +78,7 @@ def configure_request_period(environment, **kwargs) -> None:
     if request_period_seconds <= 0:
         raise ValueError("--request-period-seconds must be greater than zero")
 
-    HealthEndpointUser.wait_time = constant_pacing(request_period_seconds)
+    WebServerUser.wait_time = constant_pacing(request_period_seconds)
 
 
 @events.test_start.add_listener

@@ -33,11 +33,32 @@ desenvolvimento, que incluem as dependências principais:
 
 O hook instalado é executado antes de cada `git commit`. Ele corrige finais de
 arquivo e espaços ao fim das linhas, valida o código Python com Ruff, formata-o
-com Black e executa a suíte completa do pytest com cobertura de branches mínima
-de 80%. Para verificar todos os arquivos manualmente:
+com Black, executa a suíte completa do pytest com cobertura de branches mínima
+de 80% e executa os testes do `webServer` com Maven. JUnit e Spock são executados
+por meio de `mvn test`; o JaCoCo interrompe o commit se a cobertura
+de linhas ou de branches do código Java ficar abaixo de 80%. Para verificar todos
+os arquivos manualmente:
 
 ```bash
 .venv/bin/python -m pre_commit run --all-files
+```
+
+O gate Java segue este fluxo:
+
+```text
+git commit
+   ↓
+pre-commit
+   ↓
+mvn test
+   ↓
+JUnit + Spock
+   ↓
+JaCoCo
+   ↓
+linhas >= 80% e branches >= 80%?
+   ├── sim: commit continua
+   └── não: commit falha
 ```
 
 Configure e inicie a API:
@@ -105,7 +126,7 @@ reutilizados, mas nenhum contêiner ou volume de execução é compartilhado ent
 cenários. A mesma limpeza também ocorre antes de cada `up`, evitando que o primeiro
 cenário reutilize resíduos de uma execução anterior.
 
-O Locust emite marcadores UTC nos eventos reais de início e fim do teste. Depois que a API, através do Nginx, e o Prometheus ficam prontos, o orquestrador aguarda um período fixo de estabilização de 60 segundos antes de iniciar a carga. Esse período fica fora do intervalo experimental e é registrado no `metadata.json`. Em seguida, o programa consulta as séries brutas `container_cpu_usage_seconds_total` e `container_memory_working_set_bytes`, em passos de 1 segundo, e salva os dados imutáveis em `data/raw/<scenario_id>/<DD_MM_AAAA_HH_MINUTO_scenario_id_execN>/`, por exemplo `data/raw/r_01/11_08_2026_19_01_r_01_exec1/`. O Nginx é o único ponto de entrada HTTP e preserva seu access log integral em `nginx/requests.jsonl` dentro da run. A filtragem pelo intervalo do Locust, a conversão de duração e a agregação por janelas ficam para a construção do dataset. O `metadata.json` registra `execution_number` e, para cenários regulares, o split determinístico. A coleta experimental é independente das consultas usadas apenas para visualização no Grafana. A data e a hora representam o início do orquestrador no fuso horário local. Para impedir sobrescrita, uma segunda execução com o mesmo cenário, número e minuto é recusada. Ao final, o ambiente do cenário é encerrado.
+O Locust emite marcadores UTC nos eventos reais de início e fim do teste. Depois que a API, através do Nginx, e o Prometheus ficam prontos, o orquestrador aguarda um período fixo de estabilização de 60 segundos antes de iniciar a carga. Esse período fica fora do intervalo experimental e é registrado no `metadata.json`. Em seguida, o programa consulta todas as séries brutas `container_cpu_usage_seconds_total` e `container_memory_working_set_bytes` do serviço `web-server`, preservando seus labels e amostras em passos de 1 segundo, e salva os dados imutáveis em `data/raw/<scenario_id>/<DD_MM_AAAA_HH_MINUTO_scenario_id_execN>/`, por exemplo `data/raw/r_01/11_08_2026_19_01_r_01_exec1/`. O Nginx é o único ponto de entrada HTTP, distribui as requisições entre as réplicas por round-robin e preserva no access log integral o endereço do upstream escolhido. O arquivo fica em `nginx/requests.jsonl` dentro da run. A validação das séries por réplica, a filtragem pelo intervalo do Locust, a conversão de duração e a agregação por janelas ficam para a construção do dataset. O `metadata.json` registra `execution_number` e, para cenários regulares, o split determinístico. A coleta experimental é independente das consultas usadas apenas para visualização no Grafana. A data e a hora representam o início do orquestrador no fuso horário local. Para impedir sobrescrita, uma segunda execução com o mesmo cenário, número e minuto é recusada. Ao final, o ambiente do cenário é encerrado.
 
 Serviços locais: Nginx em `localhost:8080`, cAdvisor em `localhost:8081`, Prometheus em `localhost:9090` e Grafana em `localhost:3000`. A API não publica porta diretamente no host.
 
@@ -125,9 +146,15 @@ completos segundo a rotação determinística; `regular.csv` não é mais gerado
 builder deriva o instante de chegada a partir da conclusão e da duração registradas
 pelo Nginx. Nas mesmas janelas de cinco segundos, agrega chegadas, throughput,
 tamanhos e response time. Todos os arquivos usam o formato supervisionado
-`t -> t + 1`. As features contêm os limites do cenário, a carga HTTP, a saída do
-serviço e CPU/memória da janela atual; os targets contêm CPU média, memória média,
-response time médio e throughput da janela seguinte. Identificadores de execução,
+`t -> t + 1`. As features contêm os limites do cenário, `replicas`,
+`cache_enabled`, a carga HTTP, a saída do serviço e CPU/memória da janela atual;
+os targets contêm CPU média, memória média, response time médio e throughput da
+janela seguinte. Para CPU, o builder soma as séries por núcleo dentro de cada
+réplica. Para CPU e memória, ele exige exatamente as réplicas declaradas no YAML,
+calcula a média aritmética entre elas em cada instante completo e depois calcula
+a média temporal da janela. Instantes sem todas as séries necessárias são
+descartados, e séries ausentes, duplicadas ou ambíguas invalidam a execução.
+Identificadores de execução,
 cenário e janela são mantidos para rastreabilidade. A ordem pseudoaleatória fixa
 dos cenários está versionada em
 `machineLearning/dataset/seed.py`, e runs nunca são fragmentados. O módulo também
@@ -190,3 +217,14 @@ a partir da raiz:
 A cobertura global deve permanecer acima de 80%. Exceções por módulo só devem ser
 aceitas quando justificadas por caminhos que não possam ser exercitados de maneira
 segura ou determinística.
+
+Os testes Java do `webServer` usam JUnit para integração e Spock para testes
+unitários. Execute a partir da raiz do repositório:
+
+```bash
+mvn -f webServer/pom.xml test
+```
+
+O comando gera o relatório JaCoCo e exige cobertura mínima de 80% tanto para
+linhas quanto para branches. O relatório HTML fica em
+`webServer/target/site/jacoco/`. Use Maven 3.9 ou superior e Java 25.

@@ -78,7 +78,9 @@ def require_mapping(value: Any, field: str) -> dict[str, Any]:
     return value
 
 
-def load_scenario(scenario_file: Path, requested_scenario_id: str) -> tuple[float, int]:
+def load_scenario(
+    scenario_file: Path, requested_scenario_id: str
+) -> tuple[float, int, int]:
     try:
         document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
@@ -89,10 +91,12 @@ def load_scenario(scenario_file: Path, requested_scenario_id: str) -> tuple[floa
     root = require_mapping(document, "document")
     scenario = require_mapping(root.get("scenario"), "scenario")
     resources = require_mapping(root.get("resources"), "resources")
+    deployment = require_mapping(root.get("deployment"), "deployment")
 
     scenario_id = scenario.get("id")
     cpu_limit = resources.get("cpu_limit_cores")
     memory_limit = resources.get("memory_limit_bytes")
+    replicas = deployment.get("replicas")
 
     if scenario_id != requested_scenario_id:
         raise ScenarioError(
@@ -115,8 +119,12 @@ def load_scenario(scenario_file: Path, requested_scenario_id: str) -> tuple[floa
         raise ScenarioError(
             "Invalid scenario: memory_limit_bytes must be a positive integer."
         )
+    if isinstance(replicas, bool) or not isinstance(replicas, int) or replicas <= 0:
+        raise ScenarioError(
+            "Invalid scenario: deployment.replicas must be a positive integer."
+        )
 
-    return float(cpu_limit), memory_limit
+    return float(cpu_limit), memory_limit, replicas
 
 
 def format_cpu_limit(cpu_limit: float) -> str:
@@ -131,7 +139,7 @@ def run_scenario(
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
     scenario_file = resolve_scenario_file(repository_dir, scenario_id)
-    cpu_limit, memory_limit = load_scenario(scenario_file, scenario_id)
+    cpu_limit, memory_limit, replicas = load_scenario(scenario_file, scenario_id)
     cpu_limit_text = format_cpu_limit(cpu_limit)
     if request_log_directory is None:
         request_log_directory = (
@@ -150,9 +158,8 @@ def run_scenario(
         env_file.flush()
 
         print(
-            f"Starting {scenario_id}: CPU={cpu_limit_text}, memory={memory_limit} bytes "
-            f"and Nginx request logs={request_log_directory} "
-            "(replicas are ignored at this stage).",
+            f"Starting {scenario_id}: CPU={cpu_limit_text}, memory={memory_limit} bytes, "
+            f"replicas={replicas} and Nginx request logs={request_log_directory}.",
             flush=True,
         )
         compose_prefix = [
@@ -179,7 +186,15 @@ def run_scenario(
         ]
         print("Removing any environment left by an earlier execution.", flush=True)
         subprocess.run(destroy_command, check=True)
-        compose_process = subprocess.Popen([*up_prefix, "up", "--build"])
+        compose_process = subprocess.Popen(
+            [
+                *up_prefix,
+                "up",
+                "--build",
+                "--scale",
+                f"web-server={replicas}",
+            ]
+        )
         previous_sigint_handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             return_code = compose_process.wait()

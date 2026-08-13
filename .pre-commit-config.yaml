@@ -36,3 +36,9 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: webserver-maven-tests
+        name: webServer Maven tests with JaCoCo coverage
+        entry: mvn -f webServer/pom.xml test
+        language: system
+        pass_filenames: false
+        always_run: true

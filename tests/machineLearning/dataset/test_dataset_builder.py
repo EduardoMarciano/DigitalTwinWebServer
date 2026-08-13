@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
-import yaml
 import pytest
+import yaml
 
 from machineLearning.configuration import REQUEST_FEATURE_COLUMNS
 from machineLearning.dataset import dataset_builder
@@ -24,13 +24,21 @@ GROUP_SCENARIOS = {
 }
 
 
-def prometheus_document(values: list[list[float | str]]) -> dict[str, object]:
+def prometheus_document(
+    values: list[list[float | str]], *, replica: int = 1, cpu: str | None = None
+) -> dict[str, object]:
+    metric = {
+        dataset_builder.REPLICA_LABEL: str(replica),
+        "id": f"/docker/web-server-{replica}",
+    }
+    if cpu is not None:
+        metric["cpu"] = cpu
     return {
         "response": {
             "status": "success",
             "data": {
                 "resultType": "matrix",
-                "result": [{"metric": {}, "values": values}],
+                "result": [{"metric": metric, "values": values}],
             },
         }
     }
@@ -41,6 +49,8 @@ def create_raw_execution(
     group: str,
     scenario_id: str,
     execution_number: int = 1,
+    replicas: int = 1,
+    cache_enabled: bool = True,
 ) -> str:
     date = "10_08_2026"
     run_id = f"{date}_12_00_{scenario_id}_exec{execution_number}"
@@ -68,7 +78,7 @@ def create_raw_execution(
                         start, timezone.utc
                     ).isoformat(),
                     "finished_at": datetime.fromtimestamp(
-                        start + 10, timezone.utc
+                        start + 15, timezone.utc
                     ).isoformat(),
                 },
             }
@@ -83,12 +93,21 @@ def create_raw_execution(
                     "cpu_limit_cores": 1,
                     "memory_limit_bytes": 536870912,
                 },
+                "deployment": {"replicas": replicas},
+                "application": {
+                    "cache": {
+                        "enabled": cache_enabled,
+                        "implementation": (
+                            "hibernate_second_level_cache" if cache_enabled else "none"
+                        ),
+                    }
+                },
             }
         ),
         encoding="utf-8",
     )
     (prometheus_directory / "cpu_usage_seconds_total.json").write_text(
-        json.dumps(prometheus_document(cpu_values)), encoding="utf-8"
+        json.dumps(prometheus_document(cpu_values, cpu="total")), encoding="utf-8"
     )
     (prometheus_directory / "memory_working_set_bytes.json").write_text(
         json.dumps(prometheus_document(memory_values)), encoding="utf-8"
@@ -104,6 +123,7 @@ def create_raw_execution(
             "request_time_seconds": duration,
             "request_size_bytes": request_size,
             "response_size_bytes": response_size,
+            "upstream_address": "172.20.0.5:8080",
         }
         for index, (
             timestamp,
@@ -117,7 +137,7 @@ def create_raw_execution(
                 (start + 2, 200, 0.010, 100, 40),
                 (start + 3, 500, 0.030, 300, 80),
                 (start + 7, 200, 0.020, 200, 60),
-                (start + 10, 200, 0.999, 999, 999),
+                (start + 15, 200, 5.999, 999, 999),
             )
         )
     ]
@@ -145,7 +165,21 @@ class TestDatasetBuilder:
         assert not (output_directory / "generalization.csv").exists()
         assert not (output_directory / "extrapolation.csv").exists()
         assert list(manifest["datasets"]) == ["regular_train"]
-        assert manifest["schema_version"] == 7
+        assert manifest["schema_version"] == 8
+        assert manifest["features"][:4] == [
+            "cpu_limit_cores",
+            "memory_limit_bytes",
+            "replicas",
+            "cache_enabled",
+        ]
+        assert manifest["replica_aggregation"] == {
+            "replica_label": dataset_builder.REPLICA_LABEL,
+            "expected_replicas_source": "scenario.yaml:deployment.replicas",
+            "cpu_core_aggregation": "sum_counter_rates_per_replica",
+            "replica_aggregation": "arithmetic_mean_per_timestamp",
+            "incomplete_timestamp_policy": "discard",
+            "window_aggregation": "arithmetic_mean_over_complete_timestamps",
+        }
         assert manifest["request_aggregation"] == {
             "source": "nginx/requests.jsonl",
             "timestamp_semantics": "request_completion",
@@ -256,6 +290,64 @@ class TestDatasetBuilder:
         assert second["request_arrival_rps_t"] == pytest.approx(0.4)
         assert second["throughput_rps_t"] == pytest.approx(0.2)
         assert second["response_time_avg_ms_t"] == pytest.approx(20)
+
+    def test_averages_cpu_and_memory_between_replicas_and_exposes_configuration(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(
+            tmp_path,
+            "regular",
+            "r_01",
+            replicas=2,
+            cache_enabled=False,
+        )
+        run_directory = next((tmp_path / "data" / "raw" / "r_01").iterdir())
+        prometheus_directory = run_directory / "prometheus"
+        start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
+        timestamps = [start, start + 1, start + 5, start + 6, start + 10]
+
+        cpu_series = []
+        for replica, increment in ((1, 1.0), (2, 0.5)):
+            for cpu in ("cpu00", "cpu01"):
+                values = [
+                    [timestamp, str((timestamp - start) * increment)]
+                    for timestamp in timestamps
+                ]
+                cpu_series.extend(
+                    prometheus_document(values, replica=replica, cpu=cpu)["response"][
+                        "data"
+                    ]["result"]
+                )
+        cpu_document = prometheus_document([], cpu="total")
+        cpu_document["response"]["data"]["result"] = cpu_series
+        (prometheus_directory / "cpu_usage_seconds_total.json").write_text(
+            json.dumps(cpu_document), encoding="utf-8"
+        )
+
+        memory_series = []
+        for replica, value in ((1, 100), (2, 300)):
+            memory_series.extend(
+                prometheus_document(
+                    [[timestamp, str(value)] for timestamp in timestamps],
+                    replica=replica,
+                )["response"]["data"]["result"]
+            )
+        memory_document = prometheus_document([])
+        memory_document["response"]["data"]["result"] = memory_series
+        (prometheus_directory / "memory_working_set_bytes.json").write_text(
+            json.dumps(memory_document), encoding="utf-8"
+        )
+
+        output_directory = build_dataset("10_08_2026", tmp_path)
+        regular = pd.read_csv(output_directory / "regular_train.csv")
+
+        assert set(regular["replicas"]) == {2}
+        assert regular["cache_enabled"].eq(False).all()
+        assert regular["cpu_usage_percent_avg_t"].eq(150.0).all()
+        assert regular["cpu_usage_percent_std_t"].eq(0.0).all()
+        assert regular["memory_usage_bytes_avg_t"].eq(200.0).all()
+        assert regular["cpu_usage_percent_avg_t_plus_1"].eq(150.0).all()
+        assert regular["memory_usage_bytes_avg_t_plus_1"].eq(200.0).all()
 
     def test_fills_request_features_with_zero_for_an_idle_state_window(
         self, tmp_path: Path
@@ -409,20 +501,121 @@ class TestDatasetBuilder:
 
     def test_rejects_metric_series_without_valid_samples(self) -> None:
         with pytest.raises(DatasetError, match="CPU series"):
-            dataset_builder.cpu_rates([{"metric": {"cpu": "0"}, "values": [[1, "1"]]}])
+            dataset_builder.mean_cpu_rates(
+                [
+                    {
+                        "metric": {
+                            dataset_builder.REPLICA_LABEL: "1",
+                            "cpu": "total",
+                        },
+                        "values": [[1, "invalid"]],
+                    }
+                ],
+                1,
+            )
         with pytest.raises(DatasetError, match="Memory series"):
-            dataset_builder.memory_usage([{"values": "invalid"}])
+            dataset_builder.mean_memory_usage(
+                [
+                    {
+                        "metric": {dataset_builder.REPLICA_LABEL: "1"},
+                        "values": "invalid",
+                    }
+                ],
+                1,
+            )
 
-    def test_calculates_cpu_rates_and_aggregates_memory(self) -> None:
-        cpu = dataset_builder.cpu_rates(
-            [{"metric": {}, "values": [[1, "1"], [2, "3"]]}]
+    def test_sums_cpu_cores_and_averages_replicas(self) -> None:
+        cpu = dataset_builder.mean_cpu_rates(
+            [
+                {
+                    "metric": {
+                        dataset_builder.REPLICA_LABEL: str(replica),
+                        "cpu": core,
+                    },
+                    "values": [[1, "0"], [2, str(increment)]],
+                }
+                for replica, increment in ((1, 1.0), (2, 0.5))
+                for core in ("cpu00", "cpu01")
+            ],
+            2,
         )
-        memory = dataset_builder.memory_usage(
-            [{"values": [[1, "10"], [2, "20"]]}, {"values": [[1, "5"]]}]
+        memory = dataset_builder.mean_memory_usage(
+            [
+                {
+                    "metric": {dataset_builder.REPLICA_LABEL: "1"},
+                    "values": [[1, "100"], [2, "200"]],
+                },
+                {
+                    "metric": {dataset_builder.REPLICA_LABEL: "2"},
+                    "values": [[1, "300"], [2, "400"]],
+                },
+            ],
+            2,
         )
 
-        assert cpu == {2.0: 2.0}
-        assert memory == {1.0: 15.0, 2.0: 20.0}
+        assert cpu == {2.0: 1.5}
+        assert memory == {1.0: 200.0, 2.0: 300.0}
+
+    def test_rejects_missing_duplicate_or_ambiguous_replica_series(self) -> None:
+        memory = {
+            "metric": {dataset_builder.REPLICA_LABEL: "1"},
+            "values": [[1, "100"]],
+        }
+        with pytest.raises(DatasetError, match="deployment.replicas"):
+            dataset_builder.mean_memory_usage([memory], 2)
+        with pytest.raises(DatasetError, match="expected exactly one"):
+            dataset_builder.mean_memory_usage([memory, memory], 1)
+
+        total_cpu = {
+            "metric": {
+                dataset_builder.REPLICA_LABEL: "1",
+                "cpu": "total",
+            },
+            "values": [[1, "0"], [2, "1"]],
+        }
+        core_cpu = {
+            "metric": {
+                dataset_builder.REPLICA_LABEL: "1",
+                "cpu": "cpu00",
+            },
+            "values": [[1, "0"], [2, "1"]],
+        }
+        with pytest.raises(DatasetError, match="mixes total and per-core"):
+            dataset_builder.mean_cpu_rates([total_cpu, core_cpu], 1)
+        with pytest.raises(DatasetError, match="duplicate cpu series"):
+            dataset_builder.mean_cpu_rates([core_cpu, core_cpu], 1)
+
+    def test_discards_incomplete_replica_timestamps(self) -> None:
+        memory = dataset_builder.mean_memory_usage(
+            [
+                {
+                    "metric": {dataset_builder.REPLICA_LABEL: "1"},
+                    "values": [[1, "100"], [2, "200"]],
+                },
+                {
+                    "metric": {dataset_builder.REPLICA_LABEL: "2"},
+                    "values": [[2, "400"], [3, "500"]],
+                },
+            ],
+            2,
+        )
+
+        assert memory == {2.0: 300.0}
+
+    def test_group_by_window_uses_half_open_load_interval(self) -> None:
+        windows = dataset_builder.group_by_window(
+            {
+                -0.001: 1.0,
+                0.0: 2.0,
+                9.999: 3.0,
+                10.0: 4.0,
+                10.001: 5.0,
+            },
+            0,
+            10,
+        )
+
+        assert windows == {0: [2.0], 1: [3.0]}
 
     def test_numeric_aggregation_helpers(self) -> None:
         assert dataset_builder.average([1.0, 3.0]) == 2.0

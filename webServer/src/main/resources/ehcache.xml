@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		xmlns="http://www.ehcache.org/v3"
+		xsi:schemaLocation="http://www.ehcache.org/v3 https://www.ehcache.org/schema/ehcache-core.xsd">
+	<cache alias="application-information">
+		<key-type>java.lang.Object</key-type>
+		<value-type>java.lang.Object</value-type>
+		<resources>
+			<heap unit="entries">1</heap>
+		</resources>
+	</cache>
+	<cache alias="default-query-results-region">
+		<key-type>java.lang.Object</key-type>
+		<value-type>java.lang.Object</value-type>
+		<resources>
+			<heap unit="entries">1000</heap>
+		</resources>
+	</cache>
+	<cache alias="default-update-timestamps-region">
+		<key-type>java.lang.Object</key-type>
+		<value-type>java.lang.Object</value-type>
+		<resources>
+			<heap unit="entries">1000</heap>
+		</resources>
+	</cache>
+</config>

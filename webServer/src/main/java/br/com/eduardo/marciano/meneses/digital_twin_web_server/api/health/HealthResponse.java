@@ -5,6 +5,5 @@ import java.time.OffsetDateTime;
 public record HealthResponse(
 		String status,
 		OffsetDateTime timestamp,
-		String application
-) {
+		String application) {
 }

@@ -15,7 +15,7 @@ def window_dataset() -> WindowDataset:
         lookback_windows=2,
         lookback_seconds=10,
         identifiers=pd.DataFrame({"run_id": ["run_1"]}),
-        static_features=np.asarray([[1.0, 512.0]]),
+        static_features=np.asarray([[1.0, 512.0, 1.0, 0.0]]),
         state_sequences=np.asarray(
             [
                 [

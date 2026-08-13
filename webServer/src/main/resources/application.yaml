@@ -8,10 +8,10 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: false
 
   liquibase:
-    change-log: classpath:db/changelog/db.changelog-master.yaml
+    change-log: classpath:db/changelog/db.changelog-master.xml
 
 springdoc:
   swagger-ui:
@@ -20,3 +20,6 @@ springdoc:
 application:
   metadata:
     name: digital-twin-web-server
+  cache:
+    enabled: false
+    implementation: none

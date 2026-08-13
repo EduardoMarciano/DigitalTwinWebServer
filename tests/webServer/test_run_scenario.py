@@ -5,11 +5,28 @@ from unittest.mock import MagicMock
 import subprocess
 
 import pytest
+import yaml
 
 from webServer import run_scenario
 
 
 class TestRunScenario:
+    def test_serializes_database_migration_before_starting_replicas(self) -> None:
+        compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
+        compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+        services = compose["services"]
+
+        migration = services["database-migration"]
+        web_server = services["web-server"]
+
+        assert migration["depends_on"]["mariadb"]["condition"] == "service_healthy"
+        assert migration["environment"]["SPRING_MAIN_WEB_APPLICATION_TYPE"] == "none"
+        assert (
+            web_server["depends_on"]["database-migration"]["condition"]
+            == "service_completed_successfully"
+        )
+        assert web_server["environment"]["SPRING_LIQUIBASE_ENABLED"] == "false"
+
     def test_resolves_a_generalization_scenario(self, tmp_path: Path) -> None:
         scenario = (
             tmp_path
@@ -37,11 +54,12 @@ class TestRunScenario:
         ("document", "message"),
         [
             (None, "document must be a mapping"),
-            ({"scenario": {}, "resources": {}}, "expected id"),
+            ({"scenario": {}, "resources": {}, "deployment": {}}, "expected id"),
             (
                 {
                     "scenario": {"id": "r_01"},
                     "resources": {"cpu_limit_cores": 0, "memory_limit_bytes": 1},
+                    "deployment": {"replicas": 1},
                 },
                 "cpu_limit",
             ),
@@ -49,8 +67,25 @@ class TestRunScenario:
                 {
                     "scenario": {"id": "r_01"},
                     "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": True},
+                    "deployment": {"replicas": 1},
                 },
                 "memory_limit",
+            ),
+            (
+                {
+                    "scenario": {"id": "r_01"},
+                    "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": 512},
+                    "deployment": {"replicas": 0},
+                },
+                "deployment.replicas",
+            ),
+            (
+                {
+                    "scenario": {"id": "r_01"},
+                    "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": 512},
+                    "deployment": {"replicas": True},
+                },
+                "deployment.replicas",
             ),
         ],
     )
@@ -68,9 +103,10 @@ class TestRunScenario:
     def test_loads_and_formats_valid_resources(self, tmp_path: Path) -> None:
         scenario = tmp_path / "scenario.yaml"
         scenario.write_text(
-            "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1.5\n  memory_limit_bytes: 512\n"
+            "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1.5\n"
+            "  memory_limit_bytes: 512\ndeployment:\n  replicas: 2\n"
         )
-        assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512)
+        assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512, 2)
         assert run_scenario.format_cpu_limit(1.0) == "1"
         assert run_scenario.format_cpu_limit(1.5) == "1.5"
 
@@ -88,7 +124,9 @@ class TestRunScenario:
             lambda root, scenario: Path("scenario.yaml"),
         )
         monkeypatch.setattr(
-            run_scenario, "load_scenario", lambda path, scenario: (1.0, 536870912)
+            run_scenario,
+            "load_scenario",
+            lambda path, scenario: (1.0, 536870912, 2),
         )
         monkeypatch.setattr(
             run_scenario.subprocess,
@@ -111,6 +149,7 @@ class TestRunScenario:
             assert "--remove-orphans" in command
             assert check is True
         assert "--profile" not in up_commands[0]
+        assert up_commands[0][-2:] == ["--scale", "web-server=2"]
 
     def test_enables_grafana_profile_only_for_up_when_requested(
         self, monkeypatch
@@ -121,7 +160,7 @@ class TestRunScenario:
         monkeypatch.setattr(
             run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
         )
-        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512))
+        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512, 1))
         monkeypatch.setattr(
             run_scenario.subprocess,
             "Popen",
@@ -146,7 +185,7 @@ class TestRunScenario:
         monkeypatch.setattr(
             run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
         )
-        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512))
+        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512, 1))
         monkeypatch.setattr(
             run_scenario.subprocess, "Popen", lambda command: compose_process
         )

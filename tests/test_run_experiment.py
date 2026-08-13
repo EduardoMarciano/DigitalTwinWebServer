@@ -257,6 +257,7 @@ class TestRunExperiment:
 
         assert run_experiment.run_experiment(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
+        assert metadata["schema_version"] == 4
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
