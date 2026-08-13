@@ -24,7 +24,9 @@ def positive_float(value: str) -> float:
     try:
         parsed_value = float(value)
     except ValueError as error:
-        raise argparse.ArgumentTypeError("must be a number greater than zero") from error
+        raise argparse.ArgumentTypeError(
+            "must be a number greater than zero"
+        ) from error
     if not math.isfinite(parsed_value) or parsed_value <= 0:
         raise argparse.ArgumentTypeError("must be a number greater than zero")
     return parsed_value
@@ -38,15 +40,23 @@ def positive_integer(value: str) -> int:
 
 def duration(value: str) -> str:
     if DURATION_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must be a positive value followed by s, m, or h")
+        raise argparse.ArgumentTypeError(
+            "must be a positive value followed by s, m, or h"
+        )
     return value
 
 
 def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(description="Run the Locust workload in headless mode.")
-    parser.add_argument("users", type=positive_integer, help="Number of concurrent users.")
-    parser.add_argument("spawn_rate", type=positive_float, help="Users spawned per second.")
-    parser.add_argument("duration", type=duration, help="Run time with an s, m, or h suffix.")
+    parser.add_argument(
+        "users", type=positive_integer, help="Number of concurrent users."
+    )
+    parser.add_argument(
+        "spawn_rate", type=positive_float, help="Users spawned per second."
+    )
+    parser.add_argument(
+        "duration", type=duration, help="Run time with an s, m, or h suffix."
+    )
     parser.add_argument(
         "request_period_seconds",
         type=positive_float,

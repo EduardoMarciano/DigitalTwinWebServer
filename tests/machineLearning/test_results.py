@@ -20,7 +20,9 @@ class ResultModel:
 
 class TestResults:
     def test_creates_a_unique_results_directory(self, tmp_path: Path) -> None:
-        training_id, directory = results.create_results_directory(tmp_path, "11_08_2026")
+        training_id, directory = results.create_results_directory(
+            tmp_path, "11_08_2026"
+        )
 
         assert directory == tmp_path / "11_08_2026" / training_id
         assert directory.is_dir()
@@ -36,9 +38,7 @@ class TestResults:
             tmp_path, dataset, ResultModel(), predictions, 0.25
         )
 
-        result_directory = (
-            tmp_path / "lookbacks" / "10_seconds" / "result_model"
-        )
+        result_directory = tmp_path / "lookbacks" / "10_seconds" / "result_model"
         parameters = json.loads((result_directory / "parameters.json").read_text())
         metrics = json.loads(
             (result_directory / "regular_test" / "metrics.json").read_text()
@@ -112,7 +112,10 @@ class TestResults:
 
         results.save_experiment_summary(tmp_path, {"status": "completed"}, summaries)
 
-        assert json.loads((tmp_path / "run_manifest.json").read_text())["status"] == "completed"
+        assert (
+            json.loads((tmp_path / "run_manifest.json").read_text())["status"]
+            == "completed"
+        )
         with (tmp_path / "summary.csv").open(newline="") as summary_file:
             rows = list(csv.DictReader(summary_file))
         assert rows[0]["cpu_mae"] == "1.5"

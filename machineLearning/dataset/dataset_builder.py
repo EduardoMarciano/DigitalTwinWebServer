@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import statistics
 import sys
@@ -18,11 +19,17 @@ import yaml
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from machineLearning.configuration import DATASET_GROUPS
+from machineLearning.configuration import (
+    DATASET_GROUPS,
+    IDENTIFIER_COLUMNS,
+    RAW_DATASET_GROUPS,
+    STATE_FEATURE_COLUMNS,
+    STATIC_FEATURE_COLUMNS,
+    TARGET_COLUMNS,
+    WINDOW_SECONDS,
+)
 from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
-
-
-WINDOW_SECONDS = 5
+from machineLearning.split_protocol import regular_split
 
 DATE_PATTERN = re.compile(r"^[0-9]{2}_[0-9]{2}_[0-9]{4}$")
 
@@ -35,21 +42,23 @@ CPU_FILE = "cpu_usage_seconds_total.json"
 
 MEMORY_FILE = "memory_working_set_bytes.json"
 
-FIELD_NAMES = [
-    "run_id",
-    "scenario_id",
-    "execution_number",
-    "window_index",
-    "window_start_timestamp",
-    "window_end_timestamp",
-    "cpu_limit_cores",
-    "memory_limit_bytes",
-    "cpu_usage_percent_avg_t",
-    "cpu_usage_percent_std_t",
-    "memory_usage_bytes_avg_t",
-    "cpu_usage_percent_avg_t_plus_1",
-    "memory_usage_bytes_avg_t_plus_1",
-]
+REQUEST_LOG = Path("nginx") / "requests.jsonl"
+
+FIELD_NAMES = (
+    IDENTIFIER_COLUMNS + STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS + TARGET_COLUMNS
+)
+
+REQUEST_LOG_FIELDS = {
+    "request_id",
+    "timestamp",
+    "timestamp_unix_seconds",
+    "http_method",
+    "route",
+    "http_status",
+    "request_time_seconds",
+    "request_size_bytes",
+    "response_size_bytes",
+}
 
 SCENARIO_GROUPS = {
     "r": "regular",
@@ -76,13 +85,19 @@ def parse_date(value: str) -> str:
     try:
         datetime.strptime(value, "%d_%m_%Y")
     except ValueError as error:
-        raise argparse.ArgumentTypeError("must be a valid date in DD_MM_YYYY format") from error
+        raise argparse.ArgumentTypeError(
+            "must be a valid date in DD_MM_YYYY format"
+        ) from error
     return value
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = ArgumentParser(description="Build a five-second window dataset from raw executions.")
-    parser.add_argument("date", type=parse_date, help="Execution date in DD_MM_YYYY format.")
+    parser = ArgumentParser(
+        description="Build a five-second window dataset from raw executions."
+    )
+    parser.add_argument(
+        "date", type=parse_date, help="Execution date in DD_MM_YYYY format."
+    )
     return parser.parse_args()
 
 
@@ -153,7 +168,9 @@ def memory_usage(series: list[dict[str, Any]]) -> dict[float, float]:
     return dict(aggregated)
 
 
-def group_by_window(samples: dict[float, float], start: float, end: float) -> dict[int, list[float]]:
+def group_by_window(
+    samples: dict[float, float], start: float, end: float
+) -> dict[int, list[float]]:
     windows: defaultdict[int, list[float]] = defaultdict(list)
     for timestamp, value in samples.items():
         if timestamp < start or timestamp > end:
@@ -164,7 +181,11 @@ def group_by_window(samples: dict[float, float], start: float, end: float) -> di
 
 
 def iso_timestamp(timestamp: float) -> str:
-    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
+    return (
+        datetime.fromtimestamp(timestamp, timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
 
 
 def average(values: list[float]) -> float:
@@ -175,7 +196,101 @@ def standard_deviation(values: list[float]) -> float:
     return statistics.pstdev(values) if len(values) > 1 else 0.0
 
 
-def required_mapping(document: dict[str, Any], key: str, source: Path) -> dict[str, Any]:
+def _request_number(record: dict[str, Any], field: str, line: int, path: Path) -> float:
+    value = record[field]
+    if isinstance(value, bool):
+        raise DatasetError(f"Invalid {field} on line {line} of {path}")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as error:
+        raise DatasetError(f"Invalid {field} on line {line} of {path}") from error
+    if not math.isfinite(number) or number < 0:
+        raise DatasetError(f"Invalid {field} on line {line} of {path}")
+    return number
+
+
+def request_windows(
+    path: Path, start: float, end: float
+) -> tuple[dict[int, list[dict[str, float]]], dict[int, list[dict[str, float]]]]:
+    """Align Nginx requests independently by arrival and completion time."""
+    arrival_windows: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
+    completion_windows: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
+    request_ids: set[str] = set()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise DatasetError(f"Unable to read {path}: {error}") from error
+
+    for line_number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise DatasetError(
+                f"Invalid JSON on line {line_number} of {path}"
+            ) from error
+        if not isinstance(record, dict):
+            raise DatasetError(
+                f"Expected a JSON object on line {line_number} of {path}"
+            )
+        missing = sorted(REQUEST_LOG_FIELDS.difference(record))
+        if missing:
+            raise DatasetError(
+                f"Missing request fields on line {line_number} of {path}: {', '.join(missing)}"
+            )
+        for field in ("request_id", "timestamp", "http_method", "route"):
+            if not isinstance(record[field], str) or not record[field].strip():
+                raise DatasetError(f"Invalid {field} on line {line_number} of {path}")
+
+        request_id = record["request_id"]
+        if request_id in request_ids:
+            raise DatasetError(f"Duplicate request_id on line {line_number} of {path}")
+        request_ids.add(request_id)
+
+        status = _request_number(record, "http_status", line_number, path)
+        if not status.is_integer() or not 100 <= status <= 599:
+            raise DatasetError(f"Invalid http_status on line {line_number} of {path}")
+        completed_at = _request_number(
+            record, "timestamp_unix_seconds", line_number, path
+        )
+        duration_seconds = _request_number(
+            record, "request_time_seconds", line_number, path
+        )
+        request_size = _request_number(record, "request_size_bytes", line_number, path)
+        _request_number(record, "response_size_bytes", line_number, path)
+        duration_ms = duration_seconds * 1000
+        arrived_at = completed_at - duration_seconds
+        if start <= arrived_at < end:
+            arrival_index = int((arrived_at - start) // WINDOW_SECONDS)
+            arrival_windows[arrival_index].append({"request_size": request_size})
+        if start <= completed_at < end:
+            completion_index = int((completed_at - start) // WINDOW_SECONDS)
+            completion_windows[completion_index].append({"duration_ms": duration_ms})
+
+    if not arrival_windows and not completion_windows:
+        raise DatasetError("Nginx log contains no requests during the load interval")
+    return dict(arrival_windows), dict(completion_windows)
+
+
+def aggregate_request_window(
+    arrivals: list[dict[str, float]], completions: list[dict[str, float]]
+) -> dict[str, float]:
+    request_sizes = [request["request_size"] for request in arrivals]
+    durations = [request["duration_ms"] for request in completions]
+    return {
+        "request_arrival_rps_t": len(arrivals) / WINDOW_SECONDS,
+        "avg_request_size_bytes_t": average(request_sizes) if request_sizes else 0.0,
+        "std_request_size_bytes_t": standard_deviation(request_sizes),
+        "response_time_avg_ms_t": average(durations) if durations else 0.0,
+        "response_time_std_ms_t": standard_deviation(durations),
+        "throughput_rps_t": len(completions) / WINDOW_SECONDS,
+    }
+
+
+def required_mapping(
+    document: dict[str, Any], key: str, source: Path
+) -> dict[str, Any]:
     value = document.get(key)
     if not isinstance(value, dict):
         raise DatasetError(f"Missing mapping {key!r} in {source}")
@@ -187,7 +302,14 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     scenario_path = run_directory / "scenario.yaml"
     cpu_path = run_directory / "prometheus" / CPU_FILE
     memory_path = run_directory / "prometheus" / MEMORY_FILE
-    for required_path in (metadata_path, scenario_path, cpu_path, memory_path):
+    request_log_path = run_directory / REQUEST_LOG
+    for required_path in (
+        metadata_path,
+        scenario_path,
+        cpu_path,
+        memory_path,
+        request_log_path,
+    ):
         if not required_path.is_file():
             raise DatasetError(f"Missing required file: {required_path}")
     if (run_directory / "failure.json").exists():
@@ -208,12 +330,20 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     if metadata.get("run_id") != run_directory.name:
         raise DatasetError("run_id does not match the run directory")
     if metadata.get("scenario_id") != scenario_id or scenario.get("id") != scenario_id:
-        raise DatasetError("scenario_id is inconsistent between directory, metadata, and YAML")
+        raise DatasetError(
+            "scenario_id is inconsistent between directory, metadata, and YAML"
+        )
     if metadata.get("execution_number") != execution_number:
-        raise DatasetError("execution_number is inconsistent between directory and metadata")
+        raise DatasetError(
+            "execution_number is inconsistent between directory and metadata"
+        )
 
-    start = datetime.fromisoformat(str(load["started_at"]).replace("Z", "+00:00")).timestamp()
-    end = datetime.fromisoformat(str(load["finished_at"]).replace("Z", "+00:00")).timestamp()
+    start = datetime.fromisoformat(
+        str(load["started_at"]).replace("Z", "+00:00")
+    ).timestamp()
+    end = datetime.fromisoformat(
+        str(load["finished_at"]).replace("Z", "+00:00")
+    ).timestamp()
     if end <= start:
         raise DatasetError("Load interval is invalid")
 
@@ -221,13 +351,24 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     if cpu_limit <= 0:
         raise DatasetError("cpu_limit_cores must be greater than zero")
     cpu_windows = group_by_window(cpu_rates(metric_series(cpu_path)), start, end)
-    memory_windows = group_by_window(memory_usage(metric_series(memory_path)), start, end)
+    memory_windows = group_by_window(
+        memory_usage(metric_series(memory_path)), start, end
+    )
+    arrivals_by_window, completions_by_window = request_windows(
+        request_log_path, start, end
+    )
     states: dict[int, dict[str, float]] = {}
     for index in sorted(cpu_windows.keys() & memory_windows.keys()):
         states[index] = {
-            "cpu_avg": average(cpu_windows[index]) / cpu_limit * 100,
-            "cpu_std": standard_deviation(cpu_windows[index]) / cpu_limit * 100,
-            "memory_avg": average(memory_windows[index]),
+            "cpu_usage_percent_avg_t": average(cpu_windows[index]) / cpu_limit * 100,
+            "cpu_usage_percent_std_t": standard_deviation(cpu_windows[index])
+            / cpu_limit
+            * 100,
+            "memory_usage_bytes_avg_t": average(memory_windows[index]),
+            **aggregate_request_window(
+                arrivals_by_window.get(index, []),
+                completions_by_window.get(index, []),
+            ),
         }
 
     rows: list[dict[str, Any]] = []
@@ -248,11 +389,11 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "window_end_timestamp": iso_timestamp(window_start + WINDOW_SECONDS),
                 "cpu_limit_cores": resources["cpu_limit_cores"],
                 "memory_limit_bytes": resources["memory_limit_bytes"],
-                "cpu_usage_percent_avg_t": current["cpu_avg"],
-                "cpu_usage_percent_std_t": current["cpu_std"],
-                "memory_usage_bytes_avg_t": current["memory_avg"],
-                "cpu_usage_percent_avg_t_plus_1": target["cpu_avg"],
-                "memory_usage_bytes_avg_t_plus_1": target["memory_avg"],
+                **current,
+                "cpu_usage_percent_avg_t_plus_1": target["cpu_usage_percent_avg_t"],
+                "memory_usage_bytes_avg_t_plus_1": target["memory_usage_bytes_avg_t"],
+                "response_time_avg_ms_t_plus_1": target["response_time_avg_ms_t"],
+                "throughput_rps_t_plus_1": target["throughput_rps_t"],
             }
         )
     if not rows:
@@ -269,7 +410,11 @@ def discover_runs(raw_directory: Path, date: str) -> list[Path]:
             continue
         for run_directory in scenario_directory.iterdir():
             match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
-            if run_directory.is_dir() and match is not None and match.group("date") == date:
+            if (
+                run_directory.is_dir()
+                and match is not None
+                and match.group("date") == date
+            ):
                 runs.append(run_directory)
     return sorted(runs)
 
@@ -277,6 +422,36 @@ def discover_runs(raw_directory: Path, date: str) -> list[Path]:
 def write_dataset(path: Path, rows: list[dict[str, Any]]) -> None:
     dataset = pd.DataFrame(rows, columns=FIELD_NAMES)
     dataset.to_csv(path, index=False, encoding="utf-8")
+
+
+def split_regular_rows(
+    rows: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    """Materialize the deterministic run-level regular split without row leakage."""
+    run_metadata: dict[str, tuple[str, int]] = {}
+    scenario_executions: dict[tuple[str, int], str] = {}
+    rows_by_split = {
+        f"regular_{split}": [] for split in ("train", "validation", "test")
+    }
+
+    for row in rows:
+        run_id = str(row["run_id"])
+        scenario_id = str(row["scenario_id"])
+        execution_number = int(row["execution_number"])
+        group = f"regular_{regular_split(scenario_id, execution_number)}"
+        metadata = (scenario_id, execution_number)
+        previous_metadata = run_metadata.setdefault(run_id, metadata)
+        if previous_metadata != metadata:
+            raise DatasetError(
+                f"Run {run_id} has inconsistent scenario or execution metadata"
+            )
+        key = (scenario_id, execution_number)
+        previous_run = scenario_executions.setdefault(key, run_id)
+        if previous_run != run_id:
+            raise DatasetError(f"Duplicate regular scenario execution: {key}")
+        rows_by_split[group].append(row)
+
+    return rows_by_split
 
 
 def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
@@ -289,10 +464,7 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
         raise DatasetError(f"No raw executions found for {date}")
 
     rows_by_group: dict[str, list[dict[str, Any]]] = {
-        group: [] for group in DATASET_GROUPS
-    }
-    included_by_group: dict[str, list[str]] = {
-        group: [] for group in DATASET_GROUPS
+        group: [] for group in RAW_DATASET_GROUPS
     }
     skipped: list[dict[str, str]] = []
     for run_directory in runs:
@@ -305,52 +477,60 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
         assert directory_match is not None
         group = SCENARIO_GROUPS[directory_match.group("scenario")[0]]
         rows_by_group[group].extend(execution_rows)
-        included_by_group[group].append(run_directory.name)
 
     if not any(rows_by_group.values()):
         raise DatasetError(f"No valid dataset rows could be generated for {date}")
 
-    for group in DATASET_GROUPS:
+    for group in RAW_DATASET_GROUPS:
         rows_by_group[group] = order_dataset_rows(rows_by_group[group], group)
-        included_by_group[group] = list(
-            dict.fromkeys(str(row["run_id"]) for row in rows_by_group[group])
-        )
 
     output_directory.mkdir(parents=True, exist_ok=True)
+    rows_by_dataset = {
+        **split_regular_rows(rows_by_group["regular"]),
+        "generalization": rows_by_group["generalization"],
+        "extrapolation": rows_by_group["extrapolation"],
+    }
     datasets: dict[str, dict[str, Any]] = {}
     for group in DATASET_GROUPS:
         dataset_file = f"{group}.csv"
         dataset_path = output_directory / dataset_file
-        if not rows_by_group[group]:
+        if not rows_by_dataset[group]:
             if dataset_path.exists():
                 dataset_path.unlink()
             continue
-        write_dataset(dataset_path, rows_by_group[group])
+        write_dataset(dataset_path, rows_by_dataset[group])
         datasets[group] = {
             "dataset_file": dataset_file,
-            "row_count": len(rows_by_group[group]),
-            "included_executions": included_by_group[group],
+            "row_count": len(rows_by_dataset[group]),
+            "included_executions": list(
+                dict.fromkeys(str(row["run_id"]) for row in rows_by_dataset[group])
+            ),
         }
+    legacy_regular_path = output_directory / "regular.csv"
+    if legacy_regular_path.exists():
+        legacy_regular_path.unlink()
     manifest = {
-        "schema_version": 4,
+        "schema_version": 7,
         "date": date,
         "window_seconds": WINDOW_SECONDS,
         "scenario_order": {
-            group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in DATASET_GROUPS
+            group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in RAW_DATASET_GROUPS
         },
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "datasets": datasets,
-        "features": [
-            "cpu_limit_cores",
-            "memory_limit_bytes",
-            "cpu_usage_percent_avg_t",
-            "cpu_usage_percent_std_t",
-            "memory_usage_bytes_avg_t",
-        ],
-        "targets": [
-            "cpu_usage_percent_avg_t_plus_1",
-            "memory_usage_bytes_avg_t_plus_1",
-        ],
+        "features": STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS,
+        "targets": TARGET_COLUMNS,
+        "request_aggregation": {
+            "source": str(REQUEST_LOG),
+            "timestamp_semantics": "request_completion",
+            "arrival_timestamp": "timestamp_unix_seconds - request_time_seconds",
+            "load_interval": "[started_at, finished_at)",
+            "arrival_window_assignment": "derived_request_arrival",
+            "service_output_window_assignment": "request_completion",
+            "duration_conversion": "request_time_seconds * 1000",
+            "standard_deviation": "population",
+            "empty_window_values": 0,
+        },
         "skipped_executions": skipped,
     }
     (output_directory / "manifest.json").write_text(

@@ -17,6 +17,7 @@ from machineLearning.configuration import (
     STATE_FEATURE_COLUMNS,
     STATIC_FEATURE_COLUMNS,
     TARGET_COLUMNS,
+    TARGET_STATE_FEATURE_COLUMNS,
     WINDOW_SECONDS,
 )
 from machineLearning.split_protocol import REGULAR_SPLITS, regular_split
@@ -34,6 +35,22 @@ class PredictionInput:
     static_features: np.ndarray
     state_sequences: np.ndarray
     group: str = "regular"
+    static_feature_names: tuple[str, ...] = tuple(STATIC_FEATURE_COLUMNS)
+    state_feature_names: tuple[str, ...] = tuple(STATE_FEATURE_COLUMNS)
+    target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
+    target_state_feature_names: tuple[str, ...] = tuple(TARGET_STATE_FEATURE_COLUMNS)
+
+    def __post_init__(self) -> None:
+        if self.static_features.ndim == 2 and self.static_features.shape[1] != len(
+            self.static_feature_names
+        ):
+            raise ValueError("Static feature names must match the feature matrix")
+        if self.state_sequences.ndim == 3 and self.state_sequences.shape[2] != len(
+            self.state_feature_names
+        ):
+            raise ValueError("State feature names must match the sequence tensor")
+        if not set(self.target_state_feature_names).issubset(self.state_feature_names):
+            raise ValueError("Target state features must exist in state feature names")
 
     @property
     def sample_count(self) -> int:
@@ -49,6 +66,26 @@ class WindowDataset:
     state_sequences: np.ndarray
     targets: np.ndarray
     group: str = "regular"
+    static_feature_names: tuple[str, ...] = tuple(STATIC_FEATURE_COLUMNS)
+    state_feature_names: tuple[str, ...] = tuple(STATE_FEATURE_COLUMNS)
+    target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
+    target_state_feature_names: tuple[str, ...] = tuple(TARGET_STATE_FEATURE_COLUMNS)
+
+    def __post_init__(self) -> None:
+        if self.static_features.ndim == 2 and self.static_features.shape[1] != len(
+            self.static_feature_names
+        ):
+            raise ValueError("Static feature names must match the feature matrix")
+        if self.state_sequences.ndim == 3 and self.state_sequences.shape[2] != len(
+            self.state_feature_names
+        ):
+            raise ValueError("State feature names must match the sequence tensor")
+        if self.targets.ndim == 2 and self.targets.shape[1] != len(self.target_names):
+            raise ValueError("Target names must match the target matrix")
+        if len(self.target_names) != len(self.target_state_feature_names):
+            raise ValueError("Targets must map one-to-one to target state features")
+        if not set(self.target_state_feature_names).issubset(self.state_feature_names):
+            raise ValueError("Target state features must exist in state feature names")
 
     @property
     def sample_count(self) -> int:
@@ -63,6 +100,10 @@ class WindowDataset:
             identifiers=self.identifiers,
             static_features=self.static_features,
             state_sequences=self.state_sequences,
+            static_feature_names=self.static_feature_names,
+            state_feature_names=self.state_feature_names,
+            target_names=self.target_names,
+            target_state_feature_names=self.target_state_feature_names,
         )
 
 
@@ -73,12 +114,16 @@ def require_prediction_input(dataset: object) -> PredictionInput:
     return dataset
 
 
-def _read_source_dataset(repository_directory: Path, date: str, group: str) -> pd.DataFrame:
+def _read_source_dataset(
+    repository_directory: Path, date: str, group: str
+) -> pd.DataFrame:
     dataset_directory = repository_directory / "machineLearning" / "dataset" / date
     csv_path = dataset_directory / f"{group}.csv"
     manifest_path = dataset_directory / "manifest.json"
     if not csv_path.is_file() or not manifest_path.is_file():
-        raise DatasetError(f"Expected {group}.csv and manifest.json in {dataset_directory}")
+        raise DatasetError(
+            f"Expected {group}.csv and manifest.json in {dataset_directory}"
+        )
 
     try:
         manifest: Any = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -101,7 +146,10 @@ def _read_source_dataset(repository_directory: Path, date: str, group: str) -> p
         raise DatasetError(f"Manifest row_count does not match {group}.csv")
 
     required_columns = set(
-        IDENTIFIER_COLUMNS + STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS + TARGET_COLUMNS
+        IDENTIFIER_COLUMNS
+        + STATIC_FEATURE_COLUMNS
+        + STATE_FEATURE_COLUMNS
+        + TARGET_COLUMNS
     )
     missing_columns = sorted(required_columns.difference(frame.columns))
     if missing_columns:
@@ -124,18 +172,24 @@ def _create_window_dataset(
     targets: list[list[float]] = []
 
     for _, run_frame in frame.groupby("run_id", sort=False):
-        ordered = run_frame.sort_values("window_index", kind="stable").reset_index(drop=True)
+        ordered = run_frame.sort_values("window_index", kind="stable").reset_index(
+            drop=True
+        )
         indices = ordered["window_index"].astype(int).tolist()
         for position in range(lookback_windows - 1, len(ordered)):
             first_position = position - lookback_windows + 1
             observed_indices = indices[first_position : position + 1]
-            expected_indices = list(range(indices[first_position], indices[position] + 1))
+            expected_indices = list(
+                range(indices[first_position], indices[position] + 1)
+            )
             if observed_indices != expected_indices:
                 continue
 
             current = ordered.iloc[position]
             history = ordered.iloc[first_position : position + 1]
-            identifiers.append({column: current[column] for column in IDENTIFIER_COLUMNS})
+            identifiers.append(
+                {column: current[column] for column in IDENTIFIER_COLUMNS}
+            )
             static_features.append(
                 [float(current[column]) for column in STATIC_FEATURE_COLUMNS]
             )
@@ -163,71 +217,80 @@ def load_window_datasets(
     repository_directory: Path, date: str
 ) -> dict[str, list[WindowDataset]]:
     manifest_path = (
-        repository_directory
-        / "machineLearning"
-        / "dataset"
-        / date
-        / "manifest.json"
+        repository_directory / "machineLearning" / "dataset" / date / "manifest.json"
     )
     try:
         manifest: Any = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
-        raise DatasetError(f"Unable to load dataset manifest for {date}: {error}") from error
+        raise DatasetError(
+            f"Unable to load dataset manifest for {date}: {error}"
+        ) from error
     datasets = manifest.get("datasets") if isinstance(manifest, dict) else None
     if not isinstance(datasets, dict):
         raise DatasetError("Dataset manifest must describe the available datasets")
+    if "regular" in datasets:
+        raise DatasetError(
+            "Legacy regular.csv is not supported; rebuild the dataset to materialize "
+            "regular_train.csv, regular_validation.csv, and regular_test.csv"
+        )
     available_groups = [group for group in DATASET_GROUPS if group in datasets]
     if not available_groups:
         raise DatasetError(f"Dataset manifest contains no datasets for {date}")
+    available_regular_groups = [
+        f"regular_{split}"
+        for split in REGULAR_SPLITS
+        if f"regular_{split}" in available_groups
+    ]
+    expected_regular_groups = [f"regular_{split}" for split in REGULAR_SPLITS]
+    if available_regular_groups and available_regular_groups != expected_regular_groups:
+        missing = [
+            group
+            for group in expected_regular_groups
+            if group not in available_regular_groups
+        ]
+        raise DatasetError(
+            f"Regular dataset has missing materialized splits: {', '.join(missing)}"
+        )
+
     loaded: dict[str, list[WindowDataset]] = {}
+    regular_run_sets: dict[str, set[str]] = {}
+    regular_scenario_executions: dict[tuple[str, int], str] = {}
     for group in available_groups:
         frame = _read_source_dataset(repository_directory, date, group)
-        if group != "regular":
-            loaded[group] = create_window_datasets(frame, group)
-            continue
-        for split, split_frame in split_regular_runs(frame).items():
-            group_name = f"regular_{split}"
-            loaded[group_name] = create_window_datasets(split_frame, group_name)
-    return loaded
+        if group.startswith("regular_"):
+            expected_split = group.removeprefix("regular_")
+            for run_id, run_frame in frame.groupby("run_id", sort=False):
+                scenarios = run_frame["scenario_id"].astype(str).unique().tolist()
+                executions = run_frame["execution_number"].astype(int).unique().tolist()
+                if len(scenarios) != 1 or len(executions) != 1:
+                    raise DatasetError(
+                        f"Run {run_id} has inconsistent scenario or execution metadata"
+                    )
+                if regular_split(scenarios[0], executions[0]) != expected_split:
+                    raise DatasetError(
+                        f"Run {run_id} is stored in the wrong regular split"
+                    )
+                key = (scenarios[0], executions[0])
+                previous_run = regular_scenario_executions.setdefault(key, str(run_id))
+                if previous_run != str(run_id):
+                    raise DatasetError(f"Duplicate regular scenario execution: {key}")
+            regular_run_sets[group] = set(frame["run_id"].astype(str))
+        loaded[group] = create_window_datasets(frame, group)
 
-
-def split_regular_runs(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Split complete runs, and reject inconsistent or overlapping run metadata."""
-    assignments: dict[str, str] = {}
-    scenario_executions: set[tuple[str, int]] = set()
-    for run_id, run_frame in frame.groupby("run_id", sort=False):
-        scenarios = run_frame["scenario_id"].astype(str).unique().tolist()
-        executions = run_frame["execution_number"].astype(int).unique().tolist()
-        if len(scenarios) != 1 or len(executions) != 1:
-            raise DatasetError(f"Run {run_id} has inconsistent scenario or execution metadata")
-        key = (scenarios[0], executions[0])
-        if key in scenario_executions:
-            raise DatasetError(f"Duplicate regular scenario execution: {key}")
-        scenario_executions.add(key)
-        assignments[str(run_id)] = regular_split(*key)
-
-    split_frames = {
-        split: frame[frame["run_id"].astype(str).map(assignments) == split].copy()
-        for split in REGULAR_SPLITS
-    }
-    run_sets = {
-        split: set(split_frame["run_id"].astype(str))
-        for split, split_frame in split_frames.items()
-    }
-    for left_index, left in enumerate(REGULAR_SPLITS):
-        for right in REGULAR_SPLITS[left_index + 1 :]:
-            overlap = run_sets[left] & run_sets[right]
+    regular_groups = list(regular_run_sets)
+    for left_index, left in enumerate(regular_groups):
+        for right in regular_groups[left_index + 1 :]:
+            overlap = regular_run_sets[left] & regular_run_sets[right]
             if overlap:
                 raise DatasetError(
                     f"Regular split leakage between {left} and {right}: {sorted(overlap)}"
                 )
-    empty_splits = [split for split, split_frame in split_frames.items() if split_frame.empty]
-    if empty_splits:
-        raise DatasetError(f"Regular dataset has empty splits: {', '.join(empty_splits)}")
-    return split_frames
+    return loaded
 
 
 def create_window_datasets(
     frame: pd.DataFrame, group: str = "regular"
 ) -> list[WindowDataset]:
-    return [_create_window_dataset(frame, lookback, group) for lookback in LOOKBACK_WINDOWS]
+    return [
+        _create_window_dataset(frame, lookback, group) for lookback in LOOKBACK_WINDOWS
+    ]

@@ -38,13 +38,29 @@ class TestRunScenario:
         [
             (None, "document must be a mapping"),
             ({"scenario": {}, "resources": {}}, "expected id"),
-            ({"scenario": {"id": "r_01"}, "resources": {"cpu_limit_cores": 0, "memory_limit_bytes": 1}}, "cpu_limit"),
-            ({"scenario": {"id": "r_01"}, "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": True}}, "memory_limit"),
+            (
+                {
+                    "scenario": {"id": "r_01"},
+                    "resources": {"cpu_limit_cores": 0, "memory_limit_bytes": 1},
+                },
+                "cpu_limit",
+            ),
+            (
+                {
+                    "scenario": {"id": "r_01"},
+                    "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": True},
+                },
+                "memory_limit",
+            ),
         ],
     )
-    def test_validates_scenario_documents(self, tmp_path: Path, document, message) -> None:
+    def test_validates_scenario_documents(
+        self, tmp_path: Path, document, message
+    ) -> None:
         scenario = tmp_path / "scenario.yaml"
-        scenario.write_text("null" if document is None else __import__("yaml").safe_dump(document))
+        scenario.write_text(
+            "null" if document is None else __import__("yaml").safe_dump(document)
+        )
 
         with pytest.raises(run_scenario.ScenarioError, match=message):
             run_scenario.load_scenario(scenario, "r_01")
@@ -67,9 +83,13 @@ class TestRunScenario:
         up_commands: list[list[str]] = []
 
         monkeypatch.setattr(
-            run_scenario, "resolve_scenario_file", lambda root, scenario: Path("scenario.yaml")
+            run_scenario,
+            "resolve_scenario_file",
+            lambda root, scenario: Path("scenario.yaml"),
         )
-        monkeypatch.setattr(run_scenario, "load_scenario", lambda path, scenario: (1.0, 536870912))
+        monkeypatch.setattr(
+            run_scenario, "load_scenario", lambda path, scenario: (1.0, 536870912)
+        )
         monkeypatch.setattr(
             run_scenario.subprocess,
             "Popen",
@@ -80,7 +100,9 @@ class TestRunScenario:
             "run",
             lambda command, check: compose_calls.append((command, check)),
         )
-        run_scenario.run_scenario("r_01", request_log_directory=Path("/tmp/test-nginx-logs"))
+        run_scenario.run_scenario(
+            "r_01", request_log_directory=Path("/tmp/test-nginx-logs")
+        )
 
         assert len(compose_calls) == 2
         for command, check in compose_calls:
@@ -90,14 +112,24 @@ class TestRunScenario:
             assert check is True
         assert "--profile" not in up_commands[0]
 
-    def test_enables_grafana_profile_only_for_up_when_requested(self, monkeypatch) -> None:
+    def test_enables_grafana_profile_only_for_up_when_requested(
+        self, monkeypatch
+    ) -> None:
         compose_process = MagicMock()
         compose_process.wait.return_value = 0
         up_commands = []
-        monkeypatch.setattr(run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml"))
+        monkeypatch.setattr(
+            run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
+        )
         monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512))
-        monkeypatch.setattr(run_scenario.subprocess, "Popen", lambda command: up_commands.append(command) or compose_process)
-        monkeypatch.setattr(run_scenario.subprocess, "run", lambda *args, **kwargs: None)
+        monkeypatch.setattr(
+            run_scenario.subprocess,
+            "Popen",
+            lambda command: up_commands.append(command) or compose_process,
+        )
+        monkeypatch.setattr(
+            run_scenario.subprocess, "run", lambda *args, **kwargs: None
+        )
 
         run_scenario.run_scenario(
             "r_01",
@@ -111,10 +143,16 @@ class TestRunScenario:
     def test_raises_when_compose_exits_unsuccessfully(self, monkeypatch) -> None:
         compose_process = MagicMock(args=["docker", "compose"])
         compose_process.wait.return_value = 2
-        monkeypatch.setattr(run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml"))
+        monkeypatch.setattr(
+            run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
+        )
         monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512))
-        monkeypatch.setattr(run_scenario.subprocess, "Popen", lambda command: compose_process)
-        monkeypatch.setattr(run_scenario.subprocess, "run", lambda *args, **kwargs: None)
+        monkeypatch.setattr(
+            run_scenario.subprocess, "Popen", lambda command: compose_process
+        )
+        monkeypatch.setattr(
+            run_scenario.subprocess, "run", lambda *args, **kwargs: None
+        )
 
         with pytest.raises(subprocess.CalledProcessError) as error:
             run_scenario.run_scenario(
@@ -131,11 +169,37 @@ class TestRunScenario:
         ],
     )
     def test_main_handles_expected_failures(self, monkeypatch, error, expected) -> None:
-        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False, "request_log_directory": None})())
-        monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: (_ for _ in ()).throw(error))
+        monkeypatch.setattr(
+            run_scenario,
+            "parse_arguments",
+            lambda: type(
+                "Args",
+                (),
+                {
+                    "scenario_id": "r_01",
+                    "grafana": False,
+                    "request_log_directory": None,
+                },
+            )(),
+        )
+        monkeypatch.setattr(
+            run_scenario, "run_scenario", lambda *_: (_ for _ in ()).throw(error)
+        )
         assert run_scenario.main() == expected
 
     def test_main_returns_success(self, monkeypatch) -> None:
-        monkeypatch.setattr(run_scenario, "parse_arguments", lambda: type("Args", (), {"scenario_id": "r_01", "grafana": False, "request_log_directory": None})())
+        monkeypatch.setattr(
+            run_scenario,
+            "parse_arguments",
+            lambda: type(
+                "Args",
+                (),
+                {
+                    "scenario_id": "r_01",
+                    "grafana": False,
+                    "request_log_directory": None,
+                },
+            )(),
+        )
         monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: None)
         assert run_scenario.main() == 0

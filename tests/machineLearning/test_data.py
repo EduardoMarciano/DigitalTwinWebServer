@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -10,7 +11,6 @@ from machineLearning.data import (
     DatasetError,
     create_window_datasets,
     load_window_datasets,
-    split_regular_runs,
 )
 from machineLearning.split_protocol import regular_split
 
@@ -30,13 +30,77 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
             "cpu_usage_percent_avg_t": values,
             "cpu_usage_percent_std_t": values,
             "memory_usage_bytes_avg_t": values,
+            "request_arrival_rps_t": values,
+            "avg_request_size_bytes_t": values,
+            "std_request_size_bytes_t": values,
+            "response_time_avg_ms_t": values,
+            "response_time_std_ms_t": values,
+            "throughput_rps_t": values,
             "cpu_usage_percent_avg_t_plus_1": values,
             "memory_usage_bytes_avg_t_plus_1": values,
+            "response_time_avg_ms_t_plus_1": values,
+            "throughput_rps_t_plus_1": values,
         }
     )
 
 
 class TestDataset:
+    @pytest.mark.parametrize(
+        ("changes", "message"),
+        [
+            ({"static_feature_names": ("cpu",)}, "Static feature names"),
+            ({"state_feature_names": ("cpu",)}, "State feature names"),
+            ({"target_names": ("cpu",)}, "Target names"),
+            ({"target_state_feature_names": ("cpu",)}, "one-to-one"),
+            (
+                {
+                    "target_state_feature_names": (
+                        "missing_cpu",
+                        "missing_memory",
+                        "missing_response_time",
+                        "missing_throughput",
+                    )
+                },
+                "must exist",
+            ),
+        ],
+    )
+    def test_rejects_inconsistent_dataset_feature_metadata(
+        self, changes: dict[str, tuple[str, ...]], message: str
+    ) -> None:
+        dataset = create_window_datasets(source_frame([0, 1]))[0]
+
+        with pytest.raises(ValueError, match=message):
+            replace(dataset, **changes)
+
+    @pytest.mark.parametrize(
+        ("changes", "message"),
+        [
+            ({"static_feature_names": ("cpu",)}, "Static feature names"),
+            ({"state_feature_names": ("cpu",)}, "State feature names"),
+            (
+                {
+                    "target_state_feature_names": (
+                        "missing_cpu",
+                        "missing_memory",
+                        "missing_response_time",
+                        "missing_throughput",
+                    )
+                },
+                "must exist",
+            ),
+        ],
+    )
+    def test_rejects_inconsistent_prediction_feature_metadata(
+        self, changes: dict[str, tuple[str, ...]], message: str
+    ) -> None:
+        prediction_input = create_window_datasets(source_frame([0, 1]))[
+            0
+        ].prediction_input()
+
+        with pytest.raises(ValueError, match=message):
+            replace(prediction_input, **changes)
+
     def test_creates_the_five_lookback_datasets(self) -> None:
         datasets = create_window_datasets(source_frame(list(range(20))))
 
@@ -78,21 +142,23 @@ class TestDataset:
 
         assert all(dataset.group == "generalization" for dataset in datasets)
 
-    def test_loads_the_three_group_datasets(self, tmp_path: Path) -> None:
+    def test_loads_the_five_materialized_datasets(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
-        groups = ["regular", "generalization", "extrapolation"]
+        groups = [
+            "regular_train",
+            "regular_validation",
+            "regular_test",
+            "generalization",
+            "extrapolation",
+        ]
         for group in groups:
-            group_frame = frame
-            if group == "regular":
-                regular_runs = []
-                for execution_number in (1, 2, 3):
-                    run = frame.copy()
-                    run["execution_number"] = execution_number
-                    run["run_id"] = f"r_01_exec{execution_number}"
-                    regular_runs.append(run)
-                group_frame = pd.concat(regular_runs, ignore_index=True)
+            group_frame = frame.copy()
+            if group.startswith("regular_"):
+                execution_number = groups.index(group) + 1
+                group_frame["execution_number"] = execution_number
+                group_frame["run_id"] = f"r_01_exec{execution_number}"
             group_frame.to_csv(dataset_directory / f"{group}.csv", index=False)
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
@@ -102,7 +168,7 @@ class TestDataset:
                     "datasets": {
                         group: {
                             "dataset_file": f"{group}.csv",
-                            "row_count": 6 if group == "regular" else len(frame),
+                            "row_count": len(frame),
                         }
                         for group in groups
                     },
@@ -125,23 +191,16 @@ class TestDataset:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
-        regular_runs = []
-        for execution_number in (1, 2, 3):
-            run = frame.copy()
-            run["execution_number"] = execution_number
-            run["run_id"] = f"r_01_exec{execution_number}"
-            regular_runs.append(run)
-        regular_frame = pd.concat(regular_runs, ignore_index=True)
-        regular_frame.to_csv(dataset_directory / "regular.csv", index=False)
+        frame.to_csv(dataset_directory / "generalization.csv", index=False)
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
                     "date": "10_08_2026",
                     "window_seconds": 5,
                     "datasets": {
-                        "regular": {
-                            "dataset_file": "regular.csv",
-                            "row_count": len(regular_frame),
+                        "generalization": {
+                            "dataset_file": "generalization.csv",
+                            "row_count": len(frame),
                         }
                     },
                 }
@@ -151,44 +210,50 @@ class TestDataset:
 
         datasets = load_window_datasets(tmp_path, "10_08_2026")
 
-        assert list(datasets) == [
-            "regular_train",
-            "regular_validation",
-            "regular_test",
-        ]
+        assert list(datasets) == ["generalization"]
 
-    def test_rotates_complete_regular_runs_without_leakage(self) -> None:
-        runs = []
-        for scenario_number in (1, 11, 21):
-            for execution_number in (1, 2, 3):
-                frame = source_frame([0, 1])
-                frame["scenario_id"] = f"r_{scenario_number:02d}"
-                frame["execution_number"] = execution_number
-                frame["run_id"] = f"r_{scenario_number:02d}_exec{execution_number}"
-                runs.append(frame)
+    def test_rejects_missing_materialized_regular_splits(self, tmp_path: Path) -> None:
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        dataset_directory.mkdir(parents=True)
+        frame = source_frame([0, 1])
+        frame.to_csv(dataset_directory / "regular_train.csv", index=False)
+        (dataset_directory / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "date": "10_08_2026",
+                    "window_seconds": 5,
+                    "datasets": {
+                        "regular_train": {
+                            "dataset_file": "regular_train.csv",
+                            "row_count": len(frame),
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
 
-        splits = split_regular_runs(pd.concat(runs, ignore_index=True))
+        with pytest.raises(DatasetError, match="missing materialized splits"):
+            load_window_datasets(tmp_path, "10_08_2026")
 
-        assert {
-            split: set(split_frame["run_id"])
-            for split, split_frame in splits.items()
-        } == {
-            "train": {"r_01_exec1", "r_11_exec3", "r_21_exec2"},
-            "validation": {"r_01_exec2", "r_11_exec1", "r_21_exec3"},
-            "test": {"r_01_exec3", "r_11_exec2", "r_21_exec1"},
-        }
+    def test_rejects_the_legacy_regular_dataset(self, tmp_path: Path) -> None:
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        dataset_directory.mkdir(parents=True)
+        (dataset_directory / "manifest.json").write_text(
+            json.dumps({"datasets": {"regular": {"dataset_file": "regular.csv"}}}),
+            encoding="utf-8",
+        )
 
-    def test_rejects_duplicate_scenario_executions(self) -> None:
-        first = source_frame([0, 1])
-        second = source_frame([0, 1])
-        second["run_id"] = "another_run"
-
-        with pytest.raises(DatasetError, match="Duplicate regular scenario execution"):
-            split_regular_runs(pd.concat([first, second], ignore_index=True))
+        with pytest.raises(DatasetError, match="Legacy regular.csv"):
+            load_window_datasets(tmp_path, "10_08_2026")
 
     @pytest.mark.parametrize(
         ("scenario_id", "execution_number", "message"),
-        [("g_01", 1, "scenario_id"), ("r_31", 1, "scenario_id"), ("r_01", 4, "execution_number")],
+        [
+            ("g_01", 1, "scenario_id"),
+            ("r_31", 1, "scenario_id"),
+            ("r_01", 4, "execution_number"),
+        ],
     )
     def test_rejects_invalid_regular_split_inputs(
         self, scenario_id, execution_number, message

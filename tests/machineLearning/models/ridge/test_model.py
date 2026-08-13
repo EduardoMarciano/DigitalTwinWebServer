@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
 from machineLearning.data import WindowDataset
 from machineLearning.models.ridge import RidgeModel
 
@@ -22,8 +23,20 @@ def window_dataset(group: str = "regular") -> WindowDataset:
             [[4.0, 0.4, 400.0], [5.0, 0.5, 410.0]],
         ]
     )
+    state_sequences = np.concatenate(
+        (
+            state_sequences,
+            np.zeros((*state_sequences.shape[:2], len(STATE_FEATURE_COLUMNS) - 3)),
+        ),
+        axis=2,
+    )
     targets = np.asarray(
-        [[3.0, 120.0], [4.0, 220.0], [5.0, 320.0], [6.0, 420.0]]
+        [
+            [3.0, 120.0, 10.0, 2.0],
+            [4.0, 220.0, 20.0, 3.0],
+            [5.0, 320.0, 30.0, 4.0],
+            [6.0, 420.0, 40.0, 5.0],
+        ]
     )
     return WindowDataset(
         lookback_windows=2,
@@ -53,14 +66,15 @@ class TestRidgeModel:
             parameters["target_scaler_means"], dataset.targets.mean(axis=0)
         )
         assert predictions[:, 1].mean() > 100.0
-        assert len(parameters["feature_names"]) == 8
-        assert np.asarray(parameters["coefficients"]).shape == (2, 8)
+        feature_count = len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
+        assert len(parameters["feature_names"]) == feature_count
+        assert np.asarray(parameters["coefficients"]).shape == (4, feature_count)
 
     def test_uses_a_trained_model_on_another_scenario_group(self) -> None:
         model = RidgeModel()
         model.train(window_dataset("regular"))
         predictions = model.predict(window_dataset("generalization").prediction_input())
-        assert predictions.shape == (4, 2)
+        assert predictions.shape == (4, 4)
 
     def test_prediction_requires_training(self) -> None:
         with pytest.raises(RuntimeError):

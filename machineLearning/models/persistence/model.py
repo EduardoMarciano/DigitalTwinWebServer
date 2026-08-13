@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.data import (
+    PredictionInput,
+    WindowDataset,
+    require_prediction_input,
+)
 from machineLearning.features import target_state_sequences
 
 

@@ -33,7 +33,6 @@ from machineLearning.results import (
     utc_now,
 )
 
-
 DATE_PATTERN = re.compile(r"^[0-9]{2}_[0-9]{2}_[0-9]{4}$")
 MODEL_CLASSES = [
     PersistenceModel,
@@ -55,7 +54,9 @@ def parse_date(value: str) -> str:
     try:
         datetime.strptime(value, "%d_%m_%Y")
     except ValueError as error:
-        raise argparse.ArgumentTypeError("must be a valid date in DD_MM_YYYY format") from error
+        raise argparse.ArgumentTypeError(
+            "must be a valid date in DD_MM_YYYY format"
+        ) from error
     return value
 
 
@@ -63,7 +64,9 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run every implemented model for each temporal lookback."
     )
-    parser.add_argument("date", type=parse_date, help="Dataset date in DD_MM_YYYY format.")
+    parser.add_argument(
+        "date", type=parse_date, help="Dataset date in DD_MM_YYYY format."
+    )
     return parser.parse_args()
 
 
@@ -129,11 +132,7 @@ def run(date: str) -> Path:
         "training_id": training_id,
         "dataset_date": date,
         "dataset_paths": {
-            group: (
-                f"machineLearning/dataset/{date}/regular.csv"
-                if group.startswith("regular_")
-                else f"machineLearning/dataset/{date}/{group}.csv"
-            )
+            group: f"machineLearning/dataset/{date}/{group}.csv"
             for group in datasets_by_group
         },
         "training_dataset_group": "regular_train",

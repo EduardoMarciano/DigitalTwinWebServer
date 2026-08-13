@@ -24,7 +24,6 @@ import pandas as pd
 from machineLearning.data import WindowDataset
 from machineLearning.run_models import MODEL_CLASSES
 
-
 DATASET_URL = (
     "https://storage.googleapis.com/tensorflow/"
     "tf-keras-datasets/jena_climate_2009_2016.csv.zip"
@@ -70,7 +69,9 @@ def load_hourly_frame(csv_path: Path, max_rows: int | None) -> pd.DataFrame:
     required = {"Date Time", "T (degC)", "rh (%)", "p (mbar)"}
     missing = sorted(required.difference(frame.columns))
     if missing:
-        raise ValueError(f"Jena Climate dataset is missing columns: {', '.join(missing)}")
+        raise ValueError(
+            f"Jena Climate dataset is missing columns: {', '.join(missing)}"
+        )
     frame = frame.iloc[5::6].reset_index(drop=True)
     if max_rows is not None:
         if max_rows < 100:
@@ -118,9 +119,7 @@ def create_window_dataset(
         raise ValueError("lookback_windows must be greater than zero")
     if horizon_windows <= 0:
         raise ValueError("horizon_windows must be greater than zero")
-    available_samples = max(
-        0, len(frame) - lookback_windows - horizon_windows + 1
-    )
+    available_samples = max(0, len(frame) - lookback_windows - horizon_windows + 1)
     sample_count = (
         available_samples
         if max_samples is None
@@ -172,6 +171,10 @@ def create_window_dataset(
         state_sequences=state_sequences,
         targets=targets,
         group=group,
+        static_feature_names=tuple(STATIC_NAMES),
+        state_feature_names=tuple(STATE_NAMES),
+        target_names=tuple(target_names(horizon_windows)),
+        target_state_feature_names=("temperature", "pressure"),
     )
 
 
@@ -188,7 +191,9 @@ def metrics(
         rmse = float(np.sqrt(np.mean(np.square(errors))))
         denominator = float(np.sum(np.square(target_actual - target_actual.mean())))
         standard_deviation = float(np.std(target_actual))
-        normalized_mae = mae / standard_deviation if standard_deviation > 0 else math.nan
+        normalized_mae = (
+            mae / standard_deviation if standard_deviation > 0 else math.nan
+        )
         normalized_maes.append(normalized_mae)
         by_target[target_name] = {
             "mae": mae,
@@ -288,9 +293,7 @@ def run(
         model = model_class()
         started = perf_counter()
         if getattr(model, "uses_validation_data", False):
-            model.train(
-                datasets["benchmark_train"], datasets["benchmark_validation"]
-            )
+            model.train(datasets["benchmark_train"], datasets["benchmark_validation"])
         else:
             model.train(datasets["benchmark_train"])
         training_seconds = perf_counter() - started

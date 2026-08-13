@@ -15,13 +15,12 @@ import keras
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 
-from machineLearning.configuration import (
-    RANDOM_SEED,
-    STATE_FEATURE_COLUMNS,
-    STATIC_FEATURE_COLUMNS,
-    TARGET_COLUMNS,
+from machineLearning.configuration import RANDOM_SEED
+from machineLearning.data import (
+    PredictionInput,
+    WindowDataset,
+    require_prediction_input,
 )
-from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
 
 
 class TemporalNeuralModel(ABC):
@@ -41,7 +40,9 @@ class TemporalNeuralModel(ABC):
         random_state: int = RANDOM_SEED,
     ) -> None:
         if dense_units <= 0:
-            raise ValueError(f"{self.name.upper()} dense_units must be greater than zero")
+            raise ValueError(
+                f"{self.name.upper()} dense_units must be greater than zero"
+            )
         if not math.isfinite(learning_rate) or learning_rate <= 0:
             raise ValueError(
                 f"{self.name.upper()} learning rate must be a finite number greater than zero"
@@ -49,7 +50,9 @@ class TemporalNeuralModel(ABC):
         if epochs <= 0:
             raise ValueError(f"{self.name.upper()} epochs must be greater than zero")
         if batch_size <= 0:
-            raise ValueError(f"{self.name.upper()} batch_size must be greater than zero")
+            raise ValueError(
+                f"{self.name.upper()} batch_size must be greater than zero"
+            )
         if patience <= 0:
             raise ValueError(f"{self.name.upper()} patience must be greater than zero")
         self.dense_units = dense_units
@@ -63,6 +66,8 @@ class TemporalNeuralModel(ABC):
         self._target_scaler = StandardScaler()
         self._model: keras.Model | None = None
         self._lookback_windows: int | None = None
+        self._sequence_feature_names: tuple[str, ...] = ()
+        self._target_names: tuple[str, ...] = ()
         self._epochs_ran = 0
         self._final_loss: float | None = None
         self._early_stopping_monitor = "loss"
@@ -85,7 +90,9 @@ class TemporalNeuralModel(ABC):
         if dataset.state_sequences.ndim != 3:
             raise ValueError(f"{model_name} requires three-dimensional state sequences")
         if dataset.static_features.shape[0] != dataset.state_sequences.shape[0]:
-            raise ValueError(f"{model_name} feature arrays must contain the same sample count")
+            raise ValueError(
+                f"{model_name} feature arrays must contain the same sample count"
+            )
         repeated_static = np.repeat(
             dataset.static_features[:, np.newaxis, :],
             dataset.lookback_windows,
@@ -103,7 +110,9 @@ class TemporalNeuralModel(ABC):
         scaled = self._feature_scaler.transform(sequences.reshape(-1, shape[2]))
         return scaled.reshape(shape)
 
-    def _build_model(self, lookback_windows: int, feature_count: int) -> keras.Model:
+    def _build_model(
+        self, lookback_windows: int, feature_count: int, target_count: int
+    ) -> keras.Model:
         keras.utils.set_random_seed(self.random_state)
         inputs = keras.Input(
             shape=(lookback_windows, feature_count), name="temporal_features"
@@ -112,8 +121,10 @@ class TemporalNeuralModel(ABC):
         values = keras.layers.Dense(
             self.dense_units, activation=self.activation, name="dense_hidden"
         )(values)
-        outputs = keras.layers.Dense(len(TARGET_COLUMNS), name="next_state")(values)
-        model = keras.Model(inputs=inputs, outputs=outputs, name=f"{self.name}_next_state")
+        outputs = keras.layers.Dense(target_count, name="next_state")(values)
+        model = keras.Model(
+            inputs=inputs, outputs=outputs, name=f"{self.name}_next_state"
+        )
         model.compile(
             optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
             loss="mean_squared_error",
@@ -128,15 +139,22 @@ class TemporalNeuralModel(ABC):
         model_name = self.name.upper()
         if dataset.sample_count == 0:
             raise ValueError(f"{model_name} requires at least one training sample")
-        if dataset.targets.ndim != 2 or dataset.targets.shape[0] != dataset.sample_count:
-            raise ValueError(f"{model_name} targets must be a two-dimensional sample matrix")
+        if (
+            dataset.targets.ndim != 2
+            or dataset.targets.shape[0] != dataset.sample_count
+        ):
+            raise ValueError(
+                f"{model_name} targets must be a two-dimensional sample matrix"
+            )
         sequences = self._sequences(dataset)
         scaled_sequences = self._fit_scale_sequences(sequences)
         scaled_targets = self._target_scaler.fit_transform(dataset.targets)
         validation_data: tuple[np.ndarray, np.ndarray] | None = None
         if validation_dataset is not None and validation_dataset.sample_count > 0:
             if validation_dataset.lookback_windows != dataset.lookback_windows:
-                raise ValueError(f"{model_name} validation lookback must match training")
+                raise ValueError(
+                    f"{model_name} validation lookback must match training"
+                )
             validation_data = (
                 self._scale_sequences(self._sequences(validation_dataset)),
                 self._target_scaler.transform(validation_dataset.targets),
@@ -144,7 +162,9 @@ class TemporalNeuralModel(ABC):
             self._early_stopping_monitor = "val_loss"
         else:
             self._early_stopping_monitor = "loss"
-        self._model = self._build_model(dataset.lookback_windows, sequences.shape[2])
+        self._model = self._build_model(
+            dataset.lookback_windows, sequences.shape[2], dataset.targets.shape[1]
+        )
         early_stopping = keras.callbacks.EarlyStopping(
             monitor=self._early_stopping_monitor,
             patience=self.patience,
@@ -167,17 +187,24 @@ class TemporalNeuralModel(ABC):
         self._best_monitored_loss = float(early_stopping.best)
         self._stopped_early = self._epochs_ran < self.epochs
         self._lookback_windows = dataset.lookback_windows
+        self._sequence_feature_names = (
+            *dataset.static_feature_names,
+            *dataset.state_feature_names,
+        )
+        self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
         dataset = require_prediction_input(dataset)
         if self._model is None or self._lookback_windows is None:
-            raise RuntimeError(f"{type(self).__name__} must be trained before prediction")
+            raise RuntimeError(
+                f"{type(self).__name__} must be trained before prediction"
+            )
         if dataset.lookback_windows != self._lookback_windows:
             raise ValueError(
                 f"{self.name.upper()} prediction lookback must match training"
             )
         if dataset.sample_count == 0:
-            return np.empty((0, len(TARGET_COLUMNS)), dtype=float)
+            return np.empty((0, len(self._target_names)), dtype=float)
         scaled_sequences = self._scale_sequences(self._sequences(dataset))
         scaled_predictions = self._model.predict(scaled_sequences, verbose=0)
         return np.asarray(
@@ -190,10 +217,7 @@ class TemporalNeuralModel(ABC):
             "library": "keras",
             "keras_version": keras.__version__,
             "backend": keras.backend.backend(),
-            "sequence_feature_names": [
-                *STATIC_FEATURE_COLUMNS,
-                *STATE_FEATURE_COLUMNS,
-            ],
+            "sequence_feature_names": list(self._sequence_feature_names),
             "dense_units": self.dense_units,
             "dense_activation": self.activation,
             "optimizer": "adam",
@@ -217,7 +241,7 @@ class TemporalNeuralModel(ABC):
             return parameters
         parameters.update(
             {
-                "target_names": list(TARGET_COLUMNS),
+                "target_names": list(self._target_names),
                 "lookback_windows": self._lookback_windows,
                 "epochs_ran": self._epochs_ran,
                 "final_loss": self._final_loss,

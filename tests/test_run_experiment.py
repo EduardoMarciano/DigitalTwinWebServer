@@ -62,7 +62,9 @@ class TestRunExperiment:
         response = MagicMock(status=200)
         response.__enter__.return_value = response
         response.read.return_value = b'{"status": "ok"}'
-        monkeypatch.setattr(run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: response)
+        monkeypatch.setattr(
+            run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: response
+        )
 
         assert run_experiment.http_json("http://example.test") == {"status": "ok"}
         assert run_experiment.http_is_ready("http://example.test") is True
@@ -71,7 +73,9 @@ class TestRunExperiment:
         response = MagicMock()
         response.__enter__.return_value = response
         response.read.return_value = b"[]"
-        monkeypatch.setattr(run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: response)
+        monkeypatch.setattr(
+            run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: response
+        )
         with pytest.raises(run_experiment.ExperimentError, match="JSON object"):
             run_experiment.http_json("http://example.test")
 
@@ -102,6 +106,7 @@ class TestRunExperiment:
             run_experiment.parse_event(run_experiment.EVENT_PREFIX + "{")
         with pytest.raises(run_experiment.ExperimentError, match="payload"):
             run_experiment.parse_event(run_experiment.EVENT_PREFIX + "[]")
+
     def test_banner_identifies_the_scenario_and_batch_progress(self, capsys) -> None:
         run_experiment.print_scenario_banner("g_02", 32, 40)
 
@@ -124,7 +129,9 @@ class TestRunExperiment:
             + "\n"
         )
         process.wait.return_value = 0
-        monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda *args, **kwargs: process)
+        monkeypatch.setattr(
+            run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
+        )
         observed_started, observed_finished = run_experiment.run_load_generator(
             Path("/repository"), arguments("r_01")
         )
@@ -139,7 +146,9 @@ class TestRunExperiment:
         with pytest.raises(run_experiment.ExperimentError):
             run_experiment.query_prometheus("up", 1.0, 2.0)
 
-    def test_collects_and_writes_prometheus_metrics(self, tmp_path: Path, monkeypatch) -> None:
+    def test_collects_and_writes_prometheus_metrics(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         monkeypatch.setattr(
             run_experiment,
             "query_prometheus",
@@ -174,12 +183,12 @@ class TestRunExperiment:
 
     def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
         started = datetime(2026, 8, 11, 12, 30, tzinfo=timezone.utc)
-        run_id, output = run_experiment.create_output_dir(
-            tmp_path, "r_01", started, 2
-        )
+        run_id, output = run_experiment.create_output_dir(tmp_path, "r_01", started, 2)
         assert run_id.endswith("r_01_exec2")
         assert output.is_dir()
-        with pytest.raises(run_experiment.ExperimentError, match="Refusing to overwrite"):
+        with pytest.raises(
+            run_experiment.ExperimentError, match="Refusing to overwrite"
+        ):
             run_experiment.create_output_dir(tmp_path, "r_01", started, 2)
 
         scenario = tmp_path / "data/scenarios/regular/regular_01.yaml"
@@ -192,23 +201,39 @@ class TestRunExperiment:
     def test_stop_process_escalates_after_timeouts(self, monkeypatch) -> None:
         process = MagicMock(pid=123)
         process.poll.return_value = None
-        process.wait.side_effect = [run_experiment.subprocess.TimeoutExpired("cmd", 1), run_experiment.subprocess.TimeoutExpired("cmd", 1), 0]
+        process.wait.side_effect = [
+            run_experiment.subprocess.TimeoutExpired("cmd", 1),
+            run_experiment.subprocess.TimeoutExpired("cmd", 1),
+            0,
+        ]
         signals = []
-        monkeypatch.setattr(run_experiment.os, "killpg", lambda pid, sig: signals.append(sig))
+        monkeypatch.setattr(
+            run_experiment.os, "killpg", lambda pid, sig: signals.append(sig)
+        )
 
         run_experiment.stop_process(process)
 
-        assert signals == [run_experiment.signal.SIGINT, run_experiment.signal.SIGTERM, run_experiment.signal.SIGKILL]
+        assert signals == [
+            run_experiment.signal.SIGINT,
+            run_experiment.signal.SIGTERM,
+            run_experiment.signal.SIGKILL,
+        ]
 
-    def test_runs_one_experiment_and_records_metadata(self, tmp_path: Path, monkeypatch) -> None:
+    def test_runs_one_experiment_and_records_metadata(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         source = tmp_path / "source.yaml"
         source.write_text("scenario: {}\n")
         output = tmp_path / "run"
         output.mkdir()
         process = MagicMock()
         monkeypatch.setattr(run_experiment, "scenario_file", lambda *args: source)
-        monkeypatch.setattr(run_experiment, "create_output_dir", lambda *args: ("run_id", output))
-        monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda *args, **kwargs: process)
+        monkeypatch.setattr(
+            run_experiment, "create_output_dir", lambda *args: ("run_id", output)
+        )
+        monkeypatch.setattr(
+            run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
+        )
         monkeypatch.setattr(run_experiment, "wait_until_ready", lambda *args: None)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
         monkeypatch.setattr(
@@ -219,9 +244,13 @@ class TestRunExperiment:
                 {"timestamp": "end", "timestamp_unix": 2},
             ),
         )
-        monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {"cpu": 1})
+        monkeypatch.setattr(
+            run_experiment, "collect_prometheus_data", lambda *args: {"cpu": 1}
+        )
         raw_log = output / "nginx" / "requests.jsonl"
-        monkeypatch.setattr(run_experiment, "require_nginx_request_log", lambda *args: raw_log)
+        monkeypatch.setattr(
+            run_experiment, "require_nginx_request_log", lambda *args: raw_log
+        )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("r_01")
         item.execution_number = 1
@@ -234,7 +263,9 @@ class TestRunExperiment:
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
 
-    def test_propagates_the_optional_grafana_flag(self, tmp_path: Path, monkeypatch) -> None:
+    def test_propagates_the_optional_grafana_flag(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         source = tmp_path / "source.yaml"
         source.write_text("scenario: {}\n")
         output = tmp_path / "run"
@@ -242,14 +273,29 @@ class TestRunExperiment:
         commands = []
         process = MagicMock()
         monkeypatch.setattr(run_experiment, "scenario_file", lambda *args: source)
-        monkeypatch.setattr(run_experiment, "create_output_dir", lambda *args: ("run_id", output))
-        monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda command, **kwargs: commands.append(command) or process)
+        monkeypatch.setattr(
+            run_experiment, "create_output_dir", lambda *args: ("run_id", output)
+        )
+        monkeypatch.setattr(
+            run_experiment.subprocess,
+            "Popen",
+            lambda command, **kwargs: commands.append(command) or process,
+        )
         monkeypatch.setattr(run_experiment, "wait_until_ready", lambda *args: None)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
-        monkeypatch.setattr(run_experiment, "run_load_generator", lambda *args: ({"timestamp": "start", "timestamp_unix": 1}, {"timestamp": "end", "timestamp_unix": 2}))
+        monkeypatch.setattr(
+            run_experiment,
+            "run_load_generator",
+            lambda *args: (
+                {"timestamp": "start", "timestamp_unix": 1},
+                {"timestamp": "end", "timestamp_unix": 2},
+            ),
+        )
         monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {})
         raw_log = output / "nginx" / "requests.jsonl"
-        monkeypatch.setattr(run_experiment, "require_nginx_request_log", lambda *args: raw_log)
+        monkeypatch.setattr(
+            run_experiment, "require_nginx_request_log", lambda *args: raw_log
+        )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("g_01")
         item.execution_number = 1
@@ -258,7 +304,10 @@ class TestRunExperiment:
         run_experiment.run_experiment(item)
 
         assert commands[0][-1] == "--grafana"
-        assert json.loads((output / "metadata.json").read_text())["grafana_enabled"] is True
+        assert (
+            json.loads((output / "metadata.json").read_text())["grafana_enabled"]
+            is True
+        )
 
     def test_all_runs_the_complete_ordered_experimental_space(
         self, monkeypatch
@@ -291,7 +340,9 @@ class TestRunExperiment:
             completed.append(item.scenario_id)
             return Path("data/raw") / item.scenario_id
 
-        monkeypatch.setattr(run_experiment, "ALL_SCENARIO_IDS", ("r_01", "r_02", "r_03"))
+        monkeypatch.setattr(
+            run_experiment, "ALL_SCENARIO_IDS", ("r_01", "r_02", "r_03")
+        )
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(run_experiment, "run_experiment", execute)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)

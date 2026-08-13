@@ -2,10 +2,11 @@
 
 Este diretório contém os modelos de previsão de próximo estado do servidor.
 
-Os modelos predizem a média de uso de CPU e a média de memória da próxima janela.
-O desvio padrão de CPU da janela atual permanece como feature de entrada, mas não
-é um target, pois janelas de cinco segundos contêm poucas amostras para estimar de
-forma robusta a dispersão futura.
+Os modelos predizem a média de uso de CPU, a média de memória, o response time
+médio e o throughput da próxima janela. Os desvios padrão de CPU e response time
+da janela atual permanecem como features de entrada, mas não são targets, pois
+janelas de cinco segundos contêm poucas amostras para estimar de forma robusta a
+dispersão futura.
 
 Todos os modelos e operações estocásticas usam a seed experimental centralizada
 `RANDOM_SEED = 312` para garantir reprodutibilidade.
@@ -14,8 +15,8 @@ Todos os modelos e operações estocásticas usam a seed experimental centraliza
 
 O pipeline possui quatro etapas diretas:
 
-1. `dataset/dataset_builder.py` reconstrói somente os grupos que possuem execuções válidas na data a partir de `data/raw/`;
-2. `data.py` atribui runs regulares inteiros aos splits determinísticos de treino, validação e teste e transforma cada grupo em cinco datasets com lookbacks de 1, 2, 4, 8 e 16 janelas;
+1. `dataset/dataset_builder.py` reconstrói os grupos disponíveis a partir de `data/raw/`, agrega os logs de requisição do Nginx nas janelas de cinco segundos e materializa runs regulares inteiros em `regular_train.csv`, `regular_validation.csv` e `regular_test.csv`;
+2. `data.py` valida os splits materializados e transforma cada grupo em cinco datasets com lookbacks de 1, 2, 4, 8 e 16 janelas;
 3. `run_models.py` treina exclusivamente em `regular_train` e chama `predict()` separadamente nos splits regulares e nos grupos externos disponíveis;
 4. `results.py` salva parâmetros, previsões, métricas e resumos.
 
@@ -52,7 +53,7 @@ Modelos implementados:
 - `GRUModel`, com camada recorrente GRU nativa do Keras.
 - `LSTMModel`, com camada recorrente LSTM nativa do Keras.
 - `TCNModel`, com convoluções causais dilatadas da biblioteca `keras-tcn`.
-- `RandomForestModel`, com regressão multialvo nativa, targets padronizados para equilibrar CPU e memória, 200 árvores e semente fixa.
+- `RandomForestModel`, com regressão multialvo nativa, targets padronizados para equilibrar suas diferentes escalas, 200 árvores e semente fixa.
 - `XGBoostModel`, com targets padronizados, suporte multioutput nativo na estratégia `one_output_per_tree`, 200 árvores e semente fixa.
 
 Os modelos usam as implementações nativas das bibliotecas sempre que elas preservam

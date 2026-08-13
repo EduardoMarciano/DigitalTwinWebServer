@@ -21,7 +21,6 @@ from typing import Any
 
 from machineLearning.split_protocol import REGULAR_EXECUTION_NUMBERS, regular_split
 
-
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
 SCENARIO_ID_PATTERN = re.compile(r"^[rge]_[0-9]{2}$")
@@ -45,11 +44,11 @@ BETWEEN_SCENARIOS_WAIT_SECONDS = 60
 PROMETHEUS_STEP_SECONDS = 1
 
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
-    'container_cpu_usage_seconds_total{'
+    "container_cpu_usage_seconds_total{"
     'container_label_com_docker_compose_service="web-server"}'
 )
 MEMORY_WORKING_SET_BYTES_QUERY = (
-    'container_memory_working_set_bytes{'
+    "container_memory_working_set_bytes{"
     'container_label_com_docker_compose_service="web-server"}'
 )
 
@@ -86,7 +85,9 @@ def positive_float(value: str) -> float:
     try:
         parsed_value = float(value)
     except ValueError as error:
-        raise argparse.ArgumentTypeError("must be a number greater than zero") from error
+        raise argparse.ArgumentTypeError(
+            "must be a number greater than zero"
+        ) from error
     if not math.isfinite(parsed_value) or parsed_value <= 0:
         raise argparse.ArgumentTypeError("must be a number greater than zero")
     return parsed_value
@@ -94,7 +95,9 @@ def positive_float(value: str) -> float:
 
 def duration(value: str) -> str:
     if DURATION_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must be a positive value followed by s, m, or h")
+        raise argparse.ArgumentTypeError(
+            "must be a positive value followed by s, m, or h"
+        )
     return value
 
 
@@ -109,9 +112,15 @@ def parse_arguments() -> argparse.Namespace:
             "and e_01, or all for every scenario."
         ),
     )
-    parser.add_argument("users", type=positive_integer, help="Number of concurrent Locust users.")
-    parser.add_argument("spawn_rate", type=positive_float, help="Locust users spawned per second.")
-    parser.add_argument("duration", type=duration, help="Load duration with an s, m, or h suffix.")
+    parser.add_argument(
+        "users", type=positive_integer, help="Number of concurrent Locust users."
+    )
+    parser.add_argument(
+        "spawn_rate", type=positive_float, help="Locust users spawned per second."
+    )
+    parser.add_argument(
+        "duration", type=duration, help="Load duration with an s, m, or h suffix."
+    )
     parser.add_argument(
         "request_period_seconds",
         type=positive_float,
@@ -211,7 +220,9 @@ def parse_event(line: str) -> dict[str, Any] | None:
     return payload
 
 
-def run_load_generator(repository_dir: Path, arguments: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any]]:
+def run_load_generator(
+    repository_dir: Path, arguments: argparse.Namespace
+) -> tuple[dict[str, Any], dict[str, Any]]:
     command = [
         sys.executable,
         str(repository_dir / "loadGenerator" / "run_load_test.py"),
@@ -259,14 +270,18 @@ def query_prometheus(query: str, start: float, end: float) -> dict[str, Any]:
             "step": PROMETHEUS_STEP_SECONDS,
         }
     )
-    document = http_json(f"{PROMETHEUS_URL}/api/v1/query_range?{parameters}", timeout=30)
+    document = http_json(
+        f"{PROMETHEUS_URL}/api/v1/query_range?{parameters}", timeout=30
+    )
     if document.get("status") != "success":
         raise ExperimentError(f"Prometheus query failed: {document}")
     return document
 
 
 def write_json(path: Path, document: Any) -> None:
-    path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 def collect_prometheus_metric(
@@ -303,7 +318,9 @@ def collect_prometheus_data(
     start = float(started_event["timestamp_unix"])
     end = float(finished_event["timestamp_unix"])
     if end < start:
-        raise ExperimentError("The load test finish timestamp precedes its start timestamp.")
+        raise ExperimentError(
+            "The load test finish timestamp precedes its start timestamp."
+        )
 
     prometheus_dir = output_dir / "prometheus"
     prometheus_dir.mkdir(parents=True)
@@ -381,7 +398,13 @@ def create_output_dir(
 def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     scenario_groups = {"r": "regular", "g": "generalization", "e": "extrapolation"}
     group = scenario_groups[scenario_id[0]]
-    path = repository_dir / "data" / "scenarios" / group / f"{group}_{scenario_id[2:]}.yaml"
+    path = (
+        repository_dir
+        / "data"
+        / "scenarios"
+        / group
+        / f"{group}_{scenario_id[2:]}.yaml"
+    )
     if not path.is_file():
         raise ExperimentError(f"Scenario not found: {path}")
     return path
@@ -455,7 +478,9 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         )
         time.sleep(WARMUP_SECONDS)
         started_event, finished_event = run_load_generator(repository_dir, arguments)
-        series_counts = collect_prometheus_data(output_dir, started_event, finished_event)
+        series_counts = collect_prometheus_data(
+            output_dir, started_event, finished_event
+        )
         request_log_path = require_nginx_request_log(output_dir)
         metadata = {
             "schema_version": 3,
@@ -520,7 +545,9 @@ def main() -> int:
     output_dirs: list[Path] = []
     failures: list[tuple[str, str]] = []
     try:
-        for position, (scenario_id, execution_number) in enumerate(experiment_plan, start=1):
+        for position, (scenario_id, execution_number) in enumerate(
+            experiment_plan, start=1
+        ):
             print_scenario_banner(
                 scenario_id, position, len(experiment_plan), execution_number
             )

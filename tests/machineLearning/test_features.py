@@ -3,19 +3,25 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
 from machineLearning.features import flattened_features, temporal_feature_names
 
 
 class TestFeatures:
-    def test_flattens_static_and_temporal_features(self, regression_dataset_factory) -> None:
+    def test_flattens_static_and_temporal_features(
+        self, regression_dataset_factory
+    ) -> None:
         dataset = regression_dataset_factory()
         features = flattened_features(dataset, "Model")
 
-        assert features.shape == (dataset.sample_count, 8)
-        assert temporal_feature_names(2)[-3:] == [
-            "cpu_usage_percent_avg_t_t",
-            "cpu_usage_percent_std_t_t",
-            "memory_usage_bytes_avg_t_t",
+        assert features.shape == (
+            dataset.sample_count,
+            len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS),
+        )
+        assert temporal_feature_names(dataset)[-3:] == [
+            "response_time_avg_ms_t_t",
+            "response_time_std_ms_t_t",
+            "throughput_rps_t_t",
         ]
 
     @pytest.mark.parametrize(

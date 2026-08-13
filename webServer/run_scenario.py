@@ -14,7 +14,6 @@ from typing import Any
 
 import yaml
 
-
 SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>[rge])_(?P<number>[0-9]{2})$")
 SCENARIO_GROUPS = {
     "r": "regular",
@@ -83,7 +82,9 @@ def load_scenario(scenario_file: Path, requested_scenario_id: str) -> tuple[floa
     try:
         document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
-        raise ScenarioError(f"Unable to read scenario {scenario_file}: {error}") from error
+        raise ScenarioError(
+            f"Unable to read scenario {scenario_file}: {error}"
+        ) from error
 
     root = require_mapping(document, "document")
     scenario = require_mapping(root.get("scenario"), "scenario")
@@ -103,9 +104,17 @@ def load_scenario(scenario_file: Path, requested_scenario_id: str) -> tuple[floa
         or not math.isfinite(cpu_limit)
         or cpu_limit <= 0
     ):
-        raise ScenarioError("Invalid scenario: cpu_limit_cores must be a number greater than zero.")
-    if isinstance(memory_limit, bool) or not isinstance(memory_limit, int) or memory_limit <= 0:
-        raise ScenarioError("Invalid scenario: memory_limit_bytes must be a positive integer.")
+        raise ScenarioError(
+            "Invalid scenario: cpu_limit_cores must be a number greater than zero."
+        )
+    if (
+        isinstance(memory_limit, bool)
+        or not isinstance(memory_limit, int)
+        or memory_limit <= 0
+    ):
+        raise ScenarioError(
+            "Invalid scenario: memory_limit_bytes must be a positive integer."
+        )
 
     return float(cpu_limit), memory_limit
 
@@ -131,7 +140,9 @@ def run_scenario(
     request_log_directory = request_log_directory.resolve()
     request_log_directory.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="scenario-", suffix=".env") as env_file:
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", prefix="scenario-", suffix=".env"
+    ) as env_file:
         env_file.write(f"SCENARIO_FILE={scenario_file}\n")
         env_file.write(f"SCENARIO_CPU_LIMIT_CORES={cpu_limit_text}\n")
         env_file.write(f"SCENARIO_MEMORY_LIMIT_BYTES={memory_limit}\n")

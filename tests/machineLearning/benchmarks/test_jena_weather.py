@@ -65,6 +65,14 @@ def test_creates_next_step_multitarget_windows() -> None:
     assert dataset.static_features.shape == (7, 2)
     assert dataset.state_sequences.shape == (7, 3, 3)
     assert dataset.targets.shape == (7, 2)
+    assert dataset.static_feature_names == ("day_sin", "day_cos")
+    assert dataset.state_feature_names == (
+        "temperature",
+        "relative_humidity",
+        "pressure",
+    )
+    assert dataset.target_names == ("temperature_t_plus_1", "pressure_t_plus_1")
+    assert dataset.target_state_feature_names == ("temperature", "pressure")
     np.testing.assert_array_equal(dataset.state_sequences[0, :, 0], [0.0, 1.0, 2.0])
     np.testing.assert_array_equal(dataset.targets[0], [3.0, 1003.0])
     assert dataset.group == "benchmark_train"
@@ -145,9 +153,7 @@ def test_rejects_invalid_adapter_inputs(tmp_path: Path) -> None:
         )
 
     csv_path = tmp_path / "invalid.csv"
-    pd.DataFrame({"Date Time": ["01.01.2020 00:00:00"]}).to_csv(
-        csv_path, index=False
-    )
+    pd.DataFrame({"Date Time": ["01.01.2020 00:00:00"]}).to_csv(csv_path, index=False)
     with pytest.raises(ValueError, match="missing columns"):
         jena_weather.load_hourly_frame(csv_path, None)
 

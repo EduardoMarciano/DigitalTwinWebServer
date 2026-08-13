@@ -40,7 +40,9 @@ class RecordingValidationModel(RecordingModel):
 
 
 def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
-    def dataset(group: str, lookback_windows: int, lookback_seconds: int, sample_count: int):
+    def dataset(
+        group: str, lookback_windows: int, lookback_seconds: int, sample_count: int
+    ):
         prediction_input = SimpleNamespace(
             group=group,
             lookback_windows=lookback_windows,
@@ -107,6 +109,7 @@ class TestRunModels:
 
     def test_parses_a_valid_dataset_date(self) -> None:
         assert run_models.parse_date("10_08_2026") == "10_08_2026"
+
     def test_script_imports_from_the_machine_learning_directory(self) -> None:
         repository_directory = Path(__file__).resolve().parents[2]
         completed = subprocess.run(

@@ -14,8 +14,12 @@ import keras
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 
-from machineLearning.configuration import RANDOM_SEED, TARGET_COLUMNS
-from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.configuration import RANDOM_SEED
+from machineLearning.data import (
+    PredictionInput,
+    WindowDataset,
+    require_prediction_input,
+)
 from machineLearning.features import flattened_features, temporal_feature_names
 
 
@@ -38,7 +42,9 @@ class MLPModel:
         if not hidden_layer_sizes or any(size <= 0 for size in hidden_layer_sizes):
             raise ValueError("MLP hidden layers must contain positive sizes")
         if not math.isfinite(learning_rate) or learning_rate <= 0:
-            raise ValueError("MLP learning rate must be a finite number greater than zero")
+            raise ValueError(
+                "MLP learning rate must be a finite number greater than zero"
+            )
         if epochs <= 0:
             raise ValueError("MLP epochs must be greater than zero")
         if batch_size <= 0:
@@ -58,6 +64,7 @@ class MLPModel:
         self._model: keras.Model | None = None
         self._lookback_windows: int | None = None
         self._feature_names: list[str] = []
+        self._target_names: tuple[str, ...] = ()
         self._epochs_ran = 0
         self._final_loss: float | None = None
         self._early_stopping_monitor = "loss"
@@ -65,7 +72,7 @@ class MLPModel:
         self._best_monitored_loss: float | None = None
         self._stopped_early = False
 
-    def _build_model(self, feature_count: int) -> keras.Model:
+    def _build_model(self, feature_count: int, target_count: int) -> keras.Model:
         keras.utils.set_random_seed(self.random_state)
         inputs = keras.Input(shape=(feature_count,), name="features")
         values = inputs
@@ -73,7 +80,7 @@ class MLPModel:
             values = keras.layers.Dense(
                 units, activation=self.activation, name=f"hidden_{index}"
             )(values)
-        outputs = keras.layers.Dense(len(TARGET_COLUMNS), name="next_state")(values)
+        outputs = keras.layers.Dense(target_count, name="next_state")(values)
         model = keras.Model(inputs=inputs, outputs=outputs, name="mlp_next_state")
         model.compile(
             optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
@@ -88,7 +95,10 @@ class MLPModel:
     ) -> None:
         if dataset.sample_count == 0:
             raise ValueError("MLP requires at least one training sample")
-        if dataset.targets.ndim != 2 or dataset.targets.shape[0] != dataset.sample_count:
+        if (
+            dataset.targets.ndim != 2
+            or dataset.targets.shape[0] != dataset.sample_count
+        ):
             raise ValueError("MLP targets must be a two-dimensional sample matrix")
         features = flattened_features(dataset, "MLP")
         scaled_features = self._feature_scaler.fit_transform(features)
@@ -106,7 +116,9 @@ class MLPModel:
             self._early_stopping_monitor = "val_loss"
         else:
             self._early_stopping_monitor = "loss"
-        self._model = self._build_model(scaled_features.shape[1])
+        self._model = self._build_model(
+            scaled_features.shape[1], dataset.targets.shape[1]
+        )
         early_stopping = keras.callbacks.EarlyStopping(
             monitor=self._early_stopping_monitor,
             patience=self.patience,
@@ -129,7 +141,8 @@ class MLPModel:
         self._best_monitored_loss = float(early_stopping.best)
         self._stopped_early = self._epochs_ran < self.epochs
         self._lookback_windows = dataset.lookback_windows
-        self._feature_names = temporal_feature_names(dataset.lookback_windows)
+        self._feature_names = temporal_feature_names(dataset)
+        self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
         dataset = require_prediction_input(dataset)
@@ -138,7 +151,7 @@ class MLPModel:
         if dataset.lookback_windows != self._lookback_windows:
             raise ValueError("MLP prediction lookback must match training")
         if dataset.sample_count == 0:
-            return np.empty((0, len(TARGET_COLUMNS)), dtype=float)
+            return np.empty((0, len(self._target_names)), dtype=float)
         scaled_features = self._feature_scaler.transform(
             flattened_features(dataset, "MLP")
         )
@@ -176,7 +189,7 @@ class MLPModel:
         parameters.update(
             {
                 "feature_names": self._feature_names,
-                "target_names": list(TARGET_COLUMNS),
+                "target_names": list(self._target_names),
                 "epochs_ran": self._epochs_ran,
                 "final_loss": self._final_loss,
                 "early_stopping_monitor": self._early_stopping_monitor,
@@ -187,7 +200,7 @@ class MLPModel:
                 "layer_units": [
                     len(self._feature_names),
                     *self.hidden_layer_sizes,
-                    len(TARGET_COLUMNS),
+                    len(self._target_names),
                 ],
             }
         )

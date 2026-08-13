@@ -7,8 +7,11 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from machineLearning.configuration import TARGET_COLUMNS
-from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.data import (
+    PredictionInput,
+    WindowDataset,
+    require_prediction_input,
+)
 from machineLearning.features import flattened_features, temporal_feature_names
 
 
@@ -30,26 +33,33 @@ class RidgeModel:
         self._target_scaler = StandardScaler()
         self._lookback_windows: int | None = None
         self._feature_names: list[str] = []
+        self._target_names: tuple[str, ...] = ()
 
     def train(self, dataset: WindowDataset) -> None:
         if dataset.sample_count == 0:
             raise ValueError("Ridge requires at least one training sample")
-        if dataset.targets.ndim != 2 or dataset.targets.shape[0] != dataset.sample_count:
+        if (
+            dataset.targets.ndim != 2
+            or dataset.targets.shape[0] != dataset.sample_count
+        ):
             raise ValueError("Ridge targets must be a two-dimensional sample matrix")
         features = flattened_features(dataset, "Ridge")
         scaled_targets = self._target_scaler.fit_transform(dataset.targets)
         self._pipeline.fit(features, scaled_targets)
         self._lookback_windows = dataset.lookback_windows
-        self._feature_names = temporal_feature_names(dataset.lookback_windows)
+        self._feature_names = temporal_feature_names(dataset)
+        self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
         dataset = require_prediction_input(dataset)
         if self._lookback_windows is None:
             raise RuntimeError("RidgeModel must be trained before prediction")
         if dataset.lookback_windows != self._lookback_windows:
-            raise ValueError("Ridge prediction lookback must match the training lookback")
+            raise ValueError(
+                "Ridge prediction lookback must match the training lookback"
+            )
         if dataset.sample_count == 0:
-            return np.empty((0, len(TARGET_COLUMNS)), dtype=float)
+            return np.empty((0, len(self._target_names)), dtype=float)
         scaled_predictions = self._pipeline.predict(
             flattened_features(dataset, "Ridge")
         )
@@ -72,7 +82,7 @@ class RidgeModel:
         parameters.update(
             {
                 "feature_names": self._feature_names,
-                "target_names": list(TARGET_COLUMNS),
+                "target_names": list(self._target_names),
                 "target_scaler_means": self._target_scaler.mean_.tolist(),
                 "target_scaler_scales": self._target_scaler.scale_.tolist(),
                 "coefficients": np.asarray(regressor.coef_).tolist(),

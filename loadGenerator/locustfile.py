@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 
 from locust import HttpUser, constant_pacing, events, task
 
-
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
 
@@ -22,7 +21,9 @@ class HealthEndpointUser(HttpUser):
 
     @task
     def get_health(self) -> None:
-        with self.client.get("/api/health", name="GET /api/health", catch_response=True) as response:
+        with self.client.get(
+            "/api/health", name="GET /api/health", catch_response=True
+        ) as response:
             if response.status_code != 200:
                 response.failure(f"Expected HTTP 200, received {response.status_code}")
                 return

@@ -35,8 +35,10 @@ class TestSVRModel:
         assert parameters["target_names"] == [
             "cpu_usage_percent_avg_t_plus_1",
             "memory_usage_bytes_avg_t_plus_1",
+            "response_time_avg_ms_t_plus_1",
+            "throughput_rps_t_plus_1",
         ]
-        assert len(parameters["support_vector_counts"]) == 2
+        assert len(parameters["support_vector_counts"]) == 4
 
     def test_prediction_requires_training(
         self, regression_dataset_factory: Callable[[str], WindowDataset]

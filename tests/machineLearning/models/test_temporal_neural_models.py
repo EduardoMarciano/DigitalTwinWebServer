@@ -7,11 +7,11 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
+from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
 from machineLearning.data import WindowDataset
 from machineLearning.models.gru import GRUModel
 from machineLearning.models.lstm import LSTMModel
 from machineLearning.models.tcn import TCNModel
-
 
 TEMPORAL_MODELS = [
     pytest.param(lambda: GRUModel(units=4, dense_units=4, epochs=2), id="gru"),
@@ -50,7 +50,9 @@ def test_trains_and_predicts_temporal_sequences(
     assert parameters["early_stopping_patience"] == 15
     assert parameters["early_stopping_monitor"] == "loss"
     assert parameters["trainable_parameters"] > 0
-    assert len(parameters["sequence_feature_names"]) == 5
+    assert len(parameters["sequence_feature_names"]) == (
+        len(STATIC_FEATURE_COLUMNS) + len(STATE_FEATURE_COLUMNS)
+    )
 
 
 @pytest.mark.parametrize("model_factory", TEMPORAL_MODELS)

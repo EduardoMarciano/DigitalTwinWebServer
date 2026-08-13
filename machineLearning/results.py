@@ -33,9 +33,13 @@ def create_results_directory(root: Path, dataset_date: str) -> tuple[str, Path]:
     return training_id, directory
 
 
-def _metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, dict[str, float | None]]:
+def _metrics(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    target_names: tuple[str, ...] = tuple(TARGET_COLUMNS),
+) -> dict[str, dict[str, float | None]]:
     metrics: dict[str, dict[str, float | None]] = {}
-    for column_index, target in enumerate(TARGET_COLUMNS):
+    for column_index, target in enumerate(target_names):
         target_actual = actual[:, column_index]
         target_predicted = predicted[:, column_index]
         errors = target_actual - target_predicted
@@ -96,13 +100,13 @@ def save_results(
         return summary
 
     prediction_frame = dataset.identifiers.copy()
-    for column_index, target in enumerate(TARGET_COLUMNS):
+    for column_index, target in enumerate(dataset.target_names):
         prediction_frame[target] = dataset.targets[:, column_index]
         prediction_frame[f"predicted_{target}"] = predictions[:, column_index]
     prediction_frame.to_csv(
         evaluation_directory / "predictions.csv", index=False, encoding="utf-8"
     )
-    metrics = _metrics(dataset.targets, predictions)
+    metrics = _metrics(dataset.targets, predictions, dataset.target_names)
     write_json(
         evaluation_directory / "metrics.json",
         {

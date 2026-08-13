@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from machineLearning.data import PredictionInput, WindowDataset, require_prediction_input
+from machineLearning.data import (
+    PredictionInput,
+    WindowDataset,
+    require_prediction_input,
+)
 from machineLearning.features import target_state_sequences
 
 
@@ -18,7 +22,9 @@ class MovingAverageModel:
 
     def train(self, dataset: WindowDataset) -> None:
         if dataset.state_sequences.ndim != 3:
-            raise ValueError("Moving Average requires three-dimensional state sequences")
+            raise ValueError(
+                "Moving Average requires three-dimensional state sequences"
+            )
         self._trained = True
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:

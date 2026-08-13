@@ -28,6 +28,16 @@ desenvolvimento, que incluem as dependências principais:
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pre_commit install
+```
+
+O hook instalado é executado antes de cada `git commit`. Ele corrige finais de
+arquivo e espaços ao fim das linhas, valida o código Python com Ruff, formata-o
+com Black e executa a suíte completa do pytest com cobertura de branches mínima
+de 80%. Para verificar todos os arquivos manualmente:
+
+```bash
+.venv/bin/python -m pre_commit run --all-files
 ```
 
 Configure e inicie a API:
@@ -107,7 +117,22 @@ Para agregar todas as execuções de uma data em janelas fixas de 5 segundos:
 .venv/bin/python machineLearning/dataset/dataset_builder.py 06_08_2026
 ```
 
-O programa cria em `machineLearning/dataset/06_08_2026/` somente os CSVs dos grupos que possuem execuções válidas naquela data: `regular.csv`, `generalization.csv` e/ou `extrapolation.csv`. Todos usam o formato supervisionado `t -> t + 1`. As features contêm os limites do cenário e CPU/memória da janela atual; os targets contêm CPU/memória da janela seguinte. Identificadores de execução, cenário e janela são mantidos apenas para rastreabilidade e divisão correta dos dados. A ordem pseudoaleatória fixa dos cenários está versionada em `machineLearning/dataset/seed.py`; runs não são fragmentados pela ordenação e as execuções regulares aparecem em ordem `exec1`, `exec2`, `exec3` dentro de cada cenário. O módulo também expõe a ordem combinada opcional dos grupos externos. O `manifest.json` registra a ordem, os datasets disponíveis e as execuções incluídas ou ignoradas.
+O programa cria em `machineLearning/dataset/06_08_2026/` somente os CSVs que
+possuem execuções válidas naquela data: `regular_train.csv`,
+`regular_validation.csv`, `regular_test.csv`, `generalization.csv` e
+`extrapolation.csv`. O split regular é materializado pelo builder por runs
+completos segundo a rotação determinística; `regular.csv` não é mais gerado. O
+builder deriva o instante de chegada a partir da conclusão e da duração registradas
+pelo Nginx. Nas mesmas janelas de cinco segundos, agrega chegadas, throughput,
+tamanhos e response time. Todos os arquivos usam o formato supervisionado
+`t -> t + 1`. As features contêm os limites do cenário, a carga HTTP, a saída do
+serviço e CPU/memória da janela atual; os targets contêm CPU média, memória média,
+response time médio e throughput da janela seguinte. Identificadores de execução,
+cenário e janela são mantidos para rastreabilidade. A ordem pseudoaleatória fixa
+dos cenários está versionada em
+`machineLearning/dataset/seed.py`, e runs nunca são fragmentados. O módulo também
+expõe a ordem combinada opcional dos grupos externos. O `manifest.json` registra
+cada arquivo, sua ordem, contagem e execuções incluídas ou ignoradas.
 
 ## Aprendizagem de máquina
 

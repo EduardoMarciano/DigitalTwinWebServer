@@ -50,7 +50,7 @@ O Nginx registra cada requisição em JSON Lines e propaga o mesmo identificador
 header `X-Request-ID` enviado à API e devolvido ao cliente. Durante uma execução
 orquestrada, o log bruto integral fica em `nginx/requests.jsonl` dentro da própria
 run. O intervalo real do Locust fica no `metadata.json`; filtragem, conversão de
-unidades e agregação serão realizadas somente ao construir o dataset.
+unidades e agregação são realizadas somente ao construir o dataset.
 
 O cAdvisor utiliza um intervalo fixo de housekeeping de 1 segundo, com ajuste dinâmico desabilitado. O job `cadvisor` do Prometheus declara explicitamente um intervalo fixo de coleta de 1 segundo. Diferentemente do housekeeping do cAdvisor, o Prometheus não ajusta dinamicamente esse intervalo.
 
