@@ -16,9 +16,15 @@ class TestRunScenario:
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
         services = compose["services"]
 
+        mariadb = services["mariadb"]
         migration = services["database-migration"]
         web_server = services["web-server"]
 
+        assert mariadb["healthcheck"]["test"] == [
+            "CMD-SHELL",
+            "mariadb-admin ping --protocol=tcp -h 127.0.0.1 -u root "
+            "-p$${MARIADB_ROOT_PASSWORD} --silent",
+        ]
         assert migration["depends_on"]["mariadb"]["condition"] == "service_healthy"
         assert migration["environment"]["SPRING_MAIN_WEB_APPLICATION_TYPE"] == "none"
         assert (

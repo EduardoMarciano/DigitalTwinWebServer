@@ -410,6 +410,20 @@ class TestDatasetBuilder:
         with pytest.raises(DatasetError, match="Duplicate regular scenario execution"):
             dataset_builder.split_regular_rows([first, second])
 
+    def test_reports_the_recorded_reason_for_a_failed_execution(
+        self, tmp_path: Path
+    ) -> None:
+        run_directory = tmp_path / "14_08_2026_10_19_r_04_exec2"
+        run_directory.mkdir()
+        (run_directory / "failure.json").write_text(
+            json.dumps({"error": "database migration failed"}), encoding="utf-8"
+        )
+
+        with pytest.raises(
+            DatasetError, match="Execution failed: database migration failed"
+        ):
+            dataset_builder.build_execution_rows(run_directory)
+
     def test_exposes_the_selected_combined_external_order(self) -> None:
         assert COMBINED_EXTERNAL_SCENARIO_ORDER == (
             "e_02",

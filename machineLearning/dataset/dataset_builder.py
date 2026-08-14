@@ -421,6 +421,13 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     cpu_path = run_directory / "prometheus" / CPU_FILE
     memory_path = run_directory / "prometheus" / MEMORY_FILE
     request_log_path = run_directory / REQUEST_LOG
+    failure_path = run_directory / "failure.json"
+    if failure_path.is_file():
+        failure = read_json(failure_path)
+        reason = failure.get("error")
+        if isinstance(reason, str) and reason:
+            raise DatasetError(f"Execution failed: {reason}")
+        raise DatasetError("Execution contains failure.json")
     for required_path in (
         metadata_path,
         scenario_path,
@@ -430,8 +437,6 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     ):
         if not required_path.is_file():
             raise DatasetError(f"Missing required file: {required_path}")
-    if (run_directory / "failure.json").exists():
-        raise DatasetError("Execution contains failure.json")
 
     directory_match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
     if directory_match is None:

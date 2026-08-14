@@ -39,6 +39,7 @@ API_HEALTH_URL = "http://localhost:8080/api/health"
 NGINX_RAW_REQUEST_LOG = Path("nginx") / "requests.jsonl"
 
 READINESS_TIMEOUT_SECONDS = 300
+READINESS_SUCCESSFUL_CHECKS = 3
 WARMUP_SECONDS = 60
 BETWEEN_SCENARIOS_WAIT_SECONDS = 60
 PROMETHEUS_STEP_SECONDS = 1
@@ -190,6 +191,7 @@ def wait_until_ready(
 ) -> None:
     deadline = time.monotonic() + timeout_seconds
     last_error: Exception | None = None
+    successful_checks = 0
     while time.monotonic() < deadline:
         if scenario_process.poll() is not None:
             raise ExperimentError(
@@ -198,11 +200,16 @@ def wait_until_ready(
             )
         try:
             if http_is_ready(url):
-                print(f"{name} is ready.", flush=True)
-                return
+                successful_checks += 1
+                if successful_checks == READINESS_SUCCESSFUL_CHECKS:
+                    print(f"{name} is ready.", flush=True)
+                    return
+            else:
+                successful_checks = 0
         except (OSError, ValueError, urllib.error.URLError) as error:
             last_error = error
-            time.sleep(1)
+            successful_checks = 0
+        time.sleep(1)
     raise ExperimentError(f"Timed out waiting for {name}: {last_error}")
 
 
@@ -522,8 +529,9 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         write_json(output_dir / "metadata.json", metadata)
         return output_dir
     except Exception as error:
+        failure_path = output_dir / "failure.json"
         write_json(
-            output_dir / "failure.json",
+            failure_path,
             {
                 "run_id": run_id,
                 "scenario_id": arguments.scenario_id,
@@ -532,7 +540,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 "error": str(error),
             },
         )
-        raise
+        raise ExperimentError(f"{error} Failure details: {failure_path}") from error
     finally:
         stop_process(scenario_process)
 
@@ -543,7 +551,7 @@ def main() -> int:
         selected_scenario_ids(arguments.scenario_id)
     )
     output_dirs: list[Path] = []
-    failures: list[tuple[str, str]] = []
+    failures: list[tuple[str, int, str]] = []
     try:
         for position, (scenario_id, execution_number) in enumerate(
             experiment_plan, start=1
@@ -559,8 +567,12 @@ def main() -> int:
             except (ExperimentError, OSError, ValueError) as error:
                 if len(experiment_plan) == 1:
                     raise
-                failures.append((scenario_id, str(error)))
-                print(f"Experiment {scenario_id} failed: {error}", file=sys.stderr)
+                failures.append((scenario_id, execution_number, str(error)))
+                print(
+                    f"Experiment {scenario_id} execution {execution_number} failed: "
+                    f"{error}",
+                    file=sys.stderr,
+                )
             if position < len(experiment_plan):
                 print(
                     f"Environment destroyed. Waiting {BETWEEN_SCENARIOS_WAIT_SECONDS} "
@@ -580,8 +592,11 @@ def main() -> int:
             f"{len(failures)} failed experiments. Raw data: data/raw/",
             file=sys.stderr,
         )
-        for scenario_id, reason in failures:
-            print(f"- {scenario_id}: {reason}", file=sys.stderr)
+        for scenario_id, execution_number, reason in failures:
+            print(
+                f"- {scenario_id} execution {execution_number}: {reason}",
+                file=sys.stderr,
+            )
     elif len(output_dirs) == 1:
         print(f"Experiment completed. Raw data: {output_dirs[0]}")
     else:

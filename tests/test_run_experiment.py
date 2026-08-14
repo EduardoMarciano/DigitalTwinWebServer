@@ -88,9 +88,12 @@ class TestRunExperiment:
     def test_wait_until_ready_retries_then_succeeds(self, monkeypatch) -> None:
         process = MagicMock()
         process.poll.return_value = None
-        readiness = iter([urllib.error.URLError("down"), True])
+        readiness = iter([urllib.error.URLError("down"), True, True, True])
+        checks = 0
 
         def ready(_url):
+            nonlocal checks
+            checks += 1
             value = next(readiness)
             if isinstance(value, Exception):
                 raise value
@@ -99,6 +102,28 @@ class TestRunExperiment:
         monkeypatch.setattr(run_experiment, "http_is_ready", ready)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
         run_experiment.wait_until_ready("API", "http://api", process, 1)
+
+        assert checks == 4
+
+    def test_wait_until_ready_requires_consecutive_successes(self, monkeypatch) -> None:
+        process = MagicMock()
+        process.poll.return_value = None
+        readiness = iter([True, True, urllib.error.URLError("down"), True, True, True])
+        checks = 0
+
+        def ready(_url):
+            nonlocal checks
+            checks += 1
+            value = next(readiness)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        monkeypatch.setattr(run_experiment, "http_is_ready", ready)
+        monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
+        run_experiment.wait_until_ready("API", "http://api", process, 1)
+
+        assert checks == 6
 
     def test_parse_event_rejects_invalid_json_and_payload(self) -> None:
         assert run_experiment.parse_event("ordinary line") is None
@@ -264,6 +289,45 @@ class TestRunExperiment:
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
 
+    def test_failed_experiment_reports_its_failure_file(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        source = tmp_path / "source.yaml"
+        source.write_text("scenario: {}\n")
+        output = tmp_path / "run"
+        output.mkdir()
+        process = MagicMock()
+        monkeypatch.setattr(run_experiment, "scenario_file", lambda *args: source)
+        monkeypatch.setattr(
+            run_experiment, "create_output_dir", lambda *args: ("run_id", output)
+        )
+        monkeypatch.setattr(
+            run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
+        )
+
+        def fail_readiness(*args) -> None:
+            raise run_experiment.ExperimentError("expected failure")
+
+        monkeypatch.setattr(
+            run_experiment,
+            "wait_until_ready",
+            fail_readiness,
+        )
+        monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
+        item = arguments("r_04")
+        item.execution_number = 2
+
+        with pytest.raises(
+            run_experiment.ExperimentError,
+            match=r"expected failure.*Failure details: .*failure\.json",
+        ):
+            run_experiment.run_experiment(item)
+
+        failure = json.loads((output / "failure.json").read_text())
+        assert failure["scenario_id"] == "r_04"
+        assert failure["execution_number"] == 2
+        assert failure["error"] == "expected failure"
+
     def test_propagates_the_optional_grafana_flag(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -332,7 +396,9 @@ class TestRunExperiment:
         assert executed[90:] == list(run_experiment.ALL_SCENARIO_IDS[30:])
         assert waits == [run_experiment.BETWEEN_SCENARIOS_WAIT_SECONDS] * 99
 
-    def test_batch_continues_after_an_experiment_failure(self, monkeypatch) -> None:
+    def test_batch_continues_after_an_experiment_failure(
+        self, monkeypatch, capsys
+    ) -> None:
         completed: list[str] = []
 
         def execute(item: argparse.Namespace) -> Path:
@@ -351,3 +417,7 @@ class TestRunExperiment:
 
         assert return_code == 1
         assert completed == ["r_01"] * 3 + ["r_03"] * 3
+        error_output = capsys.readouterr().err
+        assert "- r_02 execution 1: expected failure" in error_output
+        assert "- r_02 execution 2: expected failure" in error_output
+        assert "- r_02 execution 3: expected failure" in error_output
