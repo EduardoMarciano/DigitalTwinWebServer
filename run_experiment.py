@@ -29,11 +29,12 @@ SCENARIO_SELECTION_MODES = ("all", "dev")
 PROMETHEUS_URL = "http://localhost:9090"
 API_HEALTH_URL = "http://localhost:8080/api/health"
 NGINX_RAW_REQUEST_LOG = Path("nginx") / "requests.jsonl"
+EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 
 READINESS_TIMEOUT_SECONDS = 300
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
-WARMUP_SECONDS = 60
+WARMUP_SECONDS = 30
 PROMETHEUS_STEP_SECONDS = 1
 
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
@@ -393,23 +394,42 @@ def stop_process(process: subprocess.Popen[str]) -> None:
 def create_output_dir(
     repository_dir: Path,
     scenario_id: str,
-    started_at: datetime,
+    experiment_id: str,
     execution_number: int,
 ) -> tuple[str, Path]:
-    local_started_at = started_at.astimezone()
-    run_id = (
-        f"{local_started_at.strftime('%d_%m_%Y_%H_%M')}_"
-        f"{scenario_id}_exec{execution_number}"
+    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
+    output_dir = (
+        repository_dir
+        / "data"
+        / "raw"
+        / experiment_id
+        / scenario_id
+        / run_id
     )
-    output_dir = repository_dir / "data" / "raw" / scenario_id / run_id
     try:
         output_dir.mkdir(parents=True, exist_ok=False)
     except FileExistsError as error:
         raise ExperimentError(
             f"Raw data directory already exists: {output_dir}. "
-            "Refusing to overwrite an experiment from the same scenario and start minute."
+            "Refusing to overwrite an experiment execution."
         ) from error
     return run_id, output_dir
+
+
+def next_experiment_id(repository_dir: Path) -> str:
+    counter_path = repository_dir / EXPERIMENT_COUNTER_FILE
+    counter_path.parent.mkdir(parents=True, exist_ok=True)
+    last_id = 0
+    if counter_path.exists():
+        value = counter_path.read_text(encoding="utf-8").strip()
+        if not value.isdigit():
+            raise ExperimentError(
+                f"Invalid experiment counter in {counter_path}: {value!r}"
+            )
+        last_id = int(value)
+    next_id = last_id + 1
+    counter_path.write_text(f"{next_id}\n", encoding="utf-8")
+    return f"experiment_{next_id}"
 
 
 def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
@@ -466,7 +486,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
     run_id, output_dir = create_output_dir(
         repository_dir,
         arguments.scenario_id,
-        orchestrator_started_at,
+        arguments.experiment_id,
         arguments.execution_number,
     )
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
@@ -511,7 +531,8 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         )
         request_log_path = require_nginx_request_log(output_dir)
         metadata = {
-            "schema_version": 4,
+            "schema_version": 5,
+            "experiment_id": arguments.experiment_id,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
             "execution_number": arguments.execution_number,
@@ -554,6 +575,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         write_json(
             failure_path,
             {
+                "experiment_id": arguments.experiment_id,
                 "run_id": run_id,
                 "scenario_id": arguments.scenario_id,
                 "execution_number": arguments.execution_number,
@@ -574,6 +596,8 @@ def main() -> int:
     output_dirs = []
     failures = []
     try:
+        experiment_id = next_experiment_id(Path(__file__).resolve().parent)
+        print(f"Experiment ID: {experiment_id}", flush=True)
         for position, (scenario_id, execution_number) in enumerate(
             experiment_plan, start=1
         ):
@@ -581,6 +605,7 @@ def main() -> int:
                 scenario_id, position, len(experiment_plan), execution_number
             )
             scenario_arguments = argparse.Namespace(**vars(arguments))
+            scenario_arguments.experiment_id = experiment_id
             scenario_arguments.scenario_id = scenario_id
             scenario_arguments.execution_number = execution_number
             try:
@@ -595,8 +620,6 @@ def main() -> int:
                 )
                 print("Environment destroyed.", flush=True)
 
-            execute_sleep_time(WARMUP_SECONDS)
-
     except Exception as error:
         print(f"Experiment failed: {error}")
         return 1
@@ -604,7 +627,8 @@ def main() -> int:
     if failures:
         print(
             f"Batch completed with {len(output_dirs)} successful and "
-            f"{len(failures)} failed experiments. Raw data: data/raw/",
+            f"{len(failures)} failed executions for {experiment_id}. "
+            "Raw data: data/raw/",
         )
         for scenario_id, execution_number, reason in failures:
             print(
@@ -613,7 +637,10 @@ def main() -> int:
     elif len(output_dirs) == 1:
         print(f"Experiment completed. Raw data: {output_dirs[0]}")
     else:
-        print(f"All {len(output_dirs)} experiments completed. Raw data: data/raw/")
+        print(
+            f"All {len(output_dirs)} executions for {experiment_id} completed. "
+            "Raw data: data/raw/"
+        )
     return 1 if failures else 0
 
 

@@ -82,6 +82,11 @@ Para executar o cenário e a carga em um único comando e coletar as séries do 
 .venv/bin/python run_experiment.py r_01 10 2 5m 1
 ```
 
+Cada chamada recebe automaticamente um identificador incremental, começando por
+`experiment_1`. O último número usado fica em
+`data/raw/last_experiment_id.txt`; a chamada seguinte incrementa esse valor uma
+única vez, mesmo quando o comando executa um lote com vários cenários.
+
 Um ID regular executa sequencialmente as três execuções independentes daquele
 cenário. Use `all` para executar o protocolo completo: três execuções para cada um
 dos 30 cenários regulares e uma execução para cada cenário de generalização e
@@ -119,27 +124,27 @@ diferente de zero caso pelo menos uma execução não tenha sido concluída.
 
 Cada cenário usa um ambiente isolado. Ao terminar a coleta, inclusive em caso de
 falha, o Compose executa `down --volumes --remove-orphans`, removendo os contêineres
-e seus volumes. O lote aguarda 60 segundos depois dessa destruição antes de iniciar
-o próximo cenário. Depois que o ambiente seguinte sobe, permanecem os 60 segundos
-de estabilização anteriores à carga. Imagens Docker e cache de build podem ser
+e seus volumes. O próximo cenário começa sem uma pausa adicional após essa
+destruição. Depois que o ambiente seguinte sobe, permanecem os 30 segundos de
+estabilização anteriores à carga. Imagens Docker e cache de build podem ser
 reutilizados, mas nenhum contêiner ou volume de execução é compartilhado entre
 cenários. A mesma limpeza também ocorre antes de cada `up`, evitando que o primeiro
 cenário reutilize resíduos de uma execução anterior.
 
-O Locust emite marcadores UTC nos eventos reais de início e fim do teste. Depois que a API, através do Nginx, e o Prometheus ficam prontos, o orquestrador aguarda um período fixo de estabilização de 60 segundos antes de iniciar a carga. Esse período fica fora do intervalo experimental e é registrado no `metadata.json`. Em seguida, o programa consulta todas as séries brutas `container_cpu_usage_seconds_total` e `container_memory_working_set_bytes` do serviço `web-server`, preservando seus labels e amostras em passos de 1 segundo, e salva os dados imutáveis em `data/raw/<scenario_id>/<DD_MM_AAAA_HH_MINUTO_scenario_id_execN>/`, por exemplo `data/raw/r_01/11_08_2026_19_01_r_01_exec1/`. O Nginx é o único ponto de entrada HTTP, distribui as requisições entre as réplicas por round-robin e preserva no access log integral o endereço do upstream escolhido. O arquivo fica em `nginx/requests.jsonl` dentro da run. A validação das séries por réplica, a filtragem pelo intervalo do Locust, a conversão de duração e a agregação por janelas ficam para a construção do dataset. O `metadata.json` registra `execution_number` e, para cenários regulares, o split determinístico. A coleta experimental é independente das consultas usadas apenas para visualização no Grafana. A data e a hora representam o início do orquestrador no fuso horário local. Para impedir sobrescrita, uma segunda execução com o mesmo cenário, número e minuto é recusada. Ao final, o ambiente do cenário é encerrado.
+O Locust emite marcadores UTC nos eventos reais de início e fim do teste. Depois que a API, através do Nginx, e o Prometheus ficam prontos, o orquestrador aguarda um período fixo de estabilização de 30 segundos antes de iniciar a carga. Esse período fica fora do intervalo experimental e é registrado no `metadata.json`. Em seguida, o programa consulta todas as séries brutas `container_cpu_usage_seconds_total` e `container_memory_working_set_bytes` do serviço `web-server`, preservando seus labels e amostras em passos de 1 segundo, e salva os dados imutáveis em `data/raw/<experiment_id>/<scenario_id>/<experiment_id>_<scenario_id>_execN/`, por exemplo `data/raw/experiment_1/r_01/experiment_1_r_01_exec1/`. O Nginx é o único ponto de entrada HTTP, distribui as requisições entre as réplicas por round-robin e preserva no access log integral o endereço do upstream escolhido. O arquivo fica em `nginx/requests.jsonl` dentro da run. A validação das séries por réplica, a filtragem pelo intervalo do Locust, a conversão de duração e a agregação por janelas ficam para a construção do dataset. O `metadata.json` registra `experiment_id`, `execution_number` e, para cenários regulares, o split determinístico. Timestamps permanecem registrados para auditoria, mas não agrupam mais datasets. A coleta experimental é independente das consultas usadas apenas para visualização no Grafana. Ao final, o ambiente do cenário é encerrado.
 
 Serviços locais: Nginx em `localhost:8080`, cAdvisor em `localhost:8081`, Prometheus em `localhost:9090` e Grafana em `localhost:3000`. A API não publica porta diretamente no host.
 
 ## Construção do dataset
 
-Para agregar todas as execuções de uma data em janelas fixas de 5 segundos:
+Para agregar todas as execuções de um experimento em janelas fixas de 5 segundos:
 
 ```bash
-.venv/bin/python machineLearning/dataset/dataset_builder.py 06_08_2026
+.venv/bin/python machineLearning/dataset/dataset_builder.py experiment_1
 ```
 
-O programa cria em `machineLearning/dataset/06_08_2026/` somente os CSVs que
-possuem execuções válidas naquela data: `regular_train.csv`,
+O programa cria em `machineLearning/dataset/experiment_1/` somente os CSVs que
+possuem execuções válidas naquele experimento: `regular_train.csv`,
 `regular_validation.csv`, `regular_test.csv`, `generalization.csv` e
 `extrapolation.csv`. O split regular é materializado pelo builder por runs
 completos segundo a rotação determinística; `regular.csv` não é mais gerado. O
@@ -166,10 +171,10 @@ cada arquivo, sua ordem, contagem e execuções incluídas ou ignoradas.
 Para executar as técnicas já implementadas sobre um dataset:
 
 ```bash
-.venv/bin/python machineLearning/run_models.py 06_08_2026
+.venv/bin/python machineLearning/run_models.py experiment_1
 ```
 
-O comando reconstrói primeiro os datasets disponíveis na data e divide o grupo regular por runs completos. A rotação determinística atribui uma execução de cada cenário a `regular_train`, `regular_validation` e `regular_test`, sem dividir janelas do mesmo `run_id`. Os modelos e scalers são ajustados exclusivamente em `regular_train`; validação fica reservada à seleção e o teste regular permanece retido. Generalization e extrapolation são avaliações externas e nunca participam do ajuste ou da seleção. Os artefatos são armazenados em uma nova execução dentro de `machineLearning/results/`, sem sobrescrever resultados anteriores. Consulte `machineLearning/README.md` para conhecer o formato dos resultados e o estado de implementação das técnicas.
+O comando reconstrói primeiro os datasets disponíveis para o `experiment_id` e divide o grupo regular por runs completos. A rotação determinística atribui uma execução de cada cenário a `regular_train`, `regular_validation` e `regular_test`, sem dividir janelas do mesmo `run_id`. Os modelos e scalers são ajustados exclusivamente em `regular_train`; validação fica reservada à seleção e o teste regular permanece retido. Generalization e extrapolation são avaliações externas e nunca participam do ajuste ou da seleção. Os artefatos são armazenados em uma nova execução dentro de `machineLearning/results/<experiment_id>/`, sem sobrescrever resultados anteriores. Consulte `machineLearning/README.md` para conhecer o formato dos resultados e o estado de implementação das técnicas.
 
 Cada um dos cinco lookbacks de 5, 10, 20, 40 e 80 segundos executa, quando há
 amostras de treino suficientes, os seguintes modelos:

@@ -7,7 +7,6 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from datetime import datetime
 from pathlib import Path
 from time import perf_counter
 
@@ -33,7 +32,7 @@ from machineLearning.results import (
     utc_now,
 )
 
-DATE_PATTERN = re.compile(r"^[0-9]{2}_[0-9]{2}_[0-9]{4}$")
+EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 MODEL_CLASSES = [
     PersistenceModel,
     MovingAverageModel,
@@ -48,15 +47,9 @@ MODEL_CLASSES = [
 ]
 
 
-def parse_date(value: str) -> str:
-    if DATE_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must use the DD_MM_YYYY format")
-    try:
-        datetime.strptime(value, "%d_%m_%Y")
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(
-            "must be a valid date in DD_MM_YYYY format"
-        ) from error
+def parse_experiment_id(value: str) -> str:
+    if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
+        raise argparse.ArgumentTypeError("must use the experiment_N format")
     return value
 
 
@@ -65,22 +58,24 @@ def parse_arguments() -> argparse.Namespace:
         description="Run every implemented model for each temporal lookback."
     )
     parser.add_argument(
-        "date", type=parse_date, help="Dataset date in DD_MM_YYYY format."
+        "experiment_id",
+        type=parse_experiment_id,
+        help="Incremental experiment ID, such as experiment_1.",
     )
     return parser.parse_args()
 
 
-def run(date: str) -> Path:
+def run(experiment_id: str) -> Path:
     repository_directory = Path(__file__).resolve().parent.parent
-    build_dataset(date)
-    datasets_by_group = load_window_datasets(repository_directory, date)
+    build_dataset(experiment_id)
+    datasets_by_group = load_window_datasets(repository_directory, experiment_id)
     if "regular_train" not in datasets_by_group:
         raise DatasetError(
-            f"The regular dataset is required to train models for {date}"
+            f"The regular dataset is required to train models for {experiment_id}"
         )
     regular_datasets = datasets_by_group["regular_train"]
     training_id, results_directory = create_results_directory(
-        repository_directory / "machineLearning" / "results", date
+        repository_directory / "machineLearning" / "results", experiment_id
     )
     started_at = utc_now()
     summaries = []
@@ -136,9 +131,9 @@ def run(date: str) -> Path:
 
     manifest = {
         "training_id": training_id,
-        "dataset_date": date,
+        "experiment_id": experiment_id,
         "dataset_paths": {
-            group: f"machineLearning/dataset/{date}/{group}.csv"
+            group: f"machineLearning/dataset/{experiment_id}/{group}.csv"
             for group in datasets_by_group
         },
         "training_dataset_group": "regular_train",
@@ -162,7 +157,7 @@ def run(date: str) -> Path:
 def main() -> int:
     arguments = parse_arguments()
     try:
-        output_directory = run(arguments.date)
+        output_directory = run(arguments.experiment_id)
     except (DatasetError, OSError, ValueError) as error:
         print(f"Machine learning run failed: {error}", file=sys.stderr)
         return 1

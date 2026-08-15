@@ -115,9 +115,11 @@ def require_prediction_input(dataset: object) -> PredictionInput:
 
 
 def _read_source_dataset(
-    repository_directory: Path, date: str, group: str
+    repository_directory: Path, experiment_id: str, group: str
 ) -> pd.DataFrame:
-    dataset_directory = repository_directory / "machineLearning" / "dataset" / date
+    dataset_directory = (
+        repository_directory / "machineLearning" / "dataset" / experiment_id
+    )
     csv_path = dataset_directory / f"{group}.csv"
     manifest_path = dataset_directory / "manifest.json"
     if not csv_path.is_file() or not manifest_path.is_file():
@@ -129,11 +131,15 @@ def _read_source_dataset(
         manifest: Any = json.loads(manifest_path.read_text(encoding="utf-8"))
         frame = pd.read_csv(csv_path)
     except (OSError, json.JSONDecodeError, pd.errors.ParserError) as error:
-        raise DatasetError(f"Unable to load dataset for {date}: {error}") from error
+        raise DatasetError(
+            f"Unable to load dataset for {experiment_id}: {error}"
+        ) from error
     if not isinstance(manifest, dict):
         raise DatasetError("Dataset manifest must contain a JSON object")
-    if manifest.get("date") != date:
-        raise DatasetError("Dataset date does not match the requested date")
+    if manifest.get("experiment_id") != experiment_id:
+        raise DatasetError(
+            "Dataset experiment_id does not match the requested experiment"
+        )
     if manifest.get("window_seconds") != WINDOW_SECONDS:
         raise DatasetError(f"Dataset must use {WINDOW_SECONDS}-second windows")
     datasets = manifest.get("datasets")
@@ -214,16 +220,20 @@ def _create_window_dataset(
 
 
 def load_window_datasets(
-    repository_directory: Path, date: str
+    repository_directory: Path, experiment_id: str
 ) -> dict[str, list[WindowDataset]]:
     manifest_path = (
-        repository_directory / "machineLearning" / "dataset" / date / "manifest.json"
+        repository_directory
+        / "machineLearning"
+        / "dataset"
+        / experiment_id
+        / "manifest.json"
     )
     try:
         manifest: Any = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise DatasetError(
-            f"Unable to load dataset manifest for {date}: {error}"
+            f"Unable to load dataset manifest for {experiment_id}: {error}"
         ) from error
     datasets = manifest.get("datasets") if isinstance(manifest, dict) else None
     if not isinstance(datasets, dict):
@@ -235,7 +245,7 @@ def load_window_datasets(
         )
     available_groups = [group for group in DATASET_GROUPS if group in datasets]
     if not available_groups:
-        raise DatasetError(f"Dataset manifest contains no datasets for {date}")
+        raise DatasetError(f"Dataset manifest contains no datasets for {experiment_id}")
     available_regular_groups = [
         f"regular_{split}"
         for split in REGULAR_SPLITS
@@ -256,7 +266,7 @@ def load_window_datasets(
     regular_run_sets: dict[str, set[str]] = {}
     regular_scenario_executions: dict[tuple[str, int], str] = {}
     for group in available_groups:
-        frame = _read_source_dataset(repository_directory, date, group)
+        frame = _read_source_dataset(repository_directory, experiment_id, group)
         if group.startswith("regular_"):
             expected_split = group.removeprefix("regular_")
             for run_id, run_frame in frame.groupby("run_id", sort=False):

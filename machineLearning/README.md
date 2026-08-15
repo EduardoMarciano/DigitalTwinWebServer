@@ -72,13 +72,13 @@ do treino e, portanto, não representam esses dois baselines temporais.
 ## Execução
 
 ```bash
-.venv/bin/python machineLearning/run_models.py 06_08_2026
+.venv/bin/python machineLearning/run_models.py experiment_1
 ```
 
 Uma nova execução é criada sem sobrescrever resultados anteriores:
 
 ```text
-machineLearning/results/<dataset_date>/<training_id>/
+machineLearning/results/<experiment_id>/<training_id>/
 ├── run_manifest.json
 ├── summary.json
 ├── summary.csv
@@ -125,7 +125,7 @@ from pathlib import Path
 from machineLearning.models.random_forest import RandomForestModel
 
 model = RandomForestModel.load_model(
-    Path("machineLearning/results/<date>/<training_id>/lookbacks/5_seconds/random_forest"),
+    Path("machineLearning/results/<experiment_id>/<training_id>/lookbacks/5_seconds/random_forest"),
 )
 ```
 

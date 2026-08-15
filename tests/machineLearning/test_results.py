@@ -21,10 +21,10 @@ class ResultModel:
 class TestResults:
     def test_creates_a_unique_results_directory(self, tmp_path: Path) -> None:
         training_id, directory = results.create_results_directory(
-            tmp_path, "11_08_2026"
+            tmp_path, "experiment_1"
         )
 
-        assert directory == tmp_path / "11_08_2026" / training_id
+        assert directory == tmp_path / "experiment_1" / training_id
         assert directory.is_dir()
         assert training_id.endswith("_utc")
 

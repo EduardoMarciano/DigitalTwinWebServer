@@ -31,10 +31,10 @@ from machineLearning.configuration import (
 from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
 from machineLearning.split_protocol import regular_split
 
-DATE_PATTERN = re.compile(r"^[0-9]{2}_[0-9]{2}_[0-9]{4}$")
+EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 
 RUN_DIRECTORY_PATTERN = re.compile(
-    r"^(?P<date>[0-9]{2}_[0-9]{2}_[0-9]{4})_[0-9]{2}_[0-9]{2}_"
+    r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
     r"(?P<scenario>[rge]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)$"
 )
 
@@ -82,19 +82,13 @@ class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: .venv/bin/python {self.prog} 06_08_2026", file=sys.stderr)
+        print(f"Example: .venv/bin/python {self.prog} experiment_1", file=sys.stderr)
         self.exit(2)
 
 
-def parse_date(value: str) -> str:
-    if DATE_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must use the DD_MM_YYYY format")
-    try:
-        datetime.strptime(value, "%d_%m_%Y")
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(
-            "must be a valid date in DD_MM_YYYY format"
-        ) from error
+def parse_experiment_id(value: str) -> str:
+    if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
+        raise argparse.ArgumentTypeError("must use the experiment_N format")
     return value
 
 
@@ -103,7 +97,9 @@ def parse_arguments() -> argparse.Namespace:
         description="Build a five-second window dataset from raw executions."
     )
     parser.add_argument(
-        "date", type=parse_date, help="Execution date in DD_MM_YYYY format."
+        "experiment_id",
+        type=parse_experiment_id,
+        help="Incremental experiment ID, such as experiment_1.",
     )
     return parser.parse_args()
 
@@ -452,7 +448,12 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     load = required_mapping(metadata, "load", metadata_path)
 
     scenario_id = directory_match.group("scenario")
+    experiment_id = directory_match.group("experiment_id")
     execution_number = int(directory_match.group("execution"))
+    if metadata.get("experiment_id") != experiment_id:
+        raise DatasetError(
+            "experiment_id is inconsistent between directory and metadata"
+        )
     if metadata.get("run_id") != run_directory.name:
         raise DatasetError("run_id does not match the run directory")
     if metadata.get("scenario_id") != scenario_id or scenario.get("id") != scenario_id:
@@ -558,11 +559,12 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def discover_runs(raw_directory: Path, date: str) -> list[Path]:
+def discover_runs(raw_directory: Path, experiment_id: str) -> list[Path]:
     runs: list[Path] = []
-    if not raw_directory.is_dir():
+    experiment_directory = raw_directory / experiment_id
+    if not experiment_directory.is_dir():
         return runs
-    for scenario_directory in raw_directory.iterdir():
+    for scenario_directory in experiment_directory.iterdir():
         if not scenario_directory.is_dir():
             continue
         for run_directory in scenario_directory.iterdir():
@@ -570,7 +572,7 @@ def discover_runs(raw_directory: Path, date: str) -> list[Path]:
             if (
                 run_directory.is_dir()
                 and match is not None
-                and match.group("date") == date
+                and match.group("experiment_id") == experiment_id
             ):
                 runs.append(run_directory)
     return sorted(runs)
@@ -611,14 +613,16 @@ def split_regular_rows(
     return rows_by_split
 
 
-def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
+def build_dataset(experiment_id: str, repository_directory: Path | None = None) -> Path:
     if repository_directory is None:
         repository_directory = Path(__file__).resolve().parent.parent.parent
     raw_directory = repository_directory / "data" / "raw"
-    output_directory = repository_directory / "machineLearning" / "dataset" / date
-    runs = discover_runs(raw_directory, date)
+    output_directory = (
+        repository_directory / "machineLearning" / "dataset" / experiment_id
+    )
+    runs = discover_runs(raw_directory, experiment_id)
     if not runs:
-        raise DatasetError(f"No raw executions found for {date}")
+        raise DatasetError(f"No raw executions found for {experiment_id}")
 
     rows_by_group: dict[str, list[dict[str, Any]]] = {
         group: [] for group in RAW_DATASET_GROUPS
@@ -636,7 +640,9 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
         rows_by_group[group].extend(execution_rows)
 
     if not any(rows_by_group.values()):
-        raise DatasetError(f"No valid dataset rows could be generated for {date}")
+        raise DatasetError(
+            f"No valid dataset rows could be generated for {experiment_id}"
+        )
 
     for group in RAW_DATASET_GROUPS:
         rows_by_group[group] = order_dataset_rows(rows_by_group[group], group)
@@ -667,8 +673,8 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
     if legacy_regular_path.exists():
         legacy_regular_path.unlink()
     manifest = {
-        "schema_version": 8,
-        "date": date,
+        "schema_version": 9,
+        "experiment_id": experiment_id,
         "window_seconds": WINDOW_SECONDS,
         "scenario_order": {
             group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in RAW_DATASET_GROUPS
@@ -708,7 +714,7 @@ def build_dataset(date: str, repository_directory: Path | None = None) -> Path:
 def main() -> int:
     arguments = parse_arguments()
     try:
-        output_directory = build_dataset(arguments.date)
+        output_directory = build_dataset(arguments.experiment_id)
     except DatasetError as error:
         print(f"Dataset build failed: {error}", file=sys.stderr)
         return 1

@@ -90,12 +90,16 @@ def configure_run(monkeypatch, tmp_path: Path, datasets):
     saved: dict[str, object] = {}
 
     monkeypatch.setattr(run_models, "MODEL_CLASSES", [RecordingModel])
-    monkeypatch.setattr(run_models, "build_dataset", lambda date: None)
-    monkeypatch.setattr(run_models, "load_window_datasets", lambda root, date: datasets)
+    monkeypatch.setattr(run_models, "build_dataset", lambda experiment_id: None)
+    monkeypatch.setattr(
+        run_models,
+        "load_window_datasets",
+        lambda root, experiment_id: datasets,
+    )
     monkeypatch.setattr(
         run_models,
         "create_results_directory",
-        lambda root, date: ("training_id", results_directory),
+        lambda root, experiment_id: ("training_id", results_directory),
     )
     monkeypatch.setattr(run_models, "save_results", lambda *arguments: {})
     monkeypatch.setattr(
@@ -107,13 +111,15 @@ def configure_run(monkeypatch, tmp_path: Path, datasets):
 
 
 class TestRunModels:
-    @pytest.mark.parametrize("value", ["2026_08_10", "31_02_2026", "invalid"])
-    def test_rejects_invalid_dataset_dates(self, value: str) -> None:
+    @pytest.mark.parametrize(
+        "value", ["run_1", "experiment_0", "experiment_01", "invalid"]
+    )
+    def test_rejects_invalid_experiment_ids(self, value: str) -> None:
         with pytest.raises(Exception):
-            run_models.parse_date(value)
+            run_models.parse_experiment_id(value)
 
-    def test_parses_a_valid_dataset_date(self) -> None:
-        assert run_models.parse_date("10_08_2026") == "10_08_2026"
+    def test_parses_a_valid_experiment_id(self) -> None:
+        assert run_models.parse_experiment_id("experiment_1") == "experiment_1"
 
     def test_script_imports_from_the_machine_learning_directory(self) -> None:
         repository_directory = Path(__file__).resolve().parents[2]
@@ -126,7 +132,7 @@ class TestRunModels:
         )
 
         assert completed.returncode == 0, completed.stderr
-        assert "Dataset date" in completed.stdout
+        assert "Incremental experiment ID" in completed.stdout
 
     def test_registers_all_implemented_models(self) -> None:
         assert [model.name for model in run_models.MODEL_CLASSES] == [
@@ -148,7 +154,7 @@ class TestRunModels:
         results_directory, saved = configure_run(
             monkeypatch, tmp_path, grouped_datasets()
         )
-        output_directory = run_models.run("10_08_2026")
+        output_directory = run_models.run("experiment_1")
 
         assert output_directory == results_directory
         assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
@@ -175,6 +181,7 @@ class TestRunModels:
         ]
         assert manifest["lookbacks_seconds"] == [5, 10]
         assert manifest["skipped_lookbacks"] == []
+        assert manifest["experiment_id"] == "experiment_1"
         assert RecordingModel.saved_directories == [
             results_directory / "lookbacks" / "5_seconds" / "recording",
             results_directory / "lookbacks" / "10_seconds" / "recording",
@@ -203,7 +210,7 @@ class TestRunModels:
             )
         _, saved = configure_run(monkeypatch, tmp_path, datasets)
 
-        run_models.run("10_08_2026")
+        run_models.run("experiment_1")
 
         assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
         assert len(RecordingModel.predicted_groups) == 10
@@ -225,7 +232,7 @@ class TestRunModels:
         configure_run(monkeypatch, tmp_path, datasets)
         monkeypatch.setattr(run_models, "MODEL_CLASSES", [RecordingValidationModel])
 
-        run_models.run("10_08_2026")
+        run_models.run("experiment_1")
 
         assert RecordingValidationModel.trained_groups == [
             "regular_train",
@@ -236,7 +243,7 @@ class TestRunModels:
             "regular_validation",
         ]
 
-    def test_runs_only_regular_when_other_groups_have_no_data_for_the_date(
+    def test_runs_only_regular_when_other_groups_have_no_data_for_the_experiment(
         self, monkeypatch, tmp_path: Path
     ) -> None:
         regular_only = {
@@ -244,7 +251,7 @@ class TestRunModels:
             for group in ("regular_train", "regular_validation", "regular_test")
         }
         _, saved = configure_run(monkeypatch, tmp_path, regular_only)
-        run_models.run("10_08_2026")
+        run_models.run("experiment_1")
 
         assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
         assert RecordingModel.predicted_groups == [
@@ -260,10 +267,10 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(date="10_08_2026"),
+            lambda: SimpleNamespace(experiment_id="experiment_1"),
         )
 
-        def fail(date):
+        def fail(experiment_id):
             raise run_models.DatasetError("invalid dataset")
 
         monkeypatch.setattr(run_models, "run", fail)
@@ -275,9 +282,9 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(date="10_08_2026"),
+            lambda: SimpleNamespace(experiment_id="experiment_1"),
         )
-        monkeypatch.setattr(run_models, "run", lambda date: tmp_path)
+        monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
 
         assert run_models.main() == 0
         assert str(tmp_path) in capsys.readouterr().out

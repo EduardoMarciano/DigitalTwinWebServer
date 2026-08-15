@@ -26,9 +26,9 @@ def write_json(path: Path, document: dict[str, Any]) -> None:
     )
 
 
-def create_results_directory(root: Path, dataset_date: str) -> tuple[str, Path]:
+def create_results_directory(root: Path, experiment_id: str) -> tuple[str, Path]:
     training_id = datetime.now(timezone.utc).strftime("%Y_%m_%d_%H_%M_%S_%f_utc")
-    directory = root / dataset_date / training_id
+    directory = root / experiment_id / training_id
     directory.mkdir(parents=True, exist_ok=False)
     return training_id, directory
 

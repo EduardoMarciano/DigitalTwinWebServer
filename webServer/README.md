@@ -75,6 +75,9 @@ acessíveis somente pela rede interna do Compose. Na rede experimental externa, 
 Locust resolve apenas `nginx:80`. Cada réplica mantém seu próprio cache Ehcache
 local à JVM; não existe compartilhamento de entradas entre réplicas.
 
+O proxy usa `2048` conexões por worker e o contêiner possui limite `nofile` de
+`4096`, permitindo as conexões de cliente e upstream necessárias ao proxy reverso.
+
 O Dockerfile multi-stage compila e executa a aplicação com Amazon Corretto 25. Para a orquestração local, são necessários Python 3, as dependências fixadas em `requirements.txt`, Docker Engine e o plugin Docker Compose.
 
 Ao encerrar `run_scenario.py`, o ambiente é destruído com `docker compose down

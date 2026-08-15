@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import subprocess
+from itertools import product
 from pathlib import Path
 from unittest.mock import MagicMock
-import subprocess
 
 import pytest
 import yaml
@@ -11,6 +12,86 @@ from webServer import run_scenario
 
 
 class TestRunScenario:
+    def test_configures_nginx_connection_capacity(self) -> None:
+        repository_path = Path(__file__).parents[2]
+        nginx_configuration = (
+            repository_path / "webServer" / "nginx" / "nginx.conf"
+        ).read_text(encoding="utf-8")
+        compose = yaml.safe_load(
+            (repository_path / "webServer" / "docker-compose.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+
+        assert "worker_connections 2048;" in nginx_configuration
+        assert compose["services"]["nginx"]["ulimits"]["nofile"] == {
+            "soft": 4096,
+            "hard": 4096,
+        }
+
+    def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
+        scenarios_path = Path(__file__).parents[2] / "data" / "scenarios"
+        group_sizes = {"regular": 30, "generalization": 6, "extrapolation": 4}
+        scenarios: dict[str, dict[str, tuple[float, int, int, bool]]] = {}
+
+        for group, expected_size in group_sizes.items():
+            group_scenarios: dict[str, tuple[float, int, int, bool]] = {}
+            scenario_files = sorted((scenarios_path / group).glob("*.yaml"))
+            assert len(scenario_files) == expected_size
+
+            for scenario_file in scenario_files:
+                document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
+                scenario = document["scenario"]
+                resources = document["resources"]
+                deployment = document["deployment"]
+                cache = document["application"]["cache"]
+                cpu = float(resources["cpu_limit_cores"])
+                memory_bytes = resources["memory_limit_bytes"]
+                memory_mb = memory_bytes // (1024 * 1024)
+                replicas = deployment["replicas"]
+                cache_enabled = cache["enabled"]
+                cpu_name = format(cpu, "g").replace(".", "_")
+
+                assert memory_bytes % (1024 * 1024) == 0
+                assert resources["memory_limit_label"] == f"{memory_mb} MB"
+                assert scenario["name"] == (
+                    f"cpu{cpu_name}_ram{memory_mb}mb_rep{replicas}_"
+                    f"cache_{'on' if cache_enabled else 'off'}"
+                )
+                assert cache["implementation"] == (
+                    "hibernate_second_level_cache" if cache_enabled else "none"
+                )
+                group_scenarios[scenario["id"]] = (
+                    cpu,
+                    memory_mb,
+                    replicas,
+                    cache_enabled,
+                )
+
+            assert len(group_scenarios) == expected_size
+            scenarios[group] = group_scenarios
+
+        primary_space = set(scenarios["regular"].values()) | set(
+            scenarios["generalization"].values()
+        )
+        assert set(scenarios["regular"].values()).isdisjoint(
+            scenarios["generalization"].values()
+        )
+        assert primary_space == set(
+            product(
+                (0.5, 1.0, 1.5),
+                (512, 1024, 1536),
+                (1, 2),
+                (False, True),
+            )
+        )
+        assert scenarios["extrapolation"] == {
+            "e_01": (2.0, 1024, 1, False),
+            "e_02": (1.0, 2048, 2, True),
+            "e_03": (1.5, 1536, 3, False),
+            "e_04": (2.0, 2048, 3, True),
+        }
+
     def test_serializes_database_migration_before_starting_replicas(self) -> None:
         compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))

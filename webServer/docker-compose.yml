@@ -59,6 +59,10 @@ services:
   nginx:
     image: nginx:1.28.0-alpine
     container_name: digital-twin-nginx
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
     ports:
       - "8080:80"
     volumes:

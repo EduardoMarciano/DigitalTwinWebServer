@@ -52,9 +52,16 @@ def create_raw_execution(
     replicas: int = 1,
     cache_enabled: bool = True,
 ) -> str:
-    date = "10_08_2026"
-    run_id = f"{date}_12_00_{scenario_id}_exec{execution_number}"
-    run_directory = repository_directory / "data" / "raw" / scenario_id / run_id
+    experiment_id = "experiment_1"
+    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
+    run_directory = (
+        repository_directory
+        / "data"
+        / "raw"
+        / experiment_id
+        / scenario_id
+        / run_id
+    )
     prometheus_directory = run_directory / "prometheus"
     nginx_directory = run_directory / "nginx"
     prometheus_directory.mkdir(parents=True)
@@ -70,6 +77,7 @@ def create_raw_execution(
     (run_directory / "metadata.json").write_text(
         json.dumps(
             {
+                "experiment_id": experiment_id,
                 "run_id": run_id,
                 "scenario_id": scenario_id,
                 "execution_number": execution_number,
@@ -149,12 +157,22 @@ def create_raw_execution(
 
 
 class TestDatasetBuilder:
-    def test_creates_only_datasets_with_executions_for_the_date(
+    @pytest.mark.parametrize(
+        "value", ["run_1", "experiment_0", "experiment_01", "invalid"]
+    )
+    def test_rejects_invalid_experiment_ids(self, value: str) -> None:
+        with pytest.raises(Exception):
+            dataset_builder.parse_experiment_id(value)
+
+    def test_parses_a_valid_experiment_id(self) -> None:
+        assert dataset_builder.parse_experiment_id("experiment_1") == "experiment_1"
+
+    def test_creates_only_datasets_with_executions_for_the_experiment(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
 
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
@@ -165,7 +183,8 @@ class TestDatasetBuilder:
         assert not (output_directory / "generalization.csv").exists()
         assert not (output_directory / "extrapolation.csv").exists()
         assert list(manifest["datasets"]) == ["regular_train"]
-        assert manifest["schema_version"] == 8
+        assert manifest["schema_version"] == 9
+        assert manifest["experiment_id"] == "experiment_1"
         assert manifest["features"][:4] == [
             "cpu_limit_cores",
             "memory_limit_bytes",
@@ -196,14 +215,14 @@ class TestDatasetBuilder:
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
-        output_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        output_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         output_directory.mkdir(parents=True)
         stale_dataset = output_directory / "generalization.csv"
         stale_dataset.write_text("stale", encoding="utf-8")
         legacy_regular = output_directory / "regular.csv"
         legacy_regular.write_text("stale", encoding="utf-8")
 
-        build_dataset("10_08_2026", tmp_path)
+        build_dataset("experiment_1", tmp_path)
 
         assert not stale_dataset.exists()
         assert not legacy_regular.exists()
@@ -233,7 +252,7 @@ class TestDatasetBuilder:
             "extrapolation": "e_01",
         }
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
 
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
@@ -262,7 +281,7 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "r_01")
         create_raw_execution(tmp_path, "regular", "r_02")
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular.groupby("run_id").size().nunique() == 1
@@ -273,7 +292,7 @@ class TestDatasetBuilder:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         first = regular.loc[regular["window_index"] == 0].iloc[0]
@@ -301,7 +320,9 @@ class TestDatasetBuilder:
             replicas=2,
             cache_enabled=False,
         )
-        run_directory = next((tmp_path / "data" / "raw" / "r_01").iterdir())
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").iterdir()
+        )
         prometheus_directory = run_directory / "prometheus"
         start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
         timestamps = [start, start + 1, start + 5, start + 6, start + 10]
@@ -338,7 +359,7 @@ class TestDatasetBuilder:
             json.dumps(memory_document), encoding="utf-8"
         )
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert set(regular["replicas"]) == {2}
@@ -354,7 +375,9 @@ class TestDatasetBuilder:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
         request_log = next(
-            (tmp_path / "data" / "raw" / "r_01").glob("*/nginx/requests.jsonl")
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").glob(
+                "*/nginx/requests.jsonl"
+            )
         )
         requests = [
             line
@@ -364,7 +387,7 @@ class TestDatasetBuilder:
         ]
         request_log.write_text("\n".join(requests) + "\n", encoding="utf-8")
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
         second = regular.loc[regular["window_index"] == 1].iloc[0]
 
@@ -373,19 +396,21 @@ class TestDatasetBuilder:
     def test_rejects_an_invalid_request_log(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
         request_log = next(
-            (tmp_path / "data" / "raw" / "r_01").glob("*/nginx/requests.jsonl")
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").glob(
+                "*/nginx/requests.jsonl"
+            )
         )
         request_log.write_text("{\n", encoding="utf-8")
 
         with pytest.raises(DatasetError, match="No valid dataset rows"):
-            build_dataset("10_08_2026", tmp_path)
+            build_dataset("experiment_1", tmp_path)
 
     def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
         for scenario_id in ("r_01", "r_20", "r_15"):
             for execution_number in (3, 1, 2):
                 create_raw_execution(tmp_path, "regular", scenario_id, execution_number)
 
-        output_directory = build_dataset("10_08_2026", tmp_path)
+        output_directory = build_dataset("experiment_1", tmp_path)
         for split in ("train", "validation", "test"):
             regular = pd.read_csv(output_directory / f"regular_{split}.csv")
             ordered_runs = regular.drop_duplicates("run_id")[
@@ -413,7 +438,7 @@ class TestDatasetBuilder:
     def test_reports_the_recorded_reason_for_a_failed_execution(
         self, tmp_path: Path
     ) -> None:
-        run_directory = tmp_path / "14_08_2026_10_19_r_04_exec2"
+        run_directory = tmp_path / "experiment_1_r_04_exec2"
         run_directory.mkdir()
         (run_directory / "failure.json").write_text(
             json.dumps({"error": "database migration failed"}), encoding="utf-8"
@@ -460,7 +485,7 @@ class TestDatasetBuilder:
 
     def test_rejects_missing_raw_data_and_invalid_json(self, tmp_path: Path) -> None:
         with pytest.raises(DatasetError, match="No raw executions"):
-            build_dataset("10_08_2026", tmp_path)
+            build_dataset("experiment_1", tmp_path)
 
         invalid = tmp_path / "invalid.json"
         invalid.write_text("{")

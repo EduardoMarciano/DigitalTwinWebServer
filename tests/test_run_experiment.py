@@ -237,14 +237,23 @@ class TestRunExperiment:
             run_experiment.require_nginx_request_log(tmp_path)
 
     def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
-        started = datetime(2026, 8, 11, 12, 30, tzinfo=timezone.utc)
-        run_id, output = run_experiment.create_output_dir(tmp_path, "r_01", started, 2)
-        assert run_id.endswith("r_01_exec2")
+        run_id, output = run_experiment.create_output_dir(
+            tmp_path, "r_01", "experiment_1", 2
+        )
+        assert run_id == "experiment_1_r_01_exec2"
+        assert output == (
+            tmp_path
+            / "data"
+            / "raw"
+            / "experiment_1"
+            / "r_01"
+            / "experiment_1_r_01_exec2"
+        )
         assert output.is_dir()
         with pytest.raises(
             run_experiment.ExperimentError, match="Refusing to overwrite"
         ):
-            run_experiment.create_output_dir(tmp_path, "r_01", started, 2)
+            run_experiment.create_output_dir(tmp_path, "r_01", "experiment_1", 2)
 
         scenario = tmp_path / "data/scenarios/regular/regular_01.yaml"
         scenario.parent.mkdir(parents=True)
@@ -252,6 +261,20 @@ class TestRunExperiment:
         assert run_experiment.scenario_file(tmp_path, "r_01") == scenario
         with pytest.raises(run_experiment.ExperimentError, match="Scenario not found"):
             run_experiment.scenario_file(tmp_path, "g_01")
+
+    def test_increments_the_experiment_id_in_a_text_file(self, tmp_path: Path) -> None:
+        assert run_experiment.next_experiment_id(tmp_path) == "experiment_1"
+        assert run_experiment.next_experiment_id(tmp_path) == "experiment_2"
+        counter = tmp_path / run_experiment.EXPERIMENT_COUNTER_FILE
+        assert counter.read_text(encoding="utf-8") == "2\n"
+
+    def test_rejects_an_invalid_experiment_counter(self, tmp_path: Path) -> None:
+        counter = tmp_path / run_experiment.EXPERIMENT_COUNTER_FILE
+        counter.parent.mkdir(parents=True)
+        counter.write_text("invalid\n", encoding="utf-8")
+
+        with pytest.raises(run_experiment.ExperimentError, match="Invalid experiment"):
+            run_experiment.next_experiment_id(tmp_path)
 
     def test_stop_process_escalates_after_timeouts(self, monkeypatch) -> None:
         process = MagicMock(pid=123)
@@ -315,11 +338,13 @@ class TestRunExperiment:
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("r_01")
+        item.experiment_id = "experiment_1"
         item.execution_number = 1
 
         assert run_experiment.run_experiment(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 4
+        assert metadata["schema_version"] == 5
+        assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
@@ -356,6 +381,7 @@ class TestRunExperiment:
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("r_04")
+        item.experiment_id = "experiment_1"
         item.execution_number = 2
 
         with pytest.raises(
@@ -365,6 +391,7 @@ class TestRunExperiment:
             run_experiment.run_experiment(item)
 
         failure = json.loads((output / "failure.json").read_text())
+        assert failure["experiment_id"] == "experiment_1"
         assert failure["scenario_id"] == "r_04"
         assert failure["execution_number"] == 2
         assert failure["error"] == "expected failure"
@@ -404,6 +431,7 @@ class TestRunExperiment:
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("g_01")
+        item.experiment_id = "experiment_1"
         item.execution_number = 1
         item.grafana = "grafana"
 
@@ -419,11 +447,16 @@ class TestRunExperiment:
         self, monkeypatch
     ) -> None:
         executed = []
+        experiment_ids = []
         waits = []
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
+        monkeypatch.setattr(
+            run_experiment, "next_experiment_id", lambda root: "experiment_1"
+        )
 
         def execute(item):
             executed.append(item.scenario_id)
+            experiment_ids.append(item.experiment_id)
             return Path("data/raw") / item.scenario_id
 
         monkeypatch.setattr(run_experiment, "run_experiment", execute)
@@ -432,6 +465,7 @@ class TestRunExperiment:
 
         assert return_code == 0
         assert len(executed) == 100
+        assert set(experiment_ids) == {"experiment_1"}
         assert executed[:3] == ["r_01"] * 3
         assert executed[87:90] == ["r_30"] * 3
         assert executed[90:] == [
@@ -446,7 +480,7 @@ class TestRunExperiment:
             "e_03",
             "e_04",
         ]
-        assert waits == [run_experiment.WARMUP_SECONDS] * 100
+        assert waits == []
 
     def test_batch_continues_after_an_experiment_failure(
         self, monkeypatch, capsys
@@ -461,6 +495,9 @@ class TestRunExperiment:
 
         monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"r": 3})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
+        monkeypatch.setattr(
+            run_experiment, "next_experiment_id", lambda root: "experiment_1"
+        )
         monkeypatch.setattr(run_experiment, "run_experiment", execute)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
         return_code = run_experiment.main()

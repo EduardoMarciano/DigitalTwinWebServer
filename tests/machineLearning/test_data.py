@@ -145,7 +145,7 @@ class TestDataset:
         assert all(dataset.group == "generalization" for dataset in datasets)
 
     def test_loads_the_five_materialized_datasets(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
         groups = [
@@ -165,7 +165,7 @@ class TestDataset:
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
-                    "date": "10_08_2026",
+                    "experiment_id": "experiment_1",
                     "window_seconds": 5,
                     "datasets": {
                         group: {
@@ -179,7 +179,7 @@ class TestDataset:
             encoding="utf-8",
         )
 
-        datasets = load_window_datasets(tmp_path, "10_08_2026")
+        datasets = load_window_datasets(tmp_path, "experiment_1")
 
         assert list(datasets) == [
             "regular_train",
@@ -190,14 +190,14 @@ class TestDataset:
         ]
 
     def test_loads_only_groups_described_by_the_manifest(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
         frame.to_csv(dataset_directory / "generalization.csv", index=False)
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
-                    "date": "10_08_2026",
+                    "experiment_id": "experiment_1",
                     "window_seconds": 5,
                     "datasets": {
                         "generalization": {
@@ -210,19 +210,19 @@ class TestDataset:
             encoding="utf-8",
         )
 
-        datasets = load_window_datasets(tmp_path, "10_08_2026")
+        datasets = load_window_datasets(tmp_path, "experiment_1")
 
         assert list(datasets) == ["generalization"]
 
     def test_rejects_missing_materialized_regular_splits(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
         frame.to_csv(dataset_directory / "regular_train.csv", index=False)
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
-                    "date": "10_08_2026",
+                    "experiment_id": "experiment_1",
                     "window_seconds": 5,
                     "datasets": {
                         "regular_train": {
@@ -236,10 +236,10 @@ class TestDataset:
         )
 
         with pytest.raises(DatasetError, match="missing materialized splits"):
-            load_window_datasets(tmp_path, "10_08_2026")
+            load_window_datasets(tmp_path, "experiment_1")
 
     def test_rejects_the_legacy_regular_dataset(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "10_08_2026"
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         (dataset_directory / "manifest.json").write_text(
             json.dumps({"datasets": {"regular": {"dataset_file": "regular.csv"}}}),
@@ -247,7 +247,7 @@ class TestDataset:
         )
 
         with pytest.raises(DatasetError, match="Legacy regular.csv"):
-            load_window_datasets(tmp_path, "10_08_2026")
+            load_window_datasets(tmp_path, "experiment_1")
 
     @pytest.mark.parametrize(
         ("scenario_id", "execution_number", "message"),
