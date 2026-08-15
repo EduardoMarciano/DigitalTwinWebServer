@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 os.environ.setdefault("KERAS_BACKEND", "tensorflow")
 os.environ.setdefault("TF_DETERMINISTIC_OPS", "1")
@@ -210,6 +211,25 @@ class TemporalNeuralModel(ABC):
         return np.asarray(
             self._target_scaler.inverse_transform(scaled_predictions), dtype=float
         )
+
+    def save_model(self, directory: Path) -> None:
+        if self._model is None or self._lookback_windows is None:
+            raise RuntimeError(
+                f"{type(self).__name__} must be trained before it can be saved"
+            )
+        directory.mkdir(parents=True, exist_ok=True)
+        self._model.save(directory / f"{self.name}.keras")
+
+    @classmethod
+    def load_model(cls, directory: Path) -> keras.Model:
+        return keras.models.load_model(
+            directory / f"{cls.name}.keras",
+            custom_objects=cls._keras_custom_objects(),
+        )
+
+    @classmethod
+    def _keras_custom_objects(cls) -> dict[str, object]:
+        return {}
 
     def parameters(self) -> dict[str, object]:
         parameters: dict[str, object] = {

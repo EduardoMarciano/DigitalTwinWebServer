@@ -1,6 +1,6 @@
 # DigitalTwinWebServer
 
-Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem de Máquina para Gêmeos Digitais de Servidores Web”**. O projeto executa uma API Spring Boot sob diferentes limites de CPU e memória, gera carga com Locust e coleta métricas por cAdvisor, Prometheus e Grafana.
+Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem de Máquina para Gêmeos Digitais de Servidores Web”**. O projeto executa uma API backend que simula uma aplicação , gera carga com Locust e coleta métricas por cAdvisor, Prometheus e Grafana.
 
 ## Componentes
 

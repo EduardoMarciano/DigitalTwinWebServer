@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 from machineLearning.data import (
@@ -39,3 +41,6 @@ class MovingAverageModel:
             "formula": "y_hat(t+1) = mean(y(t-L+1), ..., y(t))",
             "fitted_parameters": False,
         }
+
+    def save_model(self, directory: Path) -> None:
+        pass

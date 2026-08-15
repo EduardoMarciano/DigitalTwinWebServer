@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 import numpy as np
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
@@ -90,3 +93,16 @@ class RidgeModel:
             }
         )
         return parameters
+
+    def save_model(self, directory: Path) -> None:
+        if self._lookback_windows is None:
+            raise RuntimeError("RidgeModel must be trained before it can be saved")
+        directory.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, directory / "ridge.joblib", compress=3)
+
+    @classmethod
+    def load_model(cls, directory: Path) -> RidgeModel:
+        model = joblib.load(directory / "ridge.joblib")
+        if not isinstance(model, cls):
+            raise ValueError("Artifact does not contain a RidgeModel")
+        return model

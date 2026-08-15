@@ -106,7 +106,32 @@ machineLearning/results/<dataset_date>/<training_id>/
     └── 80_seconds/
 ```
 
-Cada combinação de modelo e lookback contém `parameters.json`. Cada subdiretório de grupo contém `metrics.json` e, quando existem amostras, `predictions.csv`. O `summary.csv` inclui a coluna `dataset_group`, permitindo comparar diretamente os três regimes de avaliação.
+Cada classe salva diretamente seu modelo treinado no próprio diretório. Ridge,
+SVR, Random Forest e XGBoost usam, respectivamente, `ridge.joblib`, `svr.joblib`,
+`random_forest.joblib` e `xgboost.joblib`. Esses arquivos preservam também os
+scalers mantidos pelas classes. MLP, GRU, LSTM e TCN usam os arquivos nativos
+`mlp.keras`, `gru.keras`, `lstm.keras` e `tcn.keras`. Persistence e Moving Average
+não geram artefatos porque não possuem parâmetros treináveis.
+
+Cada subdiretório de grupo contém `metrics.json` e, quando existem amostras,
+`predictions.csv`. O `summary.csv` inclui a coluna `dataset_group`, permitindo
+comparar diretamente os três regimes de avaliação.
+
+Os modelos são recarregados pela própria classe:
+
+```python
+from pathlib import Path
+
+from machineLearning.models.random_forest import RandomForestModel
+
+model = RandomForestModel.load_model(
+    Path("machineLearning/results/<date>/<training_id>/lookbacks/5_seconds/random_forest"),
+)
+```
+
+Os métodos `load_model()` dos modelos Keras retornam o `keras.Model` nativo com
+arquitetura e pesos. Como `joblib` utiliza serialização Python, carregue somente
+arquivos produzidos por uma execução confiável deste projeto.
 
 Lookbacks sem nenhuma amostra em `regular_train` são ignorados antes da criação e
 do treinamento dos modelos. O `run_manifest.json` registra todos os lookbacks

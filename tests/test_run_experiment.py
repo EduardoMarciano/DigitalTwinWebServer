@@ -51,10 +51,22 @@ class TestRunExperiment:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.positive_float(value)
 
+    @pytest.mark.parametrize("value", ["all", "dev", "r_01", "g_02", "e_01"])
+    def test_scenario_id_accepts_known_values(self, value: str) -> None:
+        assert run_experiment.scenario_id(value) == value
+
+    @pytest.mark.parametrize("value", ["r_00", "r_31", "g_07", "e_05", "r_99"])
+    def test_scenario_id_rejects_unknown_values(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_experiment.scenario_id(value)
+
+    @pytest.mark.parametrize("value", ["0s", "01s", "1.5s", "5d", "s"])
+    def test_duration_rejects_invalid_values(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_experiment.duration(value)
+
     def test_duration_and_timestamp_helpers(self) -> None:
         assert run_experiment.duration("5m") == "5m"
-        with pytest.raises(argparse.ArgumentTypeError):
-            run_experiment.duration("5d")
         timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
         assert run_experiment.timestamp_text(timestamp).endswith("Z")
 
@@ -83,7 +95,7 @@ class TestRunExperiment:
         process = MagicMock(returncode=3)
         process.poll.return_value = 3
         with pytest.raises(run_experiment.ExperimentError, match="stopped"):
-            run_experiment.wait_until_ready("API", "http://api", process, 1)
+            run_experiment.wait_until_ready("API", "http://api", process, 1, 3)
 
     def test_wait_until_ready_retries_then_succeeds(self, monkeypatch) -> None:
         process = MagicMock()
@@ -101,7 +113,7 @@ class TestRunExperiment:
 
         monkeypatch.setattr(run_experiment, "http_is_ready", ready)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
-        run_experiment.wait_until_ready("API", "http://api", process, 1)
+        run_experiment.wait_until_ready("API", "http://api", process, 1, 3)
 
         assert checks == 4
 
@@ -121,9 +133,27 @@ class TestRunExperiment:
 
         monkeypatch.setattr(run_experiment, "http_is_ready", ready)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
-        run_experiment.wait_until_ready("API", "http://api", process, 1)
+        run_experiment.wait_until_ready("API", "http://api", process, 1, 3)
 
         assert checks == 6
+
+    def test_wait_until_ready_accepts_one_successful_check(self, monkeypatch) -> None:
+        process = MagicMock()
+        process.poll.return_value = None
+        checks = 0
+
+        def ready(_url):
+            nonlocal checks
+            checks += 1
+            return True
+
+        monkeypatch.setattr(run_experiment, "http_is_ready", ready)
+
+        run_experiment.wait_until_ready(
+            "Prometheus", "http://prometheus", process, 1, 1
+        )
+
+        assert checks == 1
 
     def test_parse_event_rejects_invalid_json_and_payload(self) -> None:
         assert run_experiment.parse_event("ordinary line") is None
@@ -259,7 +289,14 @@ class TestRunExperiment:
         monkeypatch.setattr(
             run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
         )
-        monkeypatch.setattr(run_experiment, "wait_until_ready", lambda *args: None)
+        readiness_calls = []
+        monkeypatch.setattr(
+            run_experiment,
+            "wait_until_ready",
+            lambda name, _url, _process, _timeout, required_checks: (
+                readiness_calls.append((name, required_checks))
+            ),
+        )
         monkeypatch.setattr(run_experiment.time, "sleep", lambda _: None)
         monkeypatch.setattr(
             run_experiment,
@@ -288,6 +325,10 @@ class TestRunExperiment:
         assert metadata["grafana_enabled"] is False
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
+        assert readiness_calls == [
+            ("Web server", run_experiment.WEB_SERVER_READINESS_SUCCESSFUL_CHECKS),
+            ("Prometheus", run_experiment.PROMETHEUS_READINESS_SUCCESSFUL_CHECKS),
+        ]
 
     def test_failed_experiment_reports_its_failure_file(
         self, tmp_path: Path, monkeypatch
@@ -377,8 +418,8 @@ class TestRunExperiment:
     def test_all_runs_the_complete_ordered_experimental_space(
         self, monkeypatch
     ) -> None:
-        executed: list[str] = []
-        waits: list[int] = []
+        executed = []
+        waits = []
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
 
         def execute(item):
@@ -393,13 +434,24 @@ class TestRunExperiment:
         assert len(executed) == 100
         assert executed[:3] == ["r_01"] * 3
         assert executed[87:90] == ["r_30"] * 3
-        assert executed[90:] == list(run_experiment.ALL_SCENARIO_IDS[30:])
-        assert waits == [run_experiment.BETWEEN_SCENARIOS_WAIT_SECONDS] * 99
+        assert executed[90:] == [
+            "g_01",
+            "g_02",
+            "g_03",
+            "g_04",
+            "g_05",
+            "g_06",
+            "e_01",
+            "e_02",
+            "e_03",
+            "e_04",
+        ]
+        assert waits == [run_experiment.WARMUP_SECONDS] * 100
 
     def test_batch_continues_after_an_experiment_failure(
         self, monkeypatch, capsys
     ) -> None:
-        completed: list[str] = []
+        completed = []
 
         def execute(item: argparse.Namespace) -> Path:
             if item.scenario_id == "r_02":
@@ -407,9 +459,7 @@ class TestRunExperiment:
             completed.append(item.scenario_id)
             return Path("data/raw") / item.scenario_id
 
-        monkeypatch.setattr(
-            run_experiment, "ALL_SCENARIO_IDS", ("r_01", "r_02", "r_03")
-        )
+        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"r": 3})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(run_experiment, "run_experiment", execute)
         monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
@@ -417,7 +467,7 @@ class TestRunExperiment:
 
         assert return_code == 1
         assert completed == ["r_01"] * 3 + ["r_03"] * 3
-        error_output = capsys.readouterr().err
+        error_output = capsys.readouterr().out
         assert "- r_02 execution 1: expected failure" in error_output
         assert "- r_02 execution 2: expected failure" in error_output
         assert "- r_02 execution 3: expected failure" in error_output

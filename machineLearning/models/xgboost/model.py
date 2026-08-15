@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBRegressor
@@ -106,3 +109,16 @@ class XGBoostModel:
                 }
             )
         return parameters
+
+    def save_model(self, directory: Path) -> None:
+        if self._lookback_windows is None:
+            raise RuntimeError("XGBoostModel must be trained before it can be saved")
+        directory.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, directory / "xgboost.joblib", compress=3)
+
+    @classmethod
+    def load_model(cls, directory: Path) -> XGBoostModel:
+        model = joblib.load(directory / "xgboost.joblib")
+        if not isinstance(model, cls):
+            raise ValueError("Artifact does not contain an XGBoostModel")
+        return model

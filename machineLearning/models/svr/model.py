@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
+import joblib
 import numpy as np
 from sklearn.multioutput import MultiOutputRegressor
 from sklearn.pipeline import Pipeline
@@ -126,3 +128,16 @@ class SVRModel:
             }
         )
         return parameters
+
+    def save_model(self, directory: Path) -> None:
+        if self._lookback_windows is None:
+            raise RuntimeError("SVRModel must be trained before it can be saved")
+        directory.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, directory / "svr.joblib", compress=3)
+
+    @classmethod
+    def load_model(cls, directory: Path) -> SVRModel:
+        model = joblib.load(directory / "svr.joblib")
+        if not isinstance(model, cls):
+            raise ValueError("Artifact does not contain an SVRModel")
+        return model

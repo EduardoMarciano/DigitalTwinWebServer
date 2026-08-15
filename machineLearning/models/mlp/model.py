@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+from pathlib import Path
 
 os.environ.setdefault("KERAS_BACKEND", "tensorflow")
 os.environ.setdefault("TF_DETERMINISTIC_OPS", "1")
@@ -159,6 +160,16 @@ class MLPModel:
         return np.asarray(
             self._target_scaler.inverse_transform(scaled_predictions), dtype=float
         )
+
+    def save_model(self, directory: Path) -> None:
+        if self._model is None or self._lookback_windows is None:
+            raise RuntimeError("MLPModel must be trained before it can be saved")
+        directory.mkdir(parents=True, exist_ok=True)
+        self._model.save(directory / "mlp.keras")
+
+    @classmethod
+    def load_model(cls, directory: Path) -> keras.Model:
+        return keras.models.load_model(directory / "mlp.keras")
 
     def parameters(self) -> dict[str, object]:
         parameters: dict[str, object] = {

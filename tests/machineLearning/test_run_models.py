@@ -15,6 +15,7 @@ class RecordingModel:
     name = "recording"
     trained_groups: list[str] = []
     predicted_groups: list[str] = []
+    saved_directories: list[Path] = []
 
     def train(self, dataset: SimpleNamespace) -> None:
         self.trained_groups.append(dataset.group)
@@ -22,6 +23,9 @@ class RecordingModel:
     def predict(self, dataset: SimpleNamespace) -> np.ndarray:
         self.predicted_groups.append(dataset.group)
         return np.empty((0, 2))
+
+    def save_model(self, directory: Path) -> None:
+        self.saved_directories.append(directory)
 
 
 class RecordingValidationModel(RecordingModel):
@@ -76,6 +80,7 @@ def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
 def reset_recording_model() -> None:
     RecordingModel.trained_groups = []
     RecordingModel.predicted_groups = []
+    RecordingModel.saved_directories = []
     RecordingValidationModel.validation_groups = []
 
 
@@ -170,6 +175,10 @@ class TestRunModels:
         ]
         assert manifest["lookbacks_seconds"] == [5, 10]
         assert manifest["skipped_lookbacks"] == []
+        assert RecordingModel.saved_directories == [
+            results_directory / "lookbacks" / "5_seconds" / "recording",
+            results_directory / "lookbacks" / "10_seconds" / "recording",
+        ]
 
     def test_skips_every_lookback_without_training_samples(
         self, monkeypatch, tmp_path: Path

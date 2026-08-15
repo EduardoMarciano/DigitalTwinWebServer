@@ -112,6 +112,12 @@ def run(date: str) -> Path:
             else:
                 model.train(training_dataset)
             training_duration_seconds = perf_counter() - started_counter
+            model.save_model(
+                results_directory
+                / "lookbacks"
+                / f"{training_dataset.lookback_seconds}_seconds"
+                / model.name
+            )
             for group, group_datasets in datasets_by_group.items():
                 evaluation_dataset = group_datasets[lookback_index]
                 evaluation_started_counter = perf_counter()

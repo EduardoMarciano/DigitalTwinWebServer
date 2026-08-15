@@ -6,7 +6,6 @@ import argparse
 import json
 import math
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -23,14 +22,7 @@ from machineLearning.split_protocol import REGULAR_EXECUTION_NUMBERS, regular_sp
 
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
-SCENARIO_ID_PATTERN = re.compile(r"^[rge]_[0-9]{2}$")
-DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
-ALL_SCENARIO_IDS = tuple(
-    [f"r_{index:02d}" for index in range(1, 31)]
-    + [f"g_{index:02d}" for index in range(1, 7)]
-    + [f"e_{index:02d}" for index in range(1, 5)]
-)
-REGULAR_SCENARIO_IDS = tuple(f"r_{index:02d}" for index in range(1, 31))
+SCENARIO_GROUP_LIMITS = {"r": 30, "g": 6, "e": 4}
 DEV_SCENARIO_IDS = ("r_01", "g_01", "e_01")
 SCENARIO_SELECTION_MODES = ("all", "dev")
 
@@ -39,9 +31,9 @@ API_HEALTH_URL = "http://localhost:8080/api/health"
 NGINX_RAW_REQUEST_LOG = Path("nginx") / "requests.jsonl"
 
 READINESS_TIMEOUT_SECONDS = 300
-READINESS_SUCCESSFUL_CHECKS = 3
+WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
+PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
 WARMUP_SECONDS = 60
-BETWEEN_SCENARIOS_WAIT_SECONDS = 60
 PROMETHEUS_STEP_SECONDS = 1
 
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
@@ -70,9 +62,9 @@ class ExperimentError(RuntimeError):
 
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
-        self.print_usage(sys.stderr)
-        print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: python3 {self.prog} r_01 10 2 5m 1", file=sys.stderr)
+        self.print_usage()
+        print(f"{self.prog}: error: {message}")
+        print(f"Example: python3 {self.prog} r_01 10 2 5m 1")
         self.exit(2)
 
 
@@ -94,8 +86,32 @@ def positive_float(value: str) -> float:
     return parsed_value
 
 
+def scenario_id(value: str) -> str:
+    if value in SCENARIO_SELECTION_MODES:
+        return value
+    parts = value.split("_")
+    if len(parts) == 2:
+        group, index = parts
+        if (
+            group in SCENARIO_GROUP_LIMITS
+            and len(index) == 2
+            and index.isdigit()
+            and 1 <= int(index) <= SCENARIO_GROUP_LIMITS[group]
+        ):
+            return value
+    raise argparse.ArgumentTypeError(
+        "must be all, dev, or a known scenario ID such as r_01, g_02, or e_01"
+    )
+
+
 def duration(value: str) -> str:
-    if DURATION_PATTERN.fullmatch(value) is None:
+    amount = value[:-1]
+    if (
+        len(value) < 2
+        or value[-1] not in "smh"
+        or not amount.isdigit()
+        or amount.startswith("0")
+    ):
         raise argparse.ArgumentTypeError(
             "must be a positive value followed by s, m, or h"
         )
@@ -108,6 +124,7 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "scenario_id",
+        type=scenario_id,
         help=(
             "Scenario ID, such as r_01, g_02, or e_01; use dev for r_01, g_01, "
             "and e_01, or all for every scenario."
@@ -133,15 +150,7 @@ def parse_arguments() -> argparse.Namespace:
         choices=("grafana",),
         help="Optionally start Grafana for visualization.",
     )
-    arguments = parser.parse_args()
-    if (
-        arguments.scenario_id not in SCENARIO_SELECTION_MODES
-        and SCENARIO_ID_PATTERN.fullmatch(arguments.scenario_id) is None
-    ):
-        parser.error(
-            "scenario_id must be all, dev, or use a format such as r_01, g_02, or e_01"
-        )
-    return arguments
+    return parser.parse_args()
 
 
 def utc_now() -> datetime:
@@ -188,6 +197,7 @@ def wait_until_ready(
     url: str,
     scenario_process: subprocess.Popen[str],
     timeout_seconds: int,
+    required_successful_checks: int,
 ) -> None:
     deadline = time.monotonic() + timeout_seconds
     last_error: Exception | None = None
@@ -201,7 +211,7 @@ def wait_until_ready(
         try:
             if http_is_ready(url):
                 successful_checks += 1
-                if successful_checks == READINESS_SUCCESSFUL_CHECKS:
+                if successful_checks == required_successful_checks:
                     print(f"{name} is ready.", flush=True)
                     return
             else:
@@ -423,7 +433,7 @@ def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]
         (scenario_id, execution_number)
         for scenario_id in scenario_ids
         for execution_number in (
-            REGULAR_EXECUTION_NUMBERS if scenario_id in REGULAR_SCENARIO_IDS else (1,)
+            REGULAR_EXECUTION_NUMBERS if scenario_id.startswith("r_") else (1,)
         )
     ]
 
@@ -431,10 +441,22 @@ def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]
 def selected_scenario_ids(selection: str) -> tuple[str, ...]:
     """Resolve a scenario ID or a named batch selection."""
     if selection == "all":
-        return ALL_SCENARIO_IDS
+        return tuple(
+            f"{group}_{index:02d}"
+            for group, limit in SCENARIO_GROUP_LIMITS.items()
+            for index in range(1, limit + 1)
+        )
     if selection == "dev":
         return DEV_SCENARIO_IDS
     return (selection,)
+
+
+def execute_sleep_time(sleep_time: int) -> None:
+    print(
+        f"Waiting {sleep_time} seconds for environment stabilization.",
+        flush=True,
+    )
+    time.sleep(sleep_time)
 
 
 def run_experiment(arguments: argparse.Namespace) -> Path:
@@ -472,18 +494,17 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             API_HEALTH_URL,
             scenario_process,
             READINESS_TIMEOUT_SECONDS,
+            WEB_SERVER_READINESS_SUCCESSFUL_CHECKS,
         )
         wait_until_ready(
             "Prometheus",
             f"{PROMETHEUS_URL}/-/ready",
             scenario_process,
             READINESS_TIMEOUT_SECONDS,
+            PROMETHEUS_READINESS_SUCCESSFUL_CHECKS,
         )
-        print(
-            f"Waiting {WARMUP_SECONDS} seconds for environment stabilization.",
-            flush=True,
-        )
-        time.sleep(WARMUP_SECONDS)
+        execute_sleep_time(WARMUP_SECONDS)
+
         started_event, finished_event = run_load_generator(repository_dir, arguments)
         series_counts = collect_prometheus_data(
             output_dir, started_event, finished_event
@@ -550,8 +571,8 @@ def main() -> int:
     experiment_plan = build_experiment_plan(
         selected_scenario_ids(arguments.scenario_id)
     )
-    output_dirs: list[Path] = []
-    failures: list[tuple[str, int, str]] = []
+    output_dirs = []
+    failures = []
     try:
         for position, (scenario_id, execution_number) in enumerate(
             experiment_plan, start=1
@@ -571,31 +592,23 @@ def main() -> int:
                 print(
                     f"Experiment {scenario_id} execution {execution_number} failed: "
                     f"{error}",
-                    file=sys.stderr,
                 )
-            if position < len(experiment_plan):
-                print(
-                    f"Environment destroyed. Waiting {BETWEEN_SCENARIOS_WAIT_SECONDS} "
-                    "seconds before the next scenario.",
-                    flush=True,
-                )
-                time.sleep(BETWEEN_SCENARIOS_WAIT_SECONDS)
-    except (ExperimentError, OSError, ValueError) as error:
-        print(f"Experiment failed: {error}", file=sys.stderr)
+                print("Environment destroyed.", flush=True)
+
+            execute_sleep_time(WARMUP_SECONDS)
+
+    except Exception as error:
+        print(f"Experiment failed: {error}")
         return 1
-    except KeyboardInterrupt:
-        print("Experiment interrupted.", file=sys.stderr)
-        return 130
+
     if failures:
         print(
             f"Batch completed with {len(output_dirs)} successful and "
             f"{len(failures)} failed experiments. Raw data: data/raw/",
-            file=sys.stderr,
         )
         for scenario_id, execution_number, reason in failures:
             print(
                 f"- {scenario_id} execution {execution_number}: {reason}",
-                file=sys.stderr,
             )
     elif len(output_dirs) == 1:
         print(f"Experiment completed. Raw data: {output_dirs[0]}")

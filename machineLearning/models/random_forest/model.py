@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
@@ -97,3 +100,18 @@ class RandomForestModel:
                 }
             )
         return parameters
+
+    def save_model(self, directory: Path) -> None:
+        if self._lookback_windows is None:
+            raise RuntimeError(
+                "RandomForestModel must be trained before it can be saved"
+            )
+        directory.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, directory / "random_forest.joblib", compress=3)
+
+    @classmethod
+    def load_model(cls, directory: Path) -> RandomForestModel:
+        model = joblib.load(directory / "random_forest.joblib")
+        if not isinstance(model, cls):
+            raise ValueError("Artifact does not contain a RandomForestModel")
+        return model

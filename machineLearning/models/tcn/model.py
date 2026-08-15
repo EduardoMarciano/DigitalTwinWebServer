@@ -77,6 +77,10 @@ class TCNModel(TemporalNeuralModel):
             name="tcn",
         )(inputs)
 
+    @classmethod
+    def _keras_custom_objects(cls) -> dict[str, object]:
+        return {"TCN": TCN}
+
     def _architecture_parameters(self) -> dict[str, object]:
         return {
             "temporal_layer": "TCN",
