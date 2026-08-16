@@ -10,16 +10,10 @@ servers:
 tags:
   - name: Health
     description: Endpoints de verificação operacional da API.
-  - name: Application Information
-    description: Informações persistidas da aplicação experimental.
 paths:
   /api/health:
     $ref: "./health/health.yaml#/paths/~1api~1health"
-  /api/application-information:
-    $ref: "./application-information/application-information.yaml#/paths/~1api~1application-information"
 components:
   schemas:
     HealthResponse:
       $ref: "./health/health.yaml#/components/schemas/HealthResponse"
-    ApplicationInformationResponse:
-      $ref: "./application-information/application-information.yaml#/components/schemas/ApplicationInformationResponse"

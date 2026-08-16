@@ -36,28 +36,8 @@ class WebServerUser(HttpUser):
 
             if response_body.get("status") != "UP":
                 response.failure("Response status is not UP")
-
-    @task(1)
-    def get_application_information(self) -> None:
-        with self.client.get(
-            "/api/application-information",
-            name="GET /api/application-information",
-            catch_response=True,
-        ) as response:
-            if response.status_code != 200:
-                response.failure(f"Expected HTTP 200, received {response.status_code}")
                 return
-
-            try:
-                response_body = response.json()
-            except ValueError:
-                response.failure("Response body is not valid JSON")
-                return
-
-            if response_body.get("id") != 1:
-                response.failure("Application information id is not 1")
-                return
-            if response_body.get("applicationName") != "digital-twin-web-server":
+            if response_body.get("application") != "digital-twin-web-server":
                 response.failure("Application name is not digital-twin-web-server")
 
 

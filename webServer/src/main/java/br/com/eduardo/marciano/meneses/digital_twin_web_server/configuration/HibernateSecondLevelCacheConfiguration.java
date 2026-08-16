@@ -1,6 +1,5 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.configuration;
 
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata.ApplicationProperties;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,7 +15,7 @@ public class HibernateSecondLevelCacheConfiguration {
 	private static final String MISSING_CACHE_STRATEGY = "hibernate.javax.cache.missing_cache_strategy";
 
 	@Bean
-	public HibernatePropertiesCustomizer hibernateSecondLevelCacheCustomizer(ApplicationProperties applicationProperties) {
+	public HibernatePropertiesCustomizer hibernateSecondLevelCacheCustomizer(ApplicationConfigurationProperties applicationProperties) {
 		return hibernateProperties -> {
 			boolean enabled = applicationProperties.application().cache().enabled();
 			hibernateProperties.put(USE_SECOND_LEVEL_CACHE, enabled);

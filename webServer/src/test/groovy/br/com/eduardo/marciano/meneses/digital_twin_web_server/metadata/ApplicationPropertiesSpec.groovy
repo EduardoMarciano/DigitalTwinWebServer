@@ -1,14 +1,14 @@
-package br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata
+package br.com.eduardo.marciano.meneses.digital_twin_web_server.configuration
 
 import spock.lang.Specification
 import spock.lang.Unroll
 
-class ApplicationPropertiesSpec extends Specification {
+class ApplicationConfigurationPropertiesSpec extends Specification {
 
 	@Unroll
 	def "accepts cache enabled=#enabled with implementation=#implementation"() {
 		when:
-		new ApplicationProperties.Cache(enabled, implementation)
+		new ApplicationConfigurationProperties.Cache(enabled, implementation)
 
 		then:
 		noExceptionThrown()
@@ -22,7 +22,7 @@ class ApplicationPropertiesSpec extends Specification {
 	@Unroll
 	def "rejects cache enabled=#enabled with implementation=#implementation"() {
 		when:
-		new ApplicationProperties.Cache(enabled, implementation)
+		new ApplicationConfigurationProperties.Cache(enabled, implementation)
 
 		then:
 		IllegalArgumentException exception = thrown()

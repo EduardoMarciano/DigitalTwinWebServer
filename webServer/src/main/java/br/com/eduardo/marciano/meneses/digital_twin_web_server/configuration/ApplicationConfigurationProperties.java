@@ -1,9 +1,9 @@
-package br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata;
+package br.com.eduardo.marciano.meneses.digital_twin_web_server.configuration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties
-public record ApplicationProperties(Application application, Scenario scenario) {
+public record ApplicationConfigurationProperties(Application application, Scenario scenario) {
 
 	public record Application(Metadata metadata, Cache cache) {
 	}

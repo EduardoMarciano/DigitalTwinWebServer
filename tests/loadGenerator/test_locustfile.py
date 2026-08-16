@@ -71,11 +71,9 @@ class TestLocustFile:
         assert observed == [0.5]
         assert locustfile.WebServerUser.wait_time is pacing
 
-    def test_endpoint_tasks_have_equal_weight(self) -> None:
+    def test_health_is_the_only_endpoint_task(self) -> None:
         assert locustfile.WebServerUser.get_health.locust_task_weight == 1
-        assert (
-            locustfile.WebServerUser.get_application_information.locust_task_weight == 1
-        )
+        assert not hasattr(locustfile.WebServerUser, "get_application_information")
 
     def test_rejects_a_non_positive_request_period(self) -> None:
         environment = SimpleNamespace(
@@ -86,7 +84,10 @@ class TestLocustFile:
 
     def test_health_task_rejects_an_unhealthy_response(self) -> None:
         response = MagicMock(status_code=200)
-        response.json.return_value = {"status": "DOWN"}
+        response.json.return_value = {
+            "status": "DOWN",
+            "application": "digital-twin-web-server",
+        }
         client = MagicMock()
         client.get.return_value = nullcontext(response)
         user = SimpleNamespace(client=client)
@@ -98,11 +99,20 @@ class TestLocustFile:
     @pytest.mark.parametrize(
         ("status_code", "body", "failure"),
         [
-            (503, {"status": "UP"}, "Expected HTTP 200, received 503"),
+            (
+                503,
+                {"status": "UP", "application": "digital-twin-web-server"},
+                "Expected HTTP 200, received 503",
+            ),
             (200, ValueError("invalid"), "Response body is not valid JSON"),
+            (
+                200,
+                {"status": "UP", "application": "unexpected"},
+                "Application name is not digital-twin-web-server",
+            ),
         ],
     )
-    def test_health_task_rejects_http_and_json_failures(
+    def test_health_task_rejects_invalid_responses(
         self, status_code, body, failure
     ) -> None:
         response = MagicMock(status_code=status_code)
@@ -114,66 +124,6 @@ class TestLocustFile:
         client.get.return_value = nullcontext(response)
 
         locustfile.WebServerUser.get_health(SimpleNamespace(client=client))
-
-        response.failure.assert_called_once_with(failure)
-
-    def test_application_information_task_accepts_the_seeded_row(self) -> None:
-        response = MagicMock(
-            status_code=200,
-        )
-        response.json.return_value = {
-            "id": 1,
-            "applicationName": "digital-twin-web-server",
-        }
-        client = MagicMock()
-        client.get.return_value = nullcontext(response)
-
-        locustfile.WebServerUser.get_application_information(
-            SimpleNamespace(client=client)
-        )
-
-        client.get.assert_called_once_with(
-            "/api/application-information",
-            name="GET /api/application-information",
-            catch_response=True,
-        )
-        response.failure.assert_not_called()
-
-    @pytest.mark.parametrize(
-        ("status_code", "body", "failure"),
-        [
-            (
-                503,
-                {"id": 1, "applicationName": "digital-twin-web-server"},
-                "Expected HTTP 200, received 503",
-            ),
-            (200, ValueError("invalid"), "Response body is not valid JSON"),
-            (
-                200,
-                {"id": 2, "applicationName": "digital-twin-web-server"},
-                "Application information id is not 1",
-            ),
-            (
-                200,
-                {"id": 1, "applicationName": "unexpected"},
-                "Application name is not digital-twin-web-server",
-            ),
-        ],
-    )
-    def test_application_information_task_rejects_invalid_responses(
-        self, status_code, body, failure
-    ) -> None:
-        response = MagicMock(status_code=status_code)
-        if isinstance(body, Exception):
-            response.json.side_effect = body
-        else:
-            response.json.return_value = body
-        client = MagicMock()
-        client.get.return_value = nullcontext(response)
-
-        locustfile.WebServerUser.get_application_information(
-            SimpleNamespace(client=client)
-        )
 
         response.failure.assert_called_once_with(failure)
 

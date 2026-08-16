@@ -1,5 +1,6 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata;
 
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.applicationinformation.ApplicationInformationRepository;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.stat.Statistics;
@@ -57,7 +58,7 @@ class ApplicationInformationCacheDisabledTests {
 	private String loadApplicationName() {
 		TransactionTemplate transaction = new TransactionTemplate(this.transactionManager);
 		return transaction.execute(status -> this.applicationInformationRepository
-				.findByApplicationName("digital-twin-web-server")
+				.findApplicationInformation()
 				.orElseThrow()
 				.getApplicationName());
 	}

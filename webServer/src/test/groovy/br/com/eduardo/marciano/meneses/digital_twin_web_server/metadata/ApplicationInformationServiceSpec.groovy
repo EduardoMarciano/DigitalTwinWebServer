@@ -1,4 +1,4 @@
-package br.com.eduardo.marciano.meneses.digital_twin_web_server.metadata
+package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.applicationinformation
 
 import org.springframework.test.util.ReflectionTestUtils
 import spock.lang.Specification
@@ -7,13 +7,6 @@ class ApplicationInformationServiceSpec extends Specification {
 
 	private ApplicationInformationRepository applicationInformationRepository = Mock()
 	private ApplicationInformationService service = new ApplicationInformationService()
-	private ApplicationProperties applicationProperties = new ApplicationProperties(
-			new ApplicationProperties.Application(
-					new ApplicationProperties.Metadata("digital-twin-web-server"),
-					new ApplicationProperties.Cache(false, "none")
-			),
-			null
-	)
 
 	def setup() {
 		ReflectionTestUtils.setField(
@@ -21,7 +14,6 @@ class ApplicationInformationServiceSpec extends Specification {
 				"applicationInformationRepository",
 				this.applicationInformationRepository
 		)
-		ReflectionTestUtils.setField(this.service, "applicationProperties", this.applicationProperties)
 	}
 
 	def "loads the singleton application information"() {
@@ -32,19 +24,17 @@ class ApplicationInformationServiceSpec extends Specification {
 		ApplicationInformation result = this.service.getApplicationInformation()
 
 		then:
-		1 * this.applicationInformationRepository.findByApplicationName("digital-twin-web-server") >>
+		1 * this.applicationInformationRepository.findApplicationInformation() >>
 				Optional.of(information)
 		result.is(information)
 	}
 
-	def "rejects a missing Liquibase seed"() {
+	def "returns null when the Liquibase seed is missing"() {
 		when:
-		this.service.getApplicationInformation()
+		ApplicationInformation result = this.service.getApplicationInformation()
 
 		then:
-		1 * this.applicationInformationRepository.findByApplicationName("digital-twin-web-server") >>
-				Optional.empty()
-		IllegalStateException exception = thrown()
-		exception.message == "Application information with name digital-twin-web-server was not found"
+		1 * this.applicationInformationRepository.findApplicationInformation() >> Optional.empty()
+		result == null
 	}
 }

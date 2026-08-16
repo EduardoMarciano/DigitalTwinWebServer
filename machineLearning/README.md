@@ -1,21 +1,6 @@
 # Machine learning
 
-Este diretório contém os modelos de previsão de próximo estado do servidor.
-
-Os modelos predizem a média de uso de CPU, a média de memória, o response time
-médio e o throughput da próxima janela. Os desvios padrão de CPU e response time
-da janela atual permanecem como features de entrada, mas não são targets, pois
-janelas de cinco segundos contêm poucas amostras para estimar de forma robusta a
-dispersão futura.
-
-As features estáticas são limite de CPU, limite de memória, quantidade de
-réplicas e estado do cache. Antes da agregação temporal, o builder soma os núcleos
-de CPU dentro de cada réplica e calcula a média simples de CPU e memória entre as
-réplicas declaradas no cenário. Somente instantes com todas as séries necessárias
-são usados.
-
-Todos os modelos e operações estocásticas usam a seed experimental centralizada
-`RANDOM_SEED = 312` para garantir reprodutibilidade.
+Este diretório contém a criação do dataset, definição, treinamento, validação e predição dos modelos.
 
 ## Fluxo
 
