@@ -1,0 +1,337 @@
+#file: noinspection YAMLSchemaValidation
+openapi: 3.1.0
+info:
+  title: Digital Twin WebServer Articles API
+  version: 0.0.1
+  description: Documentation for the article endpoints.
+servers:
+  - url: http://localhost:8080
+    description: Local environment through Docker Compose
+tags:
+  - name: Articles
+    description: Article query and maintenance operations.
+paths:
+  /articles:
+    get:
+      tags:
+        - Articles
+      summary: Lists articles with pagination
+      operationId: getArticles
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+        - $ref: "#/components/parameters/Sort"
+      responses:
+        "200":
+          description: Article page returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticlePageResponse"
+    post:
+      tags:
+        - Articles
+      summary: Creates an article
+      operationId: createArticle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ArticleRequest"
+              required:
+                - slug
+                - title
+                - description
+                - body
+                - author
+      responses:
+        "200":
+          description: Article created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleResponse"
+        "400":
+          description: Malformed or missing request body.
+        "500":
+          description: Article persistence failed, including when a referenced author or tag does not exist.
+    put:
+      tags:
+        - Articles
+      summary: Creates or updates an article
+      description: Creates the article when its identifier does not exist; otherwise updates the supplied fields.
+      operationId: replaceArticle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ArticleRequest"
+              required:
+                - id
+                - slug
+                - title
+                - description
+                - body
+                - author
+      responses:
+        "200":
+          description: Article created or updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleResponse"
+        "400":
+          description: Malformed or missing request body.
+        "500":
+          description: Article persistence failed, including when a referenced author or tag does not exist.
+    patch:
+      tags:
+        - Articles
+      summary: Partially updates an article
+      operationId: updateArticle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ArticleRequest"
+              required:
+                - id
+      responses:
+        "200":
+          description: Article updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleResponse"
+        "400":
+          description: Malformed or missing request body.
+        "500":
+          description: Article persistence failed, including when a referenced author or tag does not exist.
+  /articles/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ArticleId"
+    get:
+      tags:
+        - Articles
+      summary: Gets an article
+      operationId: getArticleById
+      responses:
+        "200":
+          description: Article found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleResponse"
+    delete:
+      tags:
+        - Articles
+      summary: Deletes an article
+      operationId: deleteArticle
+      responses:
+        "204":
+          description: Article deleted successfully.
+        "500":
+          description: Article deletion failed because the article does not exist.
+  /articles/search:
+    post:
+      tags:
+        - Articles
+      summary: Searches articles using filters
+      operationId: searchArticles
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+        - $ref: "#/components/parameters/Sort"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleRequest"
+      responses:
+        "200":
+          description: Article page matching the filters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticlePageResponse"
+        "400":
+          description: Invalid filters or pagination.
+components:
+  parameters:
+    ArticleId:
+      name: id
+      in: path
+      required: true
+      description: Article identifier.
+      schema:
+        type: integer
+        format: int64
+      example: 1
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Zero-based page index.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Number of articles per page.
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field and direction in field,direction format.
+      schema:
+        type: string
+      example: "createdAt,desc"
+  schemas:
+    ArticleRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        slug:
+          type: string
+          example: "introducao-ao-spring"
+        title:
+          type: string
+          example: "Introduction to Spring"
+        description:
+          type: string
+          example: "Initial concepts for a Spring Boot application."
+        body:
+          type: string
+          example: "Full article content."
+        author:
+          description: Existing author associated by its identifier.
+          $ref: "#/components/schemas/ArticleAuthorReference"
+        tags:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ArticleTagReference"
+    ArticleAuthorReference:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+    ArticleTagReference:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          description: Tag name carried by the request record and returned before a later database reload.
+          example: "spring-boot"
+    ArticleResponse:
+      type: object
+      required:
+        - id
+        - slug
+        - title
+        - description
+        - body
+        - authorId
+        - tags
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        slug:
+          type: string
+          example: "introducao-ao-spring"
+        title:
+          type: string
+          example: "Introduction to Spring"
+        description:
+          type: string
+          example: "Initial concepts for a Spring Boot application."
+        body:
+          type: string
+          example: "Full article content."
+        authorId:
+          type: integer
+          format: int64
+          example: 1
+        tags:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "../tag/tag.yaml#/components/schemas/TagResponse"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-08-16T18:00:00"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-08-16T18:00:00"
+    ArticlePageResponse:
+      type: object
+      required:
+        - content
+        - totalElements
+        - totalPages
+        - size
+        - number
+        - first
+        - last
+        - empty
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleResponse"
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          example: 3
+        size:
+          type: integer
+          example: 20
+        number:
+          type: integer
+          example: 0
+        first:
+          type: boolean
+          example: true
+        last:
+          type: boolean
+          example: false
+        empty:
+          type: boolean
+          example: false

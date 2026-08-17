@@ -1,0 +1,196 @@
+#file: noinspection YAMLSchemaValidation
+openapi: 3.1.0
+info:
+  title: Digital Twin WebServer Comments API
+  version: 0.0.1
+  description: Documentation for the comment endpoints.
+servers:
+  - url: http://localhost:8080
+    description: Local environment through Docker Compose
+tags:
+  - name: Comments
+    description: Operations related to article comments.
+paths:
+  /comments:
+    get:
+      tags:
+        - Comments
+      summary: Lists comments for an article
+      operationId: getCommentsByArticleId
+      parameters:
+        - name: articleId
+          in: query
+          required: true
+          description: Identifier of the article whose comments will be listed.
+          schema:
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        "200":
+          description: Comments found.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CommentResponse"
+        "400":
+          description: Missing or invalid article identifier.
+    post:
+      tags:
+        - Comments
+      summary: Creates a comment
+      operationId: createComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CommentRequest"
+              required:
+                - body
+                - authorId
+                - articleId
+      responses:
+        "200":
+          description: Comment created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentResponse"
+        "400":
+          description: Malformed or missing request body.
+        "500":
+          description: Comment persistence failed, including when the referenced author or article does not exist.
+    put:
+      tags:
+        - Comments
+      summary: Creates or updates a comment
+      description: Creates the comment when its identifier does not exist; otherwise updates the supplied fields.
+      operationId: replaceComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CommentRequest"
+              required:
+                - id
+                - body
+                - authorId
+                - articleId
+      responses:
+        "200":
+          description: Comment created or updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentResponse"
+        "400":
+          description: Malformed or missing request body.
+        "500":
+          description: Comment persistence failed, including when the referenced author or article does not exist.
+    patch:
+      tags:
+        - Comments
+      summary: Partially updates a comment
+      operationId: updateComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CommentRequest"
+              required:
+                - id
+      responses:
+        "200":
+          description: Comment updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentResponse"
+        "400":
+          description: Malformed or missing request body.
+        "500":
+          description: Comment persistence failed, including when the referenced author or article does not exist.
+  /comments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    delete:
+      tags:
+        - Comments
+      summary: Deletes a comment
+      operationId: deleteComment
+      responses:
+        "204":
+          description: Comment deleted successfully.
+        "500":
+          description: Comment deletion failed because the comment does not exist.
+components:
+  parameters:
+    CommentId:
+      name: id
+      in: path
+      required: true
+      description: Comment identifier.
+      schema:
+        type: integer
+        format: int64
+      example: 1
+  schemas:
+    CommentRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        body:
+          type: string
+          example: "Great article."
+        authorId:
+          type: integer
+          format: int64
+          example: 1
+        articleId:
+          type: integer
+          format: int64
+          example: 1
+    CommentResponse:
+      type: object
+      required:
+        - id
+        - body
+        - authorId
+        - articleId
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        body:
+          type: string
+          example: "Great article."
+        authorId:
+          type: integer
+          format: int64
+          example: 1
+        articleId:
+          type: integer
+          format: int64
+          example: 1
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-08-16T18:00:00"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-08-16T18:00:00"

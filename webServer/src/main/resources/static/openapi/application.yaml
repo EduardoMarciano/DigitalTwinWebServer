@@ -3,17 +3,57 @@ openapi: 3.1.0
 info:
   title: Digital Twin WebServer API
   version: 0.0.1
-  description: API alvo usada como sistema controlado para os experimentos do gêmeos digital.
+  description: Target API used as a controlled system for the digital twin experiments.
 servers:
   - url: http://localhost:8080
-    description: Ambiente local via Docker Compose
+    description: Local environment through Docker Compose
 tags:
   - name: Health
-    description: Endpoints de verificação operacional da API.
+    description: API operational health-check endpoints.
+  - name: Authors
+    description: Operations related to authors.
+  - name: Articles
+    description: Article query and maintenance operations.
+  - name: Comments
+    description: Operations related to article comments.
+  - name: Tags
+    description: Operations related to article tags.
 paths:
   /api/health:
     $ref: "./health/health.yaml#/paths/~1api~1health"
+  /authors:
+    $ref: "./author/author.yaml#/paths/~1authors"
+  /articles:
+    $ref: "./article/article.yaml#/paths/~1articles"
+  /articles/{id}:
+    $ref: "./article/article.yaml#/paths/~1articles~1{id}"
+  /articles/search:
+    $ref: "./article/article.yaml#/paths/~1articles~1search"
+  /comments:
+    $ref: "./comment/comment.yaml#/paths/~1comments"
+  /comments/{id}:
+    $ref: "./comment/comment.yaml#/paths/~1comments~1{id}"
+  /tags:
+    $ref: "./tag/tag.yaml#/paths/~1tags"
 components:
   schemas:
     HealthResponse:
       $ref: "./health/health.yaml#/components/schemas/HealthResponse"
+    AuthorRequest:
+      $ref: "./author/author.yaml#/components/schemas/AuthorRequest"
+    AuthorResponse:
+      $ref: "./author/author.yaml#/components/schemas/AuthorResponse"
+    ArticleRequest:
+      $ref: "./article/article.yaml#/components/schemas/ArticleRequest"
+    ArticleResponse:
+      $ref: "./article/article.yaml#/components/schemas/ArticleResponse"
+    ArticlePageResponse:
+      $ref: "./article/article.yaml#/components/schemas/ArticlePageResponse"
+    CommentRequest:
+      $ref: "./comment/comment.yaml#/components/schemas/CommentRequest"
+    CommentResponse:
+      $ref: "./comment/comment.yaml#/components/schemas/CommentResponse"
+    TagRequest:
+      $ref: "./tag/tag.yaml#/components/schemas/TagRequest"
+    TagResponse:
+      $ref: "./tag/tag.yaml#/components/schemas/TagResponse"

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+		xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+	<changeSet id="002-create-authors" author="eduardo.meneses">
+		<createTable tableName="authors">
+			<column autoIncrement="true" name="id" type="BIGINT">
+				<constraints nullable="false" primaryKey="true"/>
+			</column>
+			<column name="name" type="VARCHAR(255)">
+				<constraints nullable="false" unique="true" uniqueConstraintName="uk_authors_name"/>
+			</column>
+			<column name="email" type="VARCHAR(255)">
+				<constraints nullable="false" unique="true" uniqueConstraintName="uk_authors_email"/>
+			</column>
+			<column name="created_at" type="DATETIME(6)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="updated_at" type="DATETIME(6)">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+	</changeSet>
+
+	<changeSet id="003-create-articles" author="eduardo.meneses">
+		<createTable tableName="articles">
+			<column autoIncrement="true" name="id" type="BIGINT">
+				<constraints nullable="false" primaryKey="true"/>
+			</column>
+			<column name="slug" type="VARCHAR(255)">
+				<constraints nullable="false" unique="true" uniqueConstraintName="uk_articles_slug"/>
+			</column>
+			<column name="title" type="VARCHAR(255)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="description" type="VARCHAR(1000)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="body" type="CLOB">
+				<constraints nullable="false"/>
+			</column>
+			<column name="author_id" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+			<column name="created_at" type="DATETIME(6)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="updated_at" type="DATETIME(6)">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+
+		<addForeignKeyConstraint
+				baseColumnNames="author_id"
+				baseTableName="articles"
+				constraintName="fk_articles_author"
+				referencedColumnNames="id"
+				referencedTableName="authors"/>
+
+		<createIndex indexName="idx_articles_author_id" tableName="articles">
+			<column name="author_id"/>
+		</createIndex>
+	</changeSet>
+
+	<changeSet id="004-create-comments" author="eduardo.meneses">
+		<createTable tableName="comments">
+			<column autoIncrement="true" name="id" type="BIGINT">
+				<constraints nullable="false" primaryKey="true"/>
+			</column>
+			<column name="body" type="CLOB">
+				<constraints nullable="false"/>
+			</column>
+			<column name="author_id" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+			<column name="article_id" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+			<column name="created_at" type="DATETIME(6)">
+				<constraints nullable="false"/>
+			</column>
+			<column name="updated_at" type="DATETIME(6)">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+
+		<addForeignKeyConstraint
+				baseColumnNames="author_id"
+				baseTableName="comments"
+				constraintName="fk_comments_author"
+				referencedColumnNames="id"
+				referencedTableName="authors"/>
+
+		<addForeignKeyConstraint
+				baseColumnNames="article_id"
+				baseTableName="comments"
+				constraintName="fk_comments_article"
+				onDelete="CASCADE"
+				referencedColumnNames="id"
+				referencedTableName="articles"/>
+
+		<createIndex indexName="idx_comments_article_id" tableName="comments">
+			<column name="article_id"/>
+		</createIndex>
+
+		<createIndex indexName="idx_comments_author_id" tableName="comments">
+			<column name="author_id"/>
+		</createIndex>
+	</changeSet>
+
+	<changeSet id="005-create-tags" author="eduardo.meneses">
+		<createTable tableName="tags">
+			<column autoIncrement="true" name="id" type="BIGINT">
+				<constraints nullable="false" primaryKey="true"/>
+			</column>
+			<column name="name" type="VARCHAR(255)">
+				<constraints nullable="false" unique="true" uniqueConstraintName="uk_tags_name"/>
+			</column>
+		</createTable>
+	</changeSet>
+
+	<changeSet id="006-create-article-tags" author="eduardo.meneses">
+		<createTable tableName="article_tags">
+			<column name="article_id" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+			<column name="tag_id" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
+		</createTable>
+
+		<addPrimaryKey
+				columnNames="article_id, tag_id"
+				constraintName="pk_article_tags"
+				tableName="article_tags"/>
+
+		<addForeignKeyConstraint
+				baseColumnNames="article_id"
+				baseTableName="article_tags"
+				constraintName="fk_article_tags_article"
+				onDelete="CASCADE"
+				referencedColumnNames="id"
+				referencedTableName="articles"/>
+
+		<addForeignKeyConstraint
+				baseColumnNames="tag_id"
+				baseTableName="article_tags"
+				constraintName="fk_article_tags_tag"
+				onDelete="CASCADE"
+				referencedColumnNames="id"
+				referencedTableName="tags"/>
+
+		<createIndex indexName="idx_article_tags_tag_id" tableName="article_tags">
+			<column name="tag_id"/>
+		</createIndex>
+	</changeSet>
+</databaseChangeLog>
