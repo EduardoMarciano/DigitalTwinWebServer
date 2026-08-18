@@ -79,7 +79,7 @@ services:
     container_name: digital-twin-cadvisor
     command:
       - "--allow_dynamic_housekeeping=false"
-      - "--housekeeping_interval=1s"
+      - "--housekeeping_interval=500ms"
     ports:
       - "8081:8080"
     volumes:

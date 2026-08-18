@@ -55,12 +55,7 @@ def create_raw_execution(
     experiment_id = "experiment_1"
     run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
     run_directory = (
-        repository_directory
-        / "data"
-        / "raw"
-        / experiment_id
-        / scenario_id
-        / run_id
+        repository_directory / "data" / "raw" / experiment_id / scenario_id / run_id
     )
     prometheus_directory = run_directory / "prometheus"
     nginx_directory = run_directory / "nginx"
@@ -69,7 +64,7 @@ def create_raw_execution(
 
     start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
     timestamps = [start, start + 1, start + 5, start + 6, start + 10]
-    cpu_values = [[timestamp, str(index)] for index, timestamp in enumerate(timestamps)]
+    cpu_values = [[timestamp, "1"] for timestamp in timestamps]
     memory_values = [
         [timestamp, str(100 + index)] for index, timestamp in enumerate(timestamps)
     ]
@@ -194,7 +189,7 @@ class TestDatasetBuilder:
         assert manifest["replica_aggregation"] == {
             "replica_label": dataset_builder.REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
-            "cpu_core_aggregation": "sum_counter_rates_per_replica",
+            "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
             "replica_aggregation": "arithmetic_mean_per_timestamp",
             "incomplete_timestamp_policy": "discard",
             "window_aggregation": "arithmetic_mean_over_complete_timestamps",
@@ -330,10 +325,7 @@ class TestDatasetBuilder:
         cpu_series = []
         for replica, increment in ((1, 1.0), (2, 0.5)):
             for cpu in ("cpu00", "cpu01"):
-                values = [
-                    [timestamp, str((timestamp - start) * increment)]
-                    for timestamp in timestamps
-                ]
+                values = [[timestamp, str(increment)] for timestamp in timestamps]
                 cpu_series.extend(
                     prometheus_document(values, replica=replica, cpu=cpu)["response"][
                         "data"
@@ -571,7 +563,7 @@ class TestDatasetBuilder:
                         dataset_builder.REPLICA_LABEL: str(replica),
                         "cpu": core,
                     },
-                    "values": [[1, "0"], [2, str(increment)]],
+                    "values": [[1, str(increment)], [2, str(increment)]],
                 }
                 for replica, increment in ((1, 1.0), (2, 0.5))
                 for core in ("cpu00", "cpu01")
@@ -592,7 +584,7 @@ class TestDatasetBuilder:
             2,
         )
 
-        assert cpu == {2.0: 1.5}
+        assert cpu == {1.0: 1.5, 2.0: 1.5}
         assert memory == {1.0: 200.0, 2.0: 300.0}
 
     def test_rejects_missing_duplicate_or_ambiguous_replica_series(self) -> None:

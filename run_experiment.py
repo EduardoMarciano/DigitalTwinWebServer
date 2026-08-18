@@ -23,7 +23,7 @@ from machineLearning.split_protocol import REGULAR_EXECUTION_NUMBERS, regular_sp
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
 SCENARIO_GROUP_LIMITS = {"r": 30, "g": 6, "e": 4}
-DEV_SCENARIO_IDS = ("r_01", "g_01", "e_01")
+DEV_SCENARIO_IDS = ("r_01", "r_16", "r_28", "g_01", "e_01")
 SCENARIO_SELECTION_MODES = ("all", "dev")
 
 PROMETHEUS_URL = "http://localhost:9090"
@@ -37,9 +37,11 @@ PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
 WARMUP_SECONDS = 30
 PROMETHEUS_STEP_SECONDS = 1
 
+CPU_RATE_WINDOW = "5s"
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
-    "container_cpu_usage_seconds_total{"
+    "irate(container_cpu_usage_seconds_total{"
     'container_label_com_docker_compose_service="web-server"}'
+    f"[{CPU_RATE_WINDOW}])"
 )
 MEMORY_WORKING_SET_BYTES_QUERY = (
     "container_memory_working_set_bytes{"
@@ -127,8 +129,8 @@ def parse_arguments() -> argparse.Namespace:
         "scenario_id",
         type=scenario_id,
         help=(
-            "Scenario ID, such as r_01, g_02, or e_01; use dev for r_01, g_01, "
-            "and e_01, or all for every scenario."
+            "Scenario ID, such as r_01, g_02, or e_01; use dev for "
+            f"{', '.join(DEV_SCENARIO_IDS)}, or all for every scenario."
         ),
     )
     parser.add_argument(
@@ -398,14 +400,7 @@ def create_output_dir(
     execution_number: int,
 ) -> tuple[str, Path]:
     run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
-    output_dir = (
-        repository_dir
-        / "data"
-        / "raw"
-        / experiment_id
-        / scenario_id
-        / run_id
-    )
+    output_dir = repository_dir / "data" / "raw" / experiment_id / scenario_id / run_id
     try:
         output_dir.mkdir(parents=True, exist_ok=False)
     except FileExistsError as error:

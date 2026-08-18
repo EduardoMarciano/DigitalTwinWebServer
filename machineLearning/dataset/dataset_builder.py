@@ -193,17 +193,6 @@ def _series_by_replica(
     return dict(grouped)
 
 
-def _counter_rates(item: dict[str, Any]) -> dict[float, float]:
-    samples = sorted(_metric_samples(item, "CPU").items())
-    rates: dict[float, float] = {}
-    for previous, current in zip(samples, samples[1:]):
-        elapsed = current[0] - previous[0]
-        counter_delta = current[1] - previous[1]
-        if elapsed > 0 and counter_delta >= 0:
-            rates[current[0]] = counter_delta / elapsed
-    return rates
-
-
 def _mean_complete_replica_samples(
     samples_by_replica: dict[int, dict[float, float]], metric_name: str
 ) -> dict[float, float]:
@@ -243,14 +232,15 @@ def mean_cpu_rates(
             raise DatasetError(f"CPU replica {replica} mixes total and per-core series")
 
         rates_by_cpu = {
-            cpu_label: _counter_rates(item) for cpu_label, item in series_by_cpu.items()
+            cpu_label: _metric_samples(item, "CPU")
+            for cpu_label, item in series_by_cpu.items()
         }
         complete_timestamps = set.intersection(
             *(set(rates) for rates in rates_by_cpu.values())
         )
         if not complete_timestamps:
             raise DatasetError(
-                f"CPU replica {replica} contains no aligned complete counter intervals"
+                f"CPU replica {replica} contains no aligned complete samples"
             )
         rates_by_replica[replica] = {
             timestamp: sum(
@@ -686,7 +676,7 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
         "replica_aggregation": {
             "replica_label": REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
-            "cpu_core_aggregation": "sum_counter_rates_per_replica",
+            "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
             "replica_aggregation": "arithmetic_mean_per_timestamp",
             "incomplete_timestamp_policy": "discard",
             "window_aggregation": "arithmetic_mean_over_complete_timestamps",

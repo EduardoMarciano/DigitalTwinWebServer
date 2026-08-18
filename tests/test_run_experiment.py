@@ -25,9 +25,13 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
 
 
 class TestRunExperiment:
-    def test_dev_selects_one_scenario_from_each_group(self) -> None:
+    def test_dev_covers_every_group_and_repeats_only_the_regular_scenarios(
+        self,
+    ) -> None:
         assert run_experiment.selected_scenario_ids("dev") == (
             "r_01",
+            "r_16",
+            "r_28",
             "g_01",
             "e_01",
         )
@@ -37,9 +41,19 @@ class TestRunExperiment:
             ("r_01", 1),
             ("r_01", 2),
             ("r_01", 3),
+            ("r_16", 1),
+            ("r_16", 2),
+            ("r_16", 3),
+            ("r_28", 1),
+            ("r_28", 2),
+            ("r_28", 3),
             ("g_01", 1),
             ("e_01", 1),
         ]
+
+    def test_dev_selects_only_known_scenarios(self) -> None:
+        for identifier in run_experiment.DEV_SCENARIO_IDS:
+            assert run_experiment.scenario_id(identifier) == identifier
 
     @pytest.mark.parametrize("value", ["0", "01", "-1", "x"])
     def test_positive_integer_rejects_invalid_values(self, value: str) -> None:
