@@ -92,3 +92,18 @@ class TestRunLoadTest:
         monkeypatch.setattr(run_load_test, "parse_arguments", arguments)
         monkeypatch.setattr(run_load_test, "run_load_test", lambda _: None)
         assert run_load_test.main() == 0
+
+
+class TestComposeLimits:
+    def test_the_generator_can_open_a_socket_per_virtual_user(self) -> None:
+        from pathlib import Path
+
+        import yaml
+
+        compose = yaml.safe_load(
+            (Path(run_load_test.__file__).parent / "docker-compose.yml").read_text()
+        )
+        nofile = compose["services"]["locust"]["ulimits"]["nofile"]
+
+        assert nofile["soft"] >= 65536
+        assert nofile["hard"] >= 65536

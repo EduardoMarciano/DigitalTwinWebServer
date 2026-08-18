@@ -38,7 +38,7 @@
 			<column name="description" type="VARCHAR(1000)">
 				<constraints nullable="false"/>
 			</column>
-			<column name="body" type="CLOB">
+			<column name="body" type="TEXT">
 				<constraints nullable="false"/>
 			</column>
 			<column name="author_id" type="BIGINT">
@@ -69,7 +69,7 @@
 			<column autoIncrement="true" name="id" type="BIGINT">
 				<constraints nullable="false" primaryKey="true"/>
 			</column>
-			<column name="body" type="CLOB">
+			<column name="body" type="TEXT">
 				<constraints nullable="false"/>
 			</column>
 			<column name="author_id" type="BIGINT">

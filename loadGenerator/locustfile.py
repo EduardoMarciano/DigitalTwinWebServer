@@ -122,6 +122,7 @@ def random_body() -> str:
 
 class WebServerUser(HttpUser):
     wait_time = constant_pacing(1)
+    last_failure = None
 
     def on_start(self) -> None:
         self.author_id = None
@@ -143,7 +144,9 @@ class WebServerUser(HttpUser):
             },
         )
         if author is None or author.get("id") is None:
-            raise RuntimeError("Setup failed: the author could not be created")
+            raise RuntimeError(
+                f"Setup failed: the author could not be created. {self.failure_reason()}"
+            )
         self.author_id = author["id"]
 
     def create_tags(self) -> None:
@@ -156,7 +159,8 @@ class WebServerUser(HttpUser):
             )
             if tag is None or tag.get("id") is None:
                 raise RuntimeError(
-                    f"Setup failed: tag {index + 1} could not be created"
+                    f"Setup failed: tag {index + 1} could not be created."
+                    f" {self.failure_reason()}"
                 )
             self.tag_ids.append(tag["id"])
 
@@ -336,6 +340,19 @@ class WebServerUser(HttpUser):
         if deleted:
             self.comments_by_article.get(article_id, []).remove(comment_id)
 
+    def fail(self, response, reason: str) -> None:
+        self.last_failure = reason
+        response.failure(reason)
+
+    def describe_status(self, response, expected_status: int) -> str:
+        if response.status_code == 0:
+            error = getattr(response, "error", None)
+            return f"The request never reached the server: {error!r}"
+        return f"Expected HTTP {expected_status}, received {response.status_code}"
+
+    def failure_reason(self) -> str:
+        return self.last_failure or "The response did not carry an id"
+
     def sample_tags(self) -> list:
         size = random.randint(1, len(self.tag_ids))
         return [{"id": tag_id} for tag_id in random.sample(self.tag_ids, size)]
@@ -374,16 +391,15 @@ class WebServerUser(HttpUser):
             catch_response=True,
         ) as response:
             if response.status_code != expected_status:
-                response.failure(
-                    f"Expected HTTP {expected_status}, received {response.status_code}"
-                )
+                self.fail(response, self.describe_status(response, expected_status))
                 return None
+            self.last_failure = None
             if not response.content:
                 return None
             try:
                 return response.json()
             except ValueError:
-                response.failure("Response body is not valid JSON")
+                self.fail(response, "Response body is not valid JSON")
                 return None
 
     def call_without_content(
@@ -393,10 +409,9 @@ class WebServerUser(HttpUser):
             method, url, name=name, catch_response=True
         ) as response:
             if response.status_code != expected_status:
-                response.failure(
-                    f"Expected HTTP {expected_status}, received {response.status_code}"
-                )
+                self.fail(response, self.describe_status(response, expected_status))
                 return False
+            self.last_failure = None
             return True
 
 

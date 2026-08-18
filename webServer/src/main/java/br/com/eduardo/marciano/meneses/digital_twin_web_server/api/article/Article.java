@@ -65,7 +65,7 @@ public class Article {
 	private String description;
 
 	@Lob
-	@Column(nullable = false)
+	@Column(nullable = false, length = 65535)
 	private String body;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)

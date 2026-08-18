@@ -69,6 +69,7 @@ class RecordingClient:
         response = MagicMock(status_code=scripted.get("status", 200))
         response.content = scripted.get("content", b"{}")
         response.json.return_value = scripted.get("body", {})
+        response.error = scripted.get("error")
         return nullcontext(response)
 
     def names(self) -> list[str]:
@@ -237,6 +238,39 @@ class TestSetup:
         user.tag_ids = []
 
         with pytest.raises(RuntimeError, match="tag 1 could not be created"):
+            user.create_tags()
+
+    def test_setup_failure_reports_the_http_status(self) -> None:
+        user = build_user({"SETUP POST /authors": {"status": 503}}, author_id=None)
+
+        with pytest.raises(RuntimeError, match="received 503"):
+            user.create_author()
+
+    def test_setup_failure_reports_a_request_that_never_left_the_client(self) -> None:
+        user = build_user(
+            {
+                "SETUP POST /authors": {
+                    "status": 0,
+                    "error": OSError(24, "Too many open files"),
+                }
+            },
+            author_id=None,
+        )
+
+        with pytest.raises(RuntimeError, match="never reached the server"):
+            user.create_author()
+
+    def test_setup_failure_reports_a_response_without_an_identifier(self) -> None:
+        user = build_user({"SETUP POST /authors": {"body": {}}}, author_id=None)
+
+        with pytest.raises(RuntimeError, match="did not carry an id"):
+            user.create_author()
+
+    def test_tag_failure_reports_the_cause(self) -> None:
+        user = build_user({"SETUP POST /tags": {"status": 503}}, tag_ids=[])
+        user.tag_ids = []
+
+        with pytest.raises(RuntimeError, match="tag 1 could not be created. .*503"):
             user.create_tags()
 
     def test_a_failed_setup_never_leaves_a_silently_idle_user(self) -> None:
