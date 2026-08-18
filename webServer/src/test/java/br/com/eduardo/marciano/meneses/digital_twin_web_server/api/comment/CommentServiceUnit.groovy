@@ -1,8 +1,10 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment
 
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRequest
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleService
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorService
 import jakarta.persistence.EntityNotFoundException
 import org.springframework.test.util.ReflectionTestUtils
@@ -18,20 +20,28 @@ class CommentServiceUnit extends Specification {
 	private CommentService service = new CommentService()
 
 	def setup() {
+		CommentConverter commentConverter = new CommentConverter()
+		ReflectionTestUtils.setField(commentConverter, "authorService", this.authorService)
+		ReflectionTestUtils.setField(commentConverter, "articleService", this.articleService)
 		ReflectionTestUtils.setField(this.service, "commentRepository", this.commentRepository)
 		ReflectionTestUtils.setField(this.service, "authorService", this.authorService)
 		ReflectionTestUtils.setField(this.service, "articleService", this.articleService)
-		ReflectionTestUtils.setField(this.service, "commentConverter", new CommentConverter())
+		ReflectionTestUtils.setField(this.service, "commentConverter", commentConverter)
 	}
 
 	def "creates a comment with its author and article"() {
 		given:
-		CommentRequest request = new CommentRequest(null, "Comment body", 1L, 2L)
+		CommentRequest request = new CommentRequest(
+				null, "Comment body",
+				new AuthorRequest(1L, null, null),
+				new ArticleRequest(2L, null, null, null, null, null, null))
 
 		when:
 		CommentResponse response = this.service.create(request)
 
 		then:
+		1 * this.authorService.findEntityByRequestAuthor(_) >> new Author(1L)
+		1 * this.articleService.findEntityById(2L) >> new Article(2L)
 		1 * this.commentRepository.save(_ as Comment) >> { Comment comment ->
 			assert comment.id == null
 			assert comment.author.id == 1L
@@ -48,8 +58,6 @@ class CommentServiceUnit extends Specification {
 				2L,
 				LocalDateTime.parse("2026-08-16T18:00:00"),
 				LocalDateTime.parse("2026-08-16T18:00:01"))
-		0 * this.authorService._
-		0 * this.articleService._
 	}
 
 	def "partially updates only supplied comment fields"() {
@@ -85,32 +93,36 @@ class CommentServiceUnit extends Specification {
 		given:
 		Author author = new Author(id: 1L)
 		Article article = new Article(id: 2L)
-		CommentRequest request = new CommentRequest(99L, "Body", 1L, 2L)
+		CommentRequest request = new CommentRequest(
+				99L, "Body",
+				new AuthorRequest(1L, null, null),
+				new ArticleRequest(2L, null, null, null, null, null, null))
 
 		when:
 		CommentResponse response = this.service.replace(request)
 
 		then:
 		1 * this.commentRepository.findById(99L) >> Optional.empty()
+		1 * this.authorService.findEntityByRequestAuthor(_) >> author
+		1 * this.articleService.findEntityById(2L) >> article
 		1 * this.commentRepository.save({ Comment comment ->
 			comment.id == 99L && comment.author.id == author.id && comment.article.id == article.id
 		}) >> { Comment comment -> comment }
-		0 * this.authorService._
-		0 * this.articleService._
 		response.id() == 99L
 	}
 
-	def "returns null when updating an unknown comment"() {
+	def "fails when updating an unknown comment"() {
 		given:
 		CommentRequest request = new CommentRequest(99L, "Body", null, null)
 
 		when:
-		CommentResponse response = this.service.update(request)
+		this.service.update(request)
 
 		then:
 		1 * this.commentRepository.findById(99L) >> Optional.empty()
 		0 * this.commentRepository.save(_)
-		response == null
+		EntityNotFoundException exception = thrown()
+		exception.message == "Comment was not found."
 	}
 
 	def "fails when deleting an unknown comment"() {
@@ -120,12 +132,11 @@ class CommentServiceUnit extends Specification {
 		then:
 		expectedInteraction * this.commentRepository.findById(id) >> Optional.empty()
 		EntityNotFoundException exception = thrown()
-		exception.message == "Comment not found: ${id}"
+		exception.message == "Comment was not found: ${id}"
 
 		where:
 		id   | expectedInteraction
 		99L  | 1
-		null | 0
 	}
 
 	private static Comment comment() {

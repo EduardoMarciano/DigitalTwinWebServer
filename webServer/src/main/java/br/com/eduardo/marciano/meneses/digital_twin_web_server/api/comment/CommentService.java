@@ -1,6 +1,9 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment;
 
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRequest;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleService;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorService;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,9 +16,6 @@ import java.util.List;
 public class CommentService {
 
 	@Autowired
-	private CommentRepository commentRepository;
-
-	@Autowired
 	private AuthorService authorService;
 
 	@Autowired
@@ -24,62 +24,66 @@ public class CommentService {
 	@Autowired
 	private CommentConverter commentConverter;
 
+    @Autowired
+    private CommentRepository commentRepository;
+
+    @Transactional(readOnly = true)
+    public Comment findEntityById(Long id) {
+        Comment comment = this.commentRepository.findById(id).orElse(null);
+        if (comment == null) {
+            throw new EntityNotFoundException("Comment was not found: " + id);
+        }
+        return comment;
+    }
+
 	@Transactional(readOnly = true)
 	public List<CommentResponse> findByArticleId(Long articleId) {
+        //Quando ler isso agente, pode alterar para que seja uma query com @query
 		return this.commentRepository.findAllByArticleIdOrderByCreatedAtAsc(articleId).stream()
                 .map(this.commentConverter::toDTO).toList();
 	}
 
 	@Transactional
 	public CommentResponse create(CommentRequest request) {
-		return this.commentConverter.toDTO(
-                this.commentRepository.save(this.commentConverter.toEntity(request)));
+        Comment comment = this.commentConverter.toEntity(request);
+		return this.commentConverter.toDTO(this.commentRepository.save(comment));
 	}
 
-	@Transactional
-	public CommentResponse replace(CommentRequest request) {
-		Comment comment = this.findComment(request.id());
-		if (comment == null) {
-			return this.create(request);
-		}
-		return this.update(comment, request);
-	}
+    @Transactional
+    public CommentResponse replace(CommentRequest request) {
+        Comment comment = this.commentRepository.findById(request.id()).orElse(null);
+        if (comment == null) {
+            return this.create(request);
+        }
+        return this.update(comment, request);
+    }
 
-	@Transactional
-	public CommentResponse update(CommentRequest request) {
-		return this.update(this.findComment(request.id()), request);
-	}
+    @Transactional
+    public CommentResponse update(CommentRequest request) {
+        return this.update(this.commentRepository.findById(request.id()).orElse(null), request);
+    }
 
-	private CommentResponse update(Comment comment, CommentRequest request) {
-		if (comment == null) {
-			return null;
-		}
+    private CommentResponse update(Comment comment, CommentRequest request) {
+        if (comment == null) {
+            throw new EntityNotFoundException("Comment was not found.");
+        }
 		if (request.body() != null) {
 			comment.setBody(request.body());
 		}
-		if (request.authorId() != null) {
-			comment.setAuthor(this.authorService.findEntityById(request.authorId()));
+		AuthorRequest requestAuthor = request.author();
+		if (requestAuthor != null && requestAuthor.id() != null) {
+			comment.setAuthor(this.authorService.findEntityById(requestAuthor.id()));
 		}
-		if (request.articleId() != null) {
-			comment.setArticle(this.articleService.findEntityById(request.articleId()));
+		ArticleRequest requestArticle = request.article();
+		if (requestArticle != null && requestArticle.id() != null) {
+			comment.setArticle(this.articleService.findEntityById(requestArticle.id()));
 		}
 		return this.commentConverter.toDTO(this.commentRepository.save(comment));
 	}
 
 	@Transactional
 	public void delete(Long id) {
-		Comment comment = this.findComment(id);
-		if (comment == null) {
-			throw new EntityNotFoundException("Comment not found: " + id);
-		}
+		Comment comment = this.findEntityById(id);
 		this.commentRepository.delete(comment);
 	}
-
-	private Comment findComment(Long id) {
-		if (id == null) {
-			return null;
-		}
-		return this.commentRepository.findById(id).orElse(null);
-	}
-
 }

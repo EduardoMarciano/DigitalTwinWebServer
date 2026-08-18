@@ -12,5 +12,5 @@ public record ArticleRequest(
 		String description,
 		String body,
         AuthorRequest author,
-		Set<TagRequest> tags) {
+        Set<TagRequest> tags) {
 }

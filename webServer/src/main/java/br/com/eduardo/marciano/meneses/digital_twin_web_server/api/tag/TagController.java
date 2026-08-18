@@ -17,9 +17,6 @@ public class TagController {
 
 	@PostMapping
 	public ResponseEntity<@NonNull TagResponse> create(@RequestBody TagRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
 		return ResponseEntity.ok(this.tagService.create(request));
 	}
 }

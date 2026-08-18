@@ -40,16 +40,4 @@ class TagServiceUnit extends Specification {
 		DataIntegrityViolationException thrownFailure = thrown()
 		thrownFailure.is(failure)
 	}
-
-	def "returns no tags when ids are absent"() {
-		when:
-		Set<Tag> tags = this.service.findEntitiesByIds(ids)
-
-		then:
-		0 * this.tagRepository._
-		tags.isEmpty()
-
-		where:
-		ids << [null, Set.of()]
-	}
 }

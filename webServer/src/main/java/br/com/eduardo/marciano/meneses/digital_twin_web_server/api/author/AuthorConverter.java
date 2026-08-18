@@ -1,14 +1,13 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class AuthorConverter {
 
+	@Transactional
 	public AuthorResponse toDTO(Author author) {
-		if (author == null) {
-			return null;
-		}
 		return new AuthorResponse(
 				author.getId(),
 				author.getName(),
@@ -17,10 +16,8 @@ public class AuthorConverter {
 				author.getUpdatedAt());
 	}
 
+	@Transactional
 	public Author toEntity(AuthorRequest request) {
-		if (request == null) {
-			return null;
-		}
 		return new Author(request.id(), request.name(), request.email());
 	}
 }

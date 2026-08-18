@@ -2,9 +2,11 @@ package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article;
 
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorService;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest;
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagConverter;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagRequest;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagService;
+
 import jakarta.persistence.EntityNotFoundException;
+
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -20,7 +22,7 @@ import java.util.stream.Collectors;
 public class ArticleService {
 
     @Autowired
-    private TagConverter tagConverter;
+    private TagService tagService;
 
     @Autowired
     private AuthorService authorService;
@@ -38,12 +40,16 @@ public class ArticleService {
 
 	@Transactional(readOnly = true)
 	public ArticleResponse findById(Long id) {
-		return this.articleConverter.toDTO(this.findArticle(id));
+        Article article = this.articleRepository.findById(id).orElse(null);
+        if (article == null) {
+            return null;
+        }
+		return this.articleConverter.toDTO(article);
 	}
 
 	@Transactional(readOnly = true)
 	public Article findEntityById(Long id) {
-		Article article = this.findArticle(id);
+		Article article = this.articleRepository.findById(id).orElse(null);
 		if (article == null) {
 			throw new EntityNotFoundException("Article not found: " + id);
 		}
@@ -82,25 +88,24 @@ public class ArticleService {
 		return this.articleConverter.toDTO(this.articleRepository.save(article));
 	}
 
-	@Transactional
-	public ArticleResponse replace(ArticleRequest request) {
-		Article article = this.findArticle(request.id());
-		if (article == null) {
-			return this.create(request);
-		}
-		return this.update(article, request);
-	}
-
-	@Transactional
-	public ArticleResponse update(ArticleRequest request) {
-		return this.update(this.findArticle(request.id()), request);
-	}
-
-	private ArticleResponse update(Article article, ArticleRequest request) {
+    @Transactional
+    public ArticleResponse replace(ArticleRequest request) {
+        Article article = this.articleRepository.findById(request.id()).orElse(null);
         if (article == null) {
-            return null;
+            return this.create(request);
         }
+        return this.update(article, request);
+    }
 
+    @Transactional
+    public ArticleResponse update(ArticleRequest request) {
+        return this.update(this.articleRepository.findById(request.id()).orElse(null), request);
+    }
+
+    private ArticleResponse update(Article article, ArticleRequest request) {
+        if (article == null) {
+            throw new EntityNotFoundException("Article not found.");
+        }
 		if (request.slug() != null) {
 			article.setSlug(request.slug());
 		}
@@ -117,7 +122,7 @@ public class ArticleService {
 			article.setAuthor(this.authorService.findEntityById(request.author().id()));
 		}
 		if (request.tags() != null) {
-			article.setTags(this.tagConverter.toEntity(request.tags()));
+			article.setTags(this.tagService.findEntitiesByRequestTags(request.tags()));
 		}
 		return this.articleConverter.toDTO(this.articleRepository.save(article));
 	}
@@ -125,12 +130,5 @@ public class ArticleService {
 	@Transactional
 	public void delete(Long id) {
 		this.articleRepository.delete(this.findEntityById(id));
-	}
-
-	private Article findArticle(Long id) {
-		if (id == null) {
-			return null;
-		}
-		return this.articleRepository.findById(id).orElse(null);
 	}
 }

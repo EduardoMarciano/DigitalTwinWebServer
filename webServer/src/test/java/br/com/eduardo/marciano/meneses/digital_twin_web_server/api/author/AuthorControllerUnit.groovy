@@ -35,12 +35,12 @@ class AuthorControllerUnit extends Specification {
 		response.body == serviceResponse
 	}
 
-	def "returns an empty successful response when the request is null"() {
+	def "delegates a null request to the service"() {
 		when:
 		ResponseEntity<AuthorResponse> response = this.controller.create(null)
 
 		then:
-		0 * this.authorService._
+		1 * this.authorService.create(null) >> null
 		response.statusCode.value() == 200
 		response.body == null
 	}

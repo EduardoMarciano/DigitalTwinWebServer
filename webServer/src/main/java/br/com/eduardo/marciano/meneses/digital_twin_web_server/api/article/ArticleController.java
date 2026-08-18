@@ -34,33 +34,24 @@ public class ArticleController {
 
 	@PostMapping("/search")
 	public ResponseEntity<@NonNull Page<@NonNull ArticleResponse>> search(@RequestBody ArticleRequest request, Pageable pageable) {
-		if (request == null) {
-			return ResponseEntity.ok(this.articleService.findAll(pageable));
-		}
 		return ResponseEntity.ok(this.articleService.search(request, pageable));
 	}
 
 	@PostMapping
 	public ResponseEntity<@NonNull ArticleResponse> create(@RequestBody ArticleRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
+        if (request.id() != null) {
+            throw new IllegalArgumentException("A creation request cannot provide an id");
+        }
 		return ResponseEntity.ok(this.articleService.create(request));
 	}
 
 	@PutMapping
 	public ResponseEntity<@NonNull ArticleResponse> replace(@RequestBody ArticleRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
 		return ResponseEntity.ok(this.articleService.replace(request));
 	}
 
 	@PatchMapping
 	public ResponseEntity<@NonNull ArticleResponse> update(@RequestBody ArticleRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
 		return ResponseEntity.ok(this.articleService.update(request));
 	}
 

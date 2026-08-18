@@ -17,9 +17,6 @@ public class AuthorController {
 
 	@PostMapping
 	public ResponseEntity<@NonNull AuthorResponse> create(@RequestBody AuthorRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
 		return ResponseEntity.ok(this.authorService.create(request));
 	}
 }

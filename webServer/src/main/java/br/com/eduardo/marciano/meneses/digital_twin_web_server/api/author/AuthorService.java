@@ -28,4 +28,12 @@ public class AuthorService {
 		return this.authorRepository.findById(id)
 				.orElseThrow(() -> new EntityNotFoundException("Author not found: " + id));
 	}
+
+	@Transactional(readOnly = true)
+	public Author findEntityByRequestAuthor(AuthorRequest request) {
+		if (request == null || request.id() == null) {
+			return null;
+		}
+		return this.findEntityById(request.id());
+	}
 }

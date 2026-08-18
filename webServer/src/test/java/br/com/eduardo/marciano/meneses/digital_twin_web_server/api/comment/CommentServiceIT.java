@@ -2,15 +2,15 @@ package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment;
 
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRepository;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRequest;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRepository;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.hibernate.TransientPropertyValueException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
@@ -23,7 +23,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 		"spring.datasource.driver-class-name=org.h2.Driver",
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
-		"spring.jpa.open-in-view=false",
 		"application.cache.enabled=false",
 		"application.cache.implementation=none"
 })
@@ -65,9 +64,9 @@ class CommentServiceIT {
 	@Test
 	void createsListsReplacesUpdatesAndDeletesComment() {
 		CommentResponse created = this.commentService.create(
-				new CommentRequest(null, "First body", this.author.getId(), this.article.getId()));
+				new CommentRequest(null, "First body", this.authorRequest(), this.articleRequest()));
 		CommentResponse replaced = this.commentService.replace(
-				new CommentRequest(created.id(), "Replacement body", this.author.getId(), this.article.getId()));
+				new CommentRequest(created.id(), "Replacement body", this.authorRequest(), this.articleRequest()));
 		CommentResponse updated = this.commentService.update(
 				new CommentRequest(created.id(), "Updated body", null, null));
 
@@ -91,34 +90,44 @@ class CommentServiceIT {
 		this.jdbcTemplate.execute("ALTER TABLE comments ALTER COLUMN id RESTART WITH 1");
 
 		CommentResponse assigned = this.commentService.replace(
-				new CommentRequest(5L, "Assigned comment", this.author.getId(), this.article.getId()));
+				new CommentRequest(5L, "Assigned comment", this.authorRequest(), this.articleRequest()));
 		CommentResponse generated = this.commentService.create(
-				new CommentRequest(null, "Generated comment", this.author.getId(), this.article.getId()));
+				new CommentRequest(null, "Generated comment", this.authorRequest(), this.articleRequest()));
 
 		assertThat(assigned.id()).isEqualTo(5L);
 		assertThat(generated.id()).isEqualTo(6L);
 	}
 
 	@Test
-	void returnsNullWhenUpdatingUnknownComment() {
-		CommentResponse response = this.commentService.update(new CommentRequest(999L, "Body", null, null));
-
-		assertThat(response).isNull();
+	void rejectsUpdatingUnknownComment() {
+		assertThatThrownBy(() -> this.commentService.update(new CommentRequest(999L, "Body", null, null)))
+				.isInstanceOf(EntityNotFoundException.class)
+				.hasMessage("Comment was not found.");
 		assertThat(this.commentRepository.findById(999L)).isEmpty();
 	}
 
 	@Test
 	void rejectsUnknownAuthorArticleAndComment() {
 		assertThatThrownBy(
-				() -> this.commentService.create(new CommentRequest(null, "Body", 999L, this.article.getId())))
-				.isInstanceOf(InvalidDataAccessApiUsageException.class)
-				.hasRootCauseInstanceOf(TransientPropertyValueException.class);
+				() -> this.commentService.create(new CommentRequest(
+						null, "Body", new AuthorRequest(999L, null, null), this.articleRequest())))
+				.isInstanceOf(EntityNotFoundException.class)
+				.hasMessage("Author not found: 999");
 		assertThatThrownBy(
-				() -> this.commentService.create(new CommentRequest(null, "Body", this.author.getId(), 999L)))
-				.isInstanceOf(InvalidDataAccessApiUsageException.class)
-				.hasRootCauseInstanceOf(TransientPropertyValueException.class);
+				() -> this.commentService.create(new CommentRequest(
+						null, "Body", this.authorRequest(), new ArticleRequest(999L, null, null, null, null, null, null))))
+				.isInstanceOf(EntityNotFoundException.class)
+				.hasMessage("Article not found: 999");
 		assertThatThrownBy(() -> this.commentService.delete(999L))
 				.isInstanceOf(EntityNotFoundException.class)
-				.hasMessage("Comment not found: 999");
+				.hasMessage("Comment was not found: 999");
+	}
+
+	private AuthorRequest authorRequest() {
+		return new AuthorRequest(this.author.getId(), null, null);
+	}
+
+	private ArticleRequest articleRequest() {
+		return new ArticleRequest(this.article.getId(), null, null, null, null, null, null);
 	}
 }

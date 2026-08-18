@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 		"spring.datasource.driver-class-name=org.h2.Driver",
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
-		"spring.jpa.open-in-view=false",
 		"application.cache.enabled=false",
 		"application.cache.implementation=none"
 })
@@ -101,11 +100,13 @@ class ArticleServiceIT {
 	}
 
 	@Test
-	void returnsNullForUnknownArticleButRejectsItsDeletion() {
+	void rejectsUpdatingAndDeletingUnknownArticle() {
 		ArticleRequest request = new ArticleRequest(999L, null, "New title", null, null, null, null);
 
 		assertThat(this.articleService.findById(999L)).isNull();
-		assertThat(this.articleService.update(request)).isNull();
+		assertThatThrownBy(() -> this.articleService.update(request))
+				.isInstanceOf(EntityNotFoundException.class)
+				.hasMessage("Article not found.");
 		assertThatThrownBy(() -> this.articleService.delete(999L))
 				.isInstanceOf(EntityNotFoundException.class)
 				.hasMessage("Article not found: 999");

@@ -21,7 +21,7 @@ class HealthControllerUnit extends Specification {
 		ReflectionTestUtils.setField(this.controller, "clock", this.clock)
 		ReflectionTestUtils.setField(
 				this.controller,
-				"ApplicationInformationService",
+				"applicationInformationService",
 				this.applicationInformationService
 		)
 	}

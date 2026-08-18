@@ -1,13 +1,17 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article;
 
+import jakarta.persistence.QueryHint;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Set;
+
+import static org.hibernate.jpa.HibernateHints.HINT_CACHEABLE;
 
 public interface ArticleRepository extends JpaRepository<@NonNull Article, @NonNull Long> {
 
@@ -29,6 +33,11 @@ public interface ArticleRepository extends JpaRepository<@NonNull Article, @NonN
     String COUNT_QUERY =
             "SELECT COUNT(DISTINCT article.id) " + QUERY_FILTERS;
 
+    @Override
+    @QueryHints(@QueryHint(name = HINT_CACHEABLE, value = "true"))
+    Page<@NonNull Article> findAll(@NonNull Pageable pageable);
+
     @Query(value = SEARCH_QUERY, countQuery = COUNT_QUERY)
+    @QueryHints(@QueryHint(name = HINT_CACHEABLE, value = "true"))
 	Page<@NonNull Article> search(@Param("id") Long id, @Param("slug") String slug, @Param("title") String title, @Param("description") String description, @Param("body") String body, @Param("authorId") Long authorId, @Param("filterByTags") boolean filterByTags, @Param("tagIds") Set<Long> tagIds, Pageable pageable);
 }

@@ -1,12 +1,12 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article
 
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorConverter
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorService
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.Tag
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagConverter
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagRequest
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagService
 import jakarta.persistence.EntityNotFoundException
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
@@ -19,16 +19,18 @@ class ArticleServiceUnit extends Specification {
 
 	private ArticleRepository articleRepository = Mock()
 	private AuthorService authorService = Mock()
+	private TagService tagService = Mock()
 	private TagConverter tagConverter = new TagConverter()
 	private ArticleService service = new ArticleService()
 
 	def setup() {
 		ArticleConverter articleConverter = new ArticleConverter()
 		ReflectionTestUtils.setField(articleConverter, "tagConverter", this.tagConverter)
-		ReflectionTestUtils.setField(articleConverter, "authorConverter", new AuthorConverter())
+		ReflectionTestUtils.setField(articleConverter, "tagService", this.tagService)
+		ReflectionTestUtils.setField(articleConverter, "authorService", this.authorService)
 		ReflectionTestUtils.setField(this.service, "articleRepository", this.articleRepository)
 		ReflectionTestUtils.setField(this.service, "authorService", this.authorService)
-		ReflectionTestUtils.setField(this.service, "tagConverter", this.tagConverter)
+		ReflectionTestUtils.setField(this.service, "tagService", this.tagService)
 		ReflectionTestUtils.setField(this.service, "articleConverter", articleConverter)
 	}
 
@@ -56,7 +58,6 @@ class ArticleServiceUnit extends Specification {
 		where:
 		id   | expectedInteraction | repositoryResponse     | expectedId
 		3L   | 1                   | Optional.of(article()) | 3L
-		null | 0                   | null                   | null
 		99L  | 1                   | Optional.empty()       | null
 	}
 
@@ -84,7 +85,6 @@ class ArticleServiceUnit extends Specification {
 		where:
 		id   | expectedInteraction
 		99L  | 1
-		null | 0
 	}
 
 	def "creates an article from nested author and tag requests"() {
@@ -104,7 +104,8 @@ class ArticleServiceUnit extends Specification {
 			savedArticle.updatedAt = LocalDateTime.parse("2026-08-16T18:00:01")
 			savedArticle
 		}
-		0 * this.authorService._
+		1 * this.authorService.findEntityByRequestAuthor(request.author()) >> new Author(1L)
+		1 * this.tagService.findEntitiesByRequestTags(request.tags()) >> ([new Tag(2L, "spring-boot")] as Set)
 		response.id() == 3L
 		response.authorId() == 1L
 		response.tags()*.id() == [2L]
@@ -124,6 +125,8 @@ class ArticleServiceUnit extends Specification {
 			savedArticle.id = 3L
 			savedArticle
 		}
+		1 * this.authorService.findEntityByRequestAuthor(request.author()) >> new Author(1L)
+		0 * this.tagService._
 		response.tags().isEmpty()
 	}
 
@@ -173,6 +176,8 @@ class ArticleServiceUnit extends Specification {
 
 		then:
 		1 * this.articleRepository.findById(9L) >> Optional.empty()
+		1 * this.authorService.findEntityByRequestAuthor(request.author()) >> new Author(1L)
+		1 * this.tagService.findEntitiesByRequestTags(request.tags()) >> ([new Tag(2L, "spring-boot")] as Set)
 		1 * this.articleRepository.save(_ as Article) >> { Article savedArticle -> savedArticle }
 		response.id() == 9L
 	}
@@ -196,6 +201,7 @@ class ArticleServiceUnit extends Specification {
 		then:
 		1 * this.articleRepository.findById(3L) >> Optional.of(existingArticle)
 		1 * this.authorService.findEntityById(4L) >> updatedAuthor
+		1 * this.tagService.findEntitiesByRequestTags(request.tags()) >> ([new Tag(5L, "testing")] as Set)
 		1 * this.articleRepository.save(existingArticle) >> existingArticle
 		response.slug() == "updated-slug"
 		response.title() == "Updated title"
@@ -224,17 +230,18 @@ class ArticleServiceUnit extends Specification {
 		response.tags()*.id() == [2L]
 	}
 
-	def "returns null instead of saving when updating an unknown article"() {
+	def "fails without saving when updating an unknown article"() {
 		given:
 		ArticleRequest request = new ArticleRequest(99L, null, "Updated title", null, null, null, null)
 
 		when:
-		ArticleResponse response = this.service.update(request)
+		this.service.update(request)
 
 		then:
 		1 * this.articleRepository.findById(99L) >> Optional.empty()
 		0 * this.articleRepository.save(_)
-		response == null
+		EntityNotFoundException exception = thrown()
+		exception.message == "Article not found."
 	}
 
 	def "deletes an existing article"() {
@@ -262,7 +269,6 @@ class ArticleServiceUnit extends Specification {
 		where:
 		id   | expectedInteraction
 		99L  | 1
-		null | 0
 	}
 
 	private static ArticleRequest request(Long id) {

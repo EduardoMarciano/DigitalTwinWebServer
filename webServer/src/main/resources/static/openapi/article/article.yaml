@@ -32,6 +32,7 @@ paths:
       tags:
         - Articles
       summary: Creates an article
+      description: Creates an article with a database-generated identifier. The request must not provide `id`.
       operationId: createArticle
       requestBody:
         required: true
@@ -61,7 +62,9 @@ paths:
       tags:
         - Articles
       summary: Creates or updates an article
-      description: Creates the article when its identifier does not exist; otherwise updates the supplied fields.
+      description: >-
+        Creates the article preserving the supplied identifier when it does not exist;
+        otherwise updates the supplied fields of the existing article.
       operationId: replaceArticle
       requestBody:
         required: true
@@ -241,7 +244,6 @@ components:
       type: object
       required:
         - id
-        - name
       properties:
         id:
           type: integer
@@ -249,7 +251,7 @@ components:
           example: 1
         name:
           type: string
-          description: Tag name carried by the request record and returned before a later database reload.
+          description: Optional request field. Association resolution uses the identifier and returns the persisted tag name.
           example: "spring-boot"
     ArticleResponse:
       type: object

@@ -16,7 +16,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 		"spring.datasource.driver-class-name=org.h2.Driver",
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
-		"spring.jpa.open-in-view=false",
 		"spring.jpa.properties.hibernate.generate_statistics=true",
 		"application.cache.enabled=true",
 		"application.cache.implementation=hibernate_second_level_cache"

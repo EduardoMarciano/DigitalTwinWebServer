@@ -4,6 +4,7 @@ import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment.Comment;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.Tag;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.persistence.identifier.AssignedOrGeneratedIdentifier;
+import jakarta.persistence.Cacheable;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,6 +20,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -29,9 +32,10 @@ import java.util.List;
 import java.util.Set;
 
 @Entity
+@Cacheable
 @Table(name = "articles")
-@Getter @Setter
-@NoArgsConstructor
+@Getter @Setter @NoArgsConstructor
+@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "article")
 public class Article {
 	public Article(Long id) {
 		this.id = id;
@@ -77,9 +81,11 @@ public class Article {
 	private LocalDateTime updatedAt;
 
 	@OneToMany(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true)
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "article-comments")
 	private List<Comment> comments = new ArrayList<>();
 
 	@ManyToMany
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "article-tags")
 	@JoinTable(
 			name = "article_tags",
 			joinColumns = @JoinColumn(name = "article_id"),

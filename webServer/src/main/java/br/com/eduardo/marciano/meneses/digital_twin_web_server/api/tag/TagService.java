@@ -7,7 +7,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class TagService {
@@ -25,14 +27,15 @@ public class TagService {
 	}
 
 	@Transactional(readOnly = true)
-	public Set<Tag> findEntitiesByIds(Set<Long> ids) {
-		if (ids == null || ids.isEmpty()) {
-			return new HashSet<>();
-		}
-		Set<Long> uniqueIds = new HashSet<>(ids);
-		List<Tag> tags = this.tagRepository.findAllById(uniqueIds);
-		if (tags.size() != uniqueIds.size()) {
-			throw new EntityNotFoundException("One or more tags were not found");
+	public Set<Tag> findEntitiesByRequestTags(Set<TagRequest> requestTags) {
+		Set<Long> ids = requestTags.stream()
+				.filter(Objects::nonNull)
+				.map(TagRequest::id)
+				.filter(Objects::nonNull)
+				.collect(Collectors.toSet());
+		List<Tag> tags = this.tagRepository.findAllById(ids);
+		if (tags.size() != ids.size()) {
+			throw new EntityNotFoundException("One or more tags was not found.");
 		}
 		return new HashSet<>(tags);
 	}

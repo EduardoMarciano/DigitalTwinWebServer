@@ -23,11 +23,11 @@ public class HealthController {
 	private Clock clock;
 
     @Autowired
-    private ApplicationInformationService ApplicationInformationService;
+    private ApplicationInformationService applicationInformationService;
 
     @GetMapping
     public ResponseEntity<@NonNull HealthResponse> health() {
-        ApplicationInformation appInformation = this.ApplicationInformationService.getApplicationInformation();
+        ApplicationInformation appInformation = this.applicationInformationService.getApplicationInformation();
         if (appInformation != null) {
             return ResponseEntity.ok(
                     new HealthResponse("UP", OffsetDateTime.now(this.clock), appInformation.getApplicationName()));

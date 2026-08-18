@@ -3,6 +3,7 @@ package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.persistence.identifier.AssignedOrGeneratedIdentifier;
+import jakarta.persistence.Cacheable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -14,15 +15,18 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
 @Entity
+@Cacheable
 @Table(name = "comments")
-@Getter @Setter
-@NoArgsConstructor
+@Getter @Setter @NoArgsConstructor
+@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "comment")
 public class Comment {
 
 	public Comment(Long id, String body, Author author, Article article) {

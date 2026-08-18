@@ -28,25 +28,19 @@ public class CommentController {
 
 	@PostMapping("/comments")
 	public ResponseEntity<@NonNull CommentResponse> create(@RequestBody CommentRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
+        if (request.id() != null) {
+            throw new IllegalArgumentException("A creation request cannot provide an id");
+        }
 		return ResponseEntity.ok(this.commentService.create(request));
 	}
 
 	@PutMapping("/comments")
 	public ResponseEntity<@NonNull CommentResponse> replace(@RequestBody CommentRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
 		return ResponseEntity.ok(this.commentService.replace(request));
 	}
 
 	@PatchMapping("/comments")
 	public ResponseEntity<@NonNull CommentResponse> update(@RequestBody CommentRequest request) {
-		if (request == null) {
-			return ResponseEntity.ok(null);
-		}
 		return ResponseEntity.ok(this.commentService.update(request));
 	}
 

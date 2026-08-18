@@ -1,5 +1,7 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment
 
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRequest
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest
 import org.springframework.http.ResponseEntity
 import org.springframework.test.util.ReflectionTestUtils
 import spock.lang.Specification
@@ -17,7 +19,10 @@ class CommentControllerUnit extends Specification {
 
 	def "delegates comment endpoints to the service"() {
 		given:
-		CommentRequest request = new CommentRequest(1L, "Comment body", 1L, 1L)
+		CommentRequest createRequest = new CommentRequest(
+				null, "Comment body", new AuthorRequest(1L, null, null), new ArticleRequest(1L, null, null, null, null, null, null))
+		CommentRequest request = new CommentRequest(
+				1L, "Comment body", new AuthorRequest(1L, null, null), new ArticleRequest(1L, null, null, null, null, null, null))
 		CommentResponse serviceResponse = new CommentResponse(
 				1L,
 				"Comment body",
@@ -29,14 +34,14 @@ class CommentControllerUnit extends Specification {
 
 		when:
 		ResponseEntity<?> findResponse = this.controller.findByArticleId(1L)
-		ResponseEntity<?> createResponse = this.controller.create(request)
+		ResponseEntity<?> createResponse = this.controller.create(createRequest)
 		ResponseEntity<?> replaceResponse = this.controller.replace(request)
 		ResponseEntity<?> updateResponse = this.controller.update(request)
 		ResponseEntity<?> deleteResponse = this.controller.delete(1L)
 
 		then:
 		1 * this.commentService.findByArticleId(1L) >> [serviceResponse]
-		1 * this.commentService.create(request) >> serviceResponse
+		1 * this.commentService.create(createRequest) >> serviceResponse
 		1 * this.commentService.replace(request) >> serviceResponse
 		1 * this.commentService.update(request) >> serviceResponse
 		1 * this.commentService.delete(1L)
@@ -47,16 +52,16 @@ class CommentControllerUnit extends Specification {
 		deleteResponse.statusCode.value() == 204
 	}
 
-	def "returns an empty successful response when a mutation request is null"() {
+	def "rejects creation requests with an assigned identifier"() {
+		given:
+		CommentRequest request = new CommentRequest(1L, "Comment body", null, null)
+
 		when:
-		ResponseEntity<?> response = this.controller."$operation"(null)
+		this.controller.create(request)
 
 		then:
 		0 * this.commentService._
-		response.statusCode.value() == 200
-		response.body == null
-
-		where:
-		operation << ["create", "replace", "update"]
+		IllegalArgumentException exception = thrown()
+		exception.message == "A creation request cannot provide an id"
 	}
 }

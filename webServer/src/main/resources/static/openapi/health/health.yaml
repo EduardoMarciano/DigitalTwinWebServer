@@ -16,7 +16,10 @@ paths:
       tags:
         - Health
       summary: Checks whether the API is responding
-      description: Returns a simple payload to validate application availability during experimental runs.
+      description: >-
+        Returns a simple payload to validate application availability during experimental runs.
+        The status is derived from the persisted application information: UP when the row exists,
+        DOWN when it does not.
       operationId: getHealth
       responses:
         "200":
@@ -29,6 +32,16 @@ paths:
                 status: "UP"
                 timestamp: "2026-05-12T21:30:00Z"
                 application: "digital-twin-web-server"
+        "503":
+          description: API is running but the persisted application information was not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: "DOWN"
+                timestamp: "2026-05-12T21:30:00Z"
+                application: ""
 components:
   schemas:
     HealthResponse:
@@ -41,6 +54,9 @@ components:
         status:
           type: string
           description: Current application status.
+          enum:
+            - "UP"
+            - "DOWN"
           example: "UP"
         timestamp:
           type: string
@@ -49,5 +65,5 @@ components:
           example: "2026-05-12T21:30:00Z"
         application:
           type: string
-          description: Application name.
+          description: Application name, empty when the application information is not available.
           example: "digital-twin-web-server"
