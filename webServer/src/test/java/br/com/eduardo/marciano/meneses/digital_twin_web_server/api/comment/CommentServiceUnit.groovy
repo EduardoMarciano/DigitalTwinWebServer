@@ -84,7 +84,7 @@ class CommentServiceUnit extends Specification {
 		List<CommentResponse> responses = this.service.findByArticleId(2L)
 
 		then:
-		1 * this.commentRepository.findAllByArticleIdOrderByCreatedAtAsc(2L) >> [comment]
+		1 * this.commentRepository.findByArticleId(2L) >> [comment]
 		0 * this.articleService._
 		responses*.id() == [3L]
 	}

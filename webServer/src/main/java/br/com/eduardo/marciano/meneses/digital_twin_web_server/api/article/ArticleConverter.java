@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -31,12 +30,12 @@ public class ArticleConverter {
 
 	@Transactional
 	public ArticleResponse toDTO(Article article) {
-        List<TagResponse> tags = article.getTags() == null
-				? List.of()
+        Set<TagResponse> tags = article.getTags() == null
+				? Set.of()
 				: article.getTags().stream()
 						.filter(Objects::nonNull)
 						.map(this.tagConverter::toDTO)
-						.collect(Collectors.toList());
+						.collect(Collectors.toSet());
 		Long authorId = article.getAuthor() == null ? null : article.getAuthor().getId();
 		return new ArticleResponse(
 				article.getId(),

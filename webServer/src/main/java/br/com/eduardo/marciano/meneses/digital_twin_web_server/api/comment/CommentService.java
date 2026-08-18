@@ -38,8 +38,7 @@ public class CommentService {
 
 	@Transactional(readOnly = true)
 	public List<CommentResponse> findByArticleId(Long articleId) {
-        //Quando ler isso agente, pode alterar para que seja uma query com @query
-		return this.commentRepository.findAllByArticleIdOrderByCreatedAtAsc(articleId).stream()
+		return this.commentRepository.findByArticleId(articleId).stream()
                 .map(this.commentConverter::toDTO).toList();
 	}
 

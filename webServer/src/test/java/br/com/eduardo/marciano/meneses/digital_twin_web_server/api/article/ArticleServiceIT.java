@@ -78,7 +78,7 @@ class ArticleServiceIT {
 		assertThat(created.id()).isNotNull();
 		assertThat(created.createdAt()).isNotNull();
 		assertThat(created.authorId()).isEqualTo(this.author.getId());
-		assertThat(created.tags()).extracting("id").containsExactly(this.tag.getId());
+		assertThat(created.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
 		assertThat(found).isEqualTo(created);
 		assertThat(listed.getContent()).containsExactly(created);
 		assertThat(searched.getContent()).containsExactly(created);
@@ -97,6 +97,24 @@ class ArticleServiceIT {
 		assertThat(updated.authorId()).isEqualTo(this.author.getId());
 		assertThat(updated.tags()).isEmpty();
 		assertThat(this.articleRepository.findById(created.id())).isEmpty();
+	}
+
+	@Test
+	void collapsesRepeatedReferencesToTheSameTagIntoASingleTag() {
+		ArticleResponse created = this.articleService.create(new ArticleRequest(
+				null,
+				"repeated-tags",
+				"Spring Introduction",
+				"Spring Boot article description",
+				"Full Spring Boot article body",
+				new AuthorRequest(this.author.getId(), null, null),
+				Set.of(
+						new TagRequest(this.tag.getId(), null),
+						new TagRequest(this.tag.getId(), this.tag.getName()))));
+
+		assertThat(created.tags()).hasSize(1);
+		assertThat(created.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
+		assertThat(this.articleService.findById(created.id()).tags()).hasSize(1);
 	}
 
 	@Test

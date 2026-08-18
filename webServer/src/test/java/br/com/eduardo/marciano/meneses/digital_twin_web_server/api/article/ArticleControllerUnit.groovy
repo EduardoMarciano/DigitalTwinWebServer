@@ -2,6 +2,7 @@ package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article
 
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagRequest
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagResponse
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.http.ResponseEntity
@@ -100,7 +101,7 @@ class ArticleControllerUnit extends Specification {
 				"Article description",
 				"Article body",
 				1L,
-				[],
+				[new TagResponse(2L, "spring-boot")] as Set,
 				LocalDateTime.parse("2026-08-16T18:00:00"),
 				LocalDateTime.parse("2026-08-16T18:00:01"))
 	}
