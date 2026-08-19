@@ -50,7 +50,7 @@
       "e_01"
     ]
   },
-  "generated_at": "2026-08-18T22:49:06.200161Z",
+  "generated_at": "2026-08-19T01:42:05.843363Z",
   "datasets": {
     "regular_train": {
       "dataset_file": "regular_train.csv",
@@ -112,7 +112,7 @@
   "replica_aggregation": {
     "replica_label": "container_label_com_docker_compose_container_number",
     "expected_replicas_source": "scenario.yaml:deployment.replicas",
-    "cpu_core_aggregation": "sum_counter_rates_per_replica",
+    "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
     "replica_aggregation": "arithmetic_mean_per_timestamp",
     "incomplete_timestamp_policy": "discard",
     "window_aggregation": "arithmetic_mean_over_complete_timestamps"
