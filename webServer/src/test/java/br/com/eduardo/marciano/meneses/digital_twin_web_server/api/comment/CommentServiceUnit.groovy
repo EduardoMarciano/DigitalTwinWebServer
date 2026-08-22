@@ -76,6 +76,28 @@ class CommentServiceUnit extends Specification {
 		response.articleId() == 2L
 	}
 
+	def "preserves relationships when partial update references have no identifier"() {
+		given:
+		Comment comment = comment()
+		CommentRequest request = new CommentRequest(
+				3L,
+				null,
+				new AuthorRequest(null, null, null),
+				new ArticleRequest(null, null, null, null, null, null, null))
+
+		when:
+		CommentResponse response = this.service.update(request)
+
+		then:
+		1 * this.commentRepository.findById(3L) >> Optional.of(comment)
+		0 * this.authorService.findEntityById(_)
+		0 * this.articleService.findEntityById(_)
+		1 * this.commentRepository.save(comment) >> comment
+		response.body() == "Comment body"
+		response.authorId() == 1L
+		response.articleId() == 2L
+	}
+
 	def "lists comments by article identifier without validating the article"() {
 		given:
 		Comment comment = comment()
@@ -122,7 +144,7 @@ class CommentServiceUnit extends Specification {
 		1 * this.commentRepository.findById(99L) >> Optional.empty()
 		0 * this.commentRepository.save(_)
 		EntityNotFoundException exception = thrown()
-		exception.message == "Comment was not found."
+		exception.message == "Comment was not found: 99"
 	}
 
 	def "fails when deleting an unknown comment"() {

@@ -62,9 +62,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/CommentResponse"
         "400":
-          description: Malformed or missing request body.
+          description: Malformed request or referenced author/article not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
         "500":
-          description: Comment persistence failed, including when the referenced author or article does not exist.
+          description: Comment persistence failed for another reason.
     put:
       tags:
         - Comments
@@ -93,9 +97,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/CommentResponse"
         "400":
-          description: Malformed or missing request body.
+          description: Malformed request or referenced author/article not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
         "500":
-          description: Comment persistence failed, including when the referenced author or article does not exist.
+          description: Comment persistence failed for another reason.
     patch:
       tags:
         - Comments
@@ -118,9 +126,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/CommentResponse"
         "400":
-          description: Malformed or missing request body.
+          description: Malformed request, comment not found, or referenced author/article not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
         "500":
-          description: Comment persistence failed, including when the referenced author or article does not exist.
+          description: Comment persistence failed for another reason.
   /comments/{id}:
     parameters:
       - $ref: "#/components/parameters/CommentId"
@@ -132,8 +144,12 @@ paths:
       responses:
         "204":
           description: Comment deleted successfully.
-        "500":
-          description: Comment deletion failed because the comment does not exist.
+        "400":
+          description: Comment not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
 components:
   parameters:
     CommentId:
@@ -146,6 +162,14 @@ components:
         format: int64
       example: 1
   schemas:
+    ApiErrorResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          example: "Comment was not found: 99"
     CommentRequest:
       type: object
       properties:

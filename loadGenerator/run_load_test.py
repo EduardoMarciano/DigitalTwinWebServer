@@ -103,6 +103,8 @@ def run_load_test(arguments: argparse.Namespace) -> None:
         spawn_rate,
         "--run-time",
         arguments.duration,
+        "--exit-code-on-error",
+        "0",
         "--request-period-seconds",
         request_period,
     ]

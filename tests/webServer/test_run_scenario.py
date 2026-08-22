@@ -196,6 +196,15 @@ class TestRunScenario:
         assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512, 2)
         assert run_scenario.format_cpu_limit(1.0) == "1"
         assert run_scenario.format_cpu_limit(1.5) == "1.5"
+        assert run_scenario.format_memory_limit(536870912) == (
+            "512 MB (536870912 bytes)"
+        )
+        assert run_scenario.format_memory_limit(1073741824) == (
+            "1 GB (1073741824 bytes)"
+        )
+        assert run_scenario.format_memory_limit(1610612736) == (
+            "1.5 GB (1610612736 bytes)"
+        )
 
     def test_removes_containers_and_volumes_before_and_after_the_scenario(
         self, monkeypatch

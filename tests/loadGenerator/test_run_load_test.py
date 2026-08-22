@@ -36,6 +36,7 @@ class TestRunLoadTest:
         assert command[command.index("--users") + 1] == "10"
         assert command[command.index("--spawn-rate") + 1] == "2.5"
         assert command[command.index("--run-time") + 1] == "30s"
+        assert command[command.index("--exit-code-on-error") + 1] == "0"
         assert command[command.index("--request-period-seconds") + 1] == "0.5"
         assert "--warmup-seconds" not in command
         assert observed["check"] is True

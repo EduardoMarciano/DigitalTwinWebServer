@@ -64,7 +64,7 @@ public class CommentService {
 
     private CommentResponse update(Comment comment, CommentRequest request) {
         if (comment == null) {
-            throw new EntityNotFoundException("Comment was not found.");
+            throw new EntityNotFoundException("Comment was not found: " + request.id());
         }
 		if (request.body() != null) {
 			comment.setBody(request.body());

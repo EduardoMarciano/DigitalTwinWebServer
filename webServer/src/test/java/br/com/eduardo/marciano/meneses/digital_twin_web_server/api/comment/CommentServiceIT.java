@@ -102,7 +102,7 @@ class CommentServiceIT {
 	void rejectsUpdatingUnknownComment() {
 		assertThatThrownBy(() -> this.commentService.update(new CommentRequest(999L, "Body", null, null)))
 				.isInstanceOf(EntityNotFoundException.class)
-				.hasMessage("Comment was not found.");
+				.hasMessage("Comment was not found: 999");
 		assertThat(this.commentRepository.findById(999L)).isEmpty();
 	}
 

@@ -131,6 +131,19 @@ def format_cpu_limit(cpu_limit: float) -> str:
     return str(int(cpu_limit)) if cpu_limit.is_integer() else str(cpu_limit)
 
 
+def format_memory_limit(memory_limit: int) -> str:
+    """Format a byte limit as MB or GB while preserving its exact byte value."""
+    bytes_per_mb = 1024 * 1024
+    bytes_per_gb = 1024 * bytes_per_mb
+    if memory_limit >= bytes_per_gb:
+        readable_value = format(memory_limit / bytes_per_gb, "g")
+        readable_unit = "GB"
+    else:
+        readable_value = format(memory_limit / bytes_per_mb, "g")
+        readable_unit = "MB"
+    return f"{readable_value} {readable_unit} ({memory_limit} bytes)"
+
+
 def run_scenario(
     scenario_id: str,
     enable_grafana: bool = False,
@@ -141,6 +154,7 @@ def run_scenario(
     scenario_file = resolve_scenario_file(repository_dir, scenario_id)
     cpu_limit, memory_limit, replicas = load_scenario(scenario_file, scenario_id)
     cpu_limit_text = format_cpu_limit(cpu_limit)
+    memory_limit_text = format_memory_limit(memory_limit)
     if request_log_directory is None:
         request_log_directory = (
             Path(tempfile.gettempdir()) / "digital-twin-nginx-request-logs"
@@ -158,8 +172,9 @@ def run_scenario(
         env_file.flush()
 
         print(
-            f"Starting {scenario_id}: CPU={cpu_limit_text}, memory={memory_limit} bytes, "
-            f"replicas={replicas} and Nginx request logs={request_log_directory}.",
+            f"Starting {scenario_id}: CPU={cpu_limit_text} cores, "
+            f"memory={memory_limit_text}, replicas={replicas}, "
+            f"Nginx request logs={request_log_directory}.",
             flush=True,
         )
         compose_prefix = [
