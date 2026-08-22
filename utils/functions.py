@@ -1,0 +1,131 @@
+import random
+
+from utils.constants import (
+    INITIAL_ARTICLES_PER_AUTHOR,
+    INITIAL_AUTHOR_COUNT,
+    INITIAL_COMMENTS_PER_ARTICLE,
+    INITIAL_TAG_COUNT,
+    LOREM_WORDS,
+    MAX_PARAGRAPHS,
+    MAX_SENTENCES_PER_PARAGRAPH,
+    MAX_WORDS_PER_SENTENCE,
+    MIN_PARAGRAPHS,
+    MIN_SENTENCES_PER_PARAGRAPH,
+    MIN_WORDS_PER_SENTENCE,
+    PARAGRAPH_SEPARATOR,
+    TAGS_PER_USER,
+    TITLE_FRAGMENTS,
+)
+
+
+class Utils:
+    """Provide shared utility methods for the project's Python components."""
+
+    @staticmethod
+    def initial_tag_ids(author_id: int) -> list[int]:
+        """Return the deterministic initial tag identifiers assigned to an author.
+
+        :param author_id: Identifier of the author whose tag palette will be resolved.
+        :return: Ordered list containing the author's initial tag identifiers.
+        """
+        return [
+            ((author_id + offset - 1) % INITIAL_TAG_COUNT) + 1
+            for offset in range(TAGS_PER_USER)
+        ]
+
+    @staticmethod
+    def article_id_for(author_id: int, article_index: int) -> int:
+        """Calculate the deterministic identifier of one of an author's articles.
+
+        :param author_id: Identifier of the author who owns the article.
+        :param article_index: One-based position of the article among the
+            author's articles.
+        :return: Deterministic article identifier.
+        """
+        return (author_id - 1) * INITIAL_ARTICLES_PER_AUTHOR + article_index
+
+    @staticmethod
+    def initial_article_ids(author_id: int) -> list[int]:
+        """Return all deterministic initial article identifiers owned by an author.
+
+        :param author_id: Identifier of the author whose articles will be resolved.
+        :return: Ordered list containing all initial article identifiers for the author.
+        """
+        first_article_id = Utils.article_id_for(author_id, 1)
+        return list(
+            range(first_article_id, first_article_id + INITIAL_ARTICLES_PER_AUTHOR)
+        )
+
+    @staticmethod
+    def comment_id_for(article_id: int, comment_index: int) -> int:
+        """Calculate the deterministic identifier of an article comment.
+
+        :param article_id: Identifier of the article receiving the comment.
+        :param comment_index: One-based position of the comment within the article.
+        :return: Deterministic comment identifier.
+        """
+        return (article_id - 1) * INITIAL_COMMENTS_PER_ARTICLE + comment_index
+
+    @staticmethod
+    def comment_author_id(article_author_id: int, comment_index: int) -> int:
+        """Resolve a deterministic commenter different from the article author.
+
+        :param article_author_id: Identifier of the author who owns the article.
+        :param comment_index: One-based position of the comment within the article.
+        :return: Identifier of the author assigned to the comment.
+        """
+        return ((article_author_id + comment_index - 1) % INITIAL_AUTHOR_COUNT) + 1
+
+    @staticmethod
+    def title_fragment_for(index: int) -> str:
+        """Resolve a title theme deterministically from a one-based index.
+
+        :param index: One-based value used to select a title theme cyclically.
+        :return: Computer science theme associated with the supplied index.
+        """
+        return TITLE_FRAGMENTS[(index - 1) % len(TITLE_FRAGMENTS)]
+
+    @staticmethod
+    def random_title_fragment(generator=random) -> str:
+        """Select one of the configured computer science title themes.
+
+        :param generator: Random provider exposing a ``choice`` method.
+        :return: Randomly selected title theme.
+        """
+        return generator.choice(TITLE_FRAGMENTS)
+
+    @staticmethod
+    def random_sentence(generator=random) -> str:
+        """Generate one Lorem Ipsum sentence using the configured size limits.
+
+        :param generator: Random provider exposing ``randint`` and ``choice`` methods.
+        :return: Capitalized sentence terminated by a period.
+        """
+        size = generator.randint(MIN_WORDS_PER_SENTENCE, MAX_WORDS_PER_SENTENCE)
+        words = " ".join(generator.choice(LOREM_WORDS) for _ in range(size))
+        return f"{words.capitalize()}."
+
+    @staticmethod
+    def random_paragraph(generator=random) -> str:
+        """Generate one paragraph containing a configured number of sentences.
+
+        :param generator: Random provider used by the sentence generation process.
+        :return: Paragraph whose sentences are separated by a single space.
+        """
+        size = generator.randint(
+            MIN_SENTENCES_PER_PARAGRAPH, MAX_SENTENCES_PER_PARAGRAPH
+        )
+        return " ".join(Utils.random_sentence(generator) for _ in range(size))
+
+    @staticmethod
+    def random_body(generator=random) -> str:
+        """Generate an article body with the same structure used by the Locust workload.
+
+        :param generator: Random provider used by the paragraph generation process.
+        :return: Article body containing paragraphs separated by the configured
+            delimiter.
+        """
+        size = generator.randint(MIN_PARAGRAPHS, MAX_PARAGRAPHS)
+        return PARAGRAPH_SEPARATOR.join(
+            Utils.random_paragraph(generator) for _ in range(size)
+        )

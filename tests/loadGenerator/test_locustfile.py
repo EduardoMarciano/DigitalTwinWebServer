@@ -9,6 +9,14 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from utils.constants import (
+    INITIAL_AUTHOR_COUNT,
+    INITIAL_TAG_COUNT,
+    LOREM_WORDS,
+    PARAGRAPH_SEPARATOR,
+    TAGS_PER_USER,
+    TITLE_FRAGMENTS,
+)
 
 
 class EventHook:
@@ -25,6 +33,8 @@ fake_locust.events = SimpleNamespace(
     test_start=EventHook(),
     test_stop=EventHook(),
 )
+fake_gevent = types.ModuleType("gevent")
+fake_gevent.spawn_later = MagicMock()
 
 
 def task(weight=1):
@@ -38,9 +48,11 @@ def task(weight=1):
 
 
 fake_locust.task = task
+sys.modules["gevent"] = fake_gevent
 sys.modules["locust"] = fake_locust
 locustfile = importlib.import_module("loadGenerator.locustfile")
 del sys.modules["locust"]
+del sys.modules["gevent"]
 
 
 BEHAVIOURS = (
@@ -82,6 +94,9 @@ def build_user(responses=None, **state) -> object:
     user.author_id = state.get("author_id", 1)
     user.tag_ids = state.get("tag_ids", [10, 11, 12, 13, 14])
     user.articles = state.get("articles", [])
+    user.commentable_articles = state.get(
+        "commentable_articles", [article["id"] for article in user.articles]
+    )
     user.comments_by_article = state.get("comments_by_article", {})
     return user
 
@@ -100,17 +115,49 @@ class TestExperimentMarkers:
     def test_registers_argument_and_emits_start_stop_markers(self, capsys) -> None:
         parser = MagicMock()
         locustfile.add_request_period_argument(parser)
-        locustfile.mark_test_start(None)
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(warmup_seconds=None)
+        )
+        locustfile.mark_test_start(environment)
         locustfile.mark_test_stop(None)
 
-        parser.add_argument.assert_called_once()
+        assert parser.add_argument.call_count == 2
         output = capsys.readouterr().out
         assert "load_test_started" in output
         assert "load_test_finished" in output
 
+    def test_resets_statistics_and_prints_when_warmup_finishes(self, capsys) -> None:
+        environment = SimpleNamespace(stats=MagicMock())
+
+        locustfile.finish_warmup(environment, 45)
+
+        environment.stats.reset_all.assert_called_once_with()
+        output = capsys.readouterr().out
+        assert locustfile.WARMUP_FINISHED_BANNER in output
+        assert "Warm-up finished after 45 seconds." in output
+        assert "Locust statistics were reset." in output
+
+    def test_schedules_warmup_from_the_test_start_event(self, monkeypatch) -> None:
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(warmup_seconds=45.0)
+        )
+        spawn_later = MagicMock()
+        monkeypatch.setattr(locustfile.gevent, "spawn_later", spawn_later)
+
+        locustfile.mark_test_start(environment)
+
+        spawn_later.assert_called_once_with(
+            45.0,
+            locustfile.finish_warmup,
+            environment,
+            45.0,
+        )
+
     def test_configures_the_requested_constant_pacing(self, monkeypatch) -> None:
         environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(request_period_seconds=0.5)
+            parsed_options=SimpleNamespace(
+                request_period_seconds=0.5, warmup_seconds=None
+            )
         )
         pacing = object()
         observed: list[float] = []
@@ -127,7 +174,16 @@ class TestExperimentMarkers:
 
     def test_rejects_a_non_positive_request_period(self) -> None:
         environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(request_period_seconds=0)
+            parsed_options=SimpleNamespace(
+                request_period_seconds=0, warmup_seconds=None
+            )
+        )
+        with pytest.raises(ValueError):
+            locustfile.configure_request_period(environment)
+
+    def test_rejects_a_non_positive_warmup_interval(self) -> None:
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(request_period_seconds=1, warmup_seconds=0)
         )
         with pytest.raises(ValueError):
             locustfile.configure_request_period(environment)
@@ -175,117 +231,46 @@ class TestWorkloadShape:
             assert all(10 <= size <= 100 for size in observed)
 
 
-class TestSetup:
-    def test_creates_one_author_and_five_tags_with_unique_identities(self) -> None:
-        responses = {
-            "SETUP POST /authors": {"body": {"id": 7}},
-            "SETUP POST /tags": {"body": {"id": 70}},
-        }
-        user = build_user(responses, author_id=None, tag_ids=[])
-        user.tag_ids = []
+class TestInitialState:
+    def test_assigns_existing_authors_without_setup_requests(self) -> None:
+        locustfile.reset_author_id_sequence()
+        first = build_user()
+        second = build_user()
 
-        user.create_author()
-        user.create_tags()
+        first.on_start()
+        second.on_start()
 
-        assert user.author_id == 7
-        assert len(user.tag_ids) == locustfile.TAGS_PER_USER
-        emails = {payload["email"] for payload in user.client.payloads[:1]}
-        names = {payload["name"] for payload in user.client.payloads[1:]}
-        assert len(names) == locustfile.TAGS_PER_USER
-        assert all("@example.com" in email for email in emails)
+        assert first.author_id == 1
+        assert second.author_id == 2
+        assert first.client.names() == second.client.names() == []
+        assert first.tag_ids == [1, 2, 3, 4, 5]
+        assert second.tag_ids == [2, 3, 4, 5, 6]
+        assert first.articles == [{"id": article_id} for article_id in range(1, 11)]
 
-    def test_setup_requests_are_reported_under_their_own_names(self) -> None:
-        responses = {
-            "SETUP POST /authors": {"body": {"id": 7}},
-            "SETUP POST /tags": {"body": {"id": 70}},
-        }
-        user = build_user(responses, author_id=None, tag_ids=[])
-        user.tag_ids = []
+    def test_loads_the_comments_owned_by_the_existing_author(self) -> None:
+        locustfile.reset_author_id_sequence()
+        user = build_user()
 
-        user.create_author()
-        user.create_tags()
+        user.on_start()
 
-        assert (
-            user.client.names()
-            == ["SETUP POST /authors"] + ["SETUP POST /tags"] * locustfile.TAGS_PER_USER
-        )
+        assert len(user.commentable_articles) == 100
+        assert len(user.comments_by_article) == 100
+        assert user.comments_by_article[9991] == [99901]
+        assert user.comments_by_article[9981] == [99802]
 
-    def test_setup_endpoints_are_not_part_of_any_behaviour(self) -> None:
-        user = build_user({"POST /articles": {"body": {"id": 1}}})
+    def test_reuses_author_ids_cyclically(self) -> None:
+        locustfile.reset_author_id_sequence()
 
-        user.publish_article()
+        observed = [locustfile.next_author_id() for _ in range(1001)]
 
-        assert not any(name.startswith("SETUP ") for name in user.client.names())
-
-    @pytest.mark.parametrize(
-        "author_response",
-        [{"status": 500}, {"body": {}}, {"content": b""}],
-    )
-    def test_stops_the_user_when_the_author_cannot_be_created(
-        self, author_response
-    ) -> None:
-        user = build_user({"SETUP POST /authors": author_response}, author_id=None)
-
-        with pytest.raises(RuntimeError, match="author could not be created"):
-            user.create_author()
-
-    @pytest.mark.parametrize(
-        "tag_response",
-        [{"status": 500}, {"body": {}}, {"content": b""}],
-    )
-    def test_stops_the_user_when_a_tag_cannot_be_created(self, tag_response) -> None:
-        user = build_user({"SETUP POST /tags": tag_response}, tag_ids=[])
-        user.tag_ids = []
-
-        with pytest.raises(RuntimeError, match="tag 1 could not be created"):
-            user.create_tags()
-
-    def test_setup_failure_reports_the_http_status(self) -> None:
-        user = build_user({"SETUP POST /authors": {"status": 503}}, author_id=None)
-
-        with pytest.raises(RuntimeError, match="received 503"):
-            user.create_author()
-
-    def test_setup_failure_reports_a_request_that_never_left_the_client(self) -> None:
-        user = build_user(
-            {
-                "SETUP POST /authors": {
-                    "status": 0,
-                    "error": OSError(24, "Too many open files"),
-                }
-            },
-            author_id=None,
-        )
-
-        with pytest.raises(RuntimeError, match="never reached the server"):
-            user.create_author()
-
-    def test_setup_failure_reports_a_response_without_an_identifier(self) -> None:
-        user = build_user({"SETUP POST /authors": {"body": {}}}, author_id=None)
-
-        with pytest.raises(RuntimeError, match="did not carry an id"):
-            user.create_author()
-
-    def test_tag_failure_reports_the_cause(self) -> None:
-        user = build_user({"SETUP POST /tags": {"status": 503}}, tag_ids=[])
-        user.tag_ids = []
-
-        with pytest.raises(RuntimeError, match="tag 1 could not be created. .*503"):
-            user.create_tags()
-
-    def test_a_failed_setup_never_leaves_a_silently_idle_user(self) -> None:
-        user = build_user({"SETUP POST /authors": {"status": 500}}, author_id=None)
-
-        with pytest.raises(RuntimeError):
-            user.on_start()
-
-        assert user.author_id is None
+        assert observed[:2] == [1, 2]
+        assert observed[-2:] == [1000, 1]
 
 
 class TestArticleBody:
     def test_body_has_one_to_three_paragraphs(self) -> None:
         counts = {
-            locustfile.random_body().count(locustfile.PARAGRAPH_SEPARATOR) + 1
+            locustfile.Utils.random_body().count(PARAGRAPH_SEPARATOR) + 1
             for _ in range(500)
         }
 
@@ -293,22 +278,20 @@ class TestArticleBody:
 
     def test_every_sentence_is_capitalised_and_terminated(self) -> None:
         for _ in range(200):
-            for paragraph in locustfile.random_body().split(
-                locustfile.PARAGRAPH_SEPARATOR
-            ):
+            for paragraph in locustfile.Utils.random_body().split(PARAGRAPH_SEPARATOR):
                 assert paragraph.endswith(".")
                 for sentence in paragraph.split(". "):
                     assert sentence[0].isupper()
 
     def test_sentences_are_built_from_the_lorem_vocabulary(self) -> None:
-        body = locustfile.random_body()
+        body = locustfile.Utils.random_body()
         words = body.replace(".", "").replace("\n", " ").lower().split()
 
         assert words
-        assert set(words) <= set(locustfile.LOREM_WORDS)
+        assert set(words) <= set(LOREM_WORDS)
 
     def test_each_body_is_drawn_independently(self) -> None:
-        bodies = {locustfile.random_body() for _ in range(100)}
+        bodies = {locustfile.Utils.random_body() for _ in range(100)}
 
         assert len(bodies) == 100
 
@@ -320,7 +303,7 @@ class TestArticleBody:
         replaced.replace_article({"id": 4})
 
         for payload in (published.client.payloads[0], replaced.client.payloads[0]):
-            paragraphs = payload["body"].split(locustfile.PARAGRAPH_SEPARATOR)
+            paragraphs = payload["body"].split(PARAGRAPH_SEPARATOR)
             assert 1 <= len(paragraphs) <= 3
             assert all(paragraph.endswith(".") for paragraph in paragraphs)
 
@@ -334,7 +317,7 @@ class TestPublishBehaviour:
         assert user.client.names() == ["POST /articles"]
         payload = user.client.payloads[0]
         assert payload["author"] == {"id": 1}
-        assert 1 <= len(payload["tags"]) <= locustfile.TAGS_PER_USER
+        assert 1 <= len(payload["tags"]) <= TAGS_PER_USER
         assert {tag["id"] for tag in payload["tags"]} <= set(user.tag_ids)
         assert "id" not in payload
         assert user.articles == [{"id": 99}]
@@ -374,6 +357,63 @@ class TestSearchBehaviour:
         shapes = {tuple(sorted(user.search_filter().keys())) for _ in range(200)}
 
         assert shapes == {("author",), ("tags",), ("title",)}
+
+    def test_draws_an_author_from_the_complete_initial_dataset(
+        self, monkeypatch
+    ) -> None:
+        user = build_user(author_id=1)
+        randint = MagicMock(return_value=731)
+        monkeypatch.setattr(locustfile.random, "choice", lambda values: "author")
+        monkeypatch.setattr(locustfile.random, "randint", randint)
+
+        search_filter = user.search_filter()
+
+        assert search_filter == {"author": {"id": 731}}
+        randint.assert_called_once_with(1, INITIAL_AUTHOR_COUNT)
+
+    def test_draws_a_tag_from_the_complete_initial_dataset(self, monkeypatch) -> None:
+        user = build_user(tag_ids=[1, 2, 3, 4, 5])
+        randint = MagicMock(return_value=846)
+        monkeypatch.setattr(locustfile.random, "choice", lambda values: "tag")
+        monkeypatch.setattr(locustfile.random, "randint", randint)
+
+        search_filter = user.search_filter()
+
+        assert search_filter == {"tags": [{"id": 846}]}
+        randint.assert_called_once_with(1, INITIAL_TAG_COUNT)
+
+    def test_can_use_every_configured_title_theme(self, monkeypatch) -> None:
+        user = build_user()
+        themes = iter(TITLE_FRAGMENTS)
+
+        def choose(values):
+            if values == ("author", "tag", "title"):
+                return "title"
+            return next(themes)
+
+        monkeypatch.setattr(locustfile.random, "choice", choose)
+
+        observed = [user.search_filter()["title"] for _ in TITLE_FRAGMENTS]
+
+        assert observed == list(TITLE_FRAGMENTS)
+
+    def test_uses_title_themes_in_post_put_and_patch(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            locustfile.Utils,
+            "random_title_fragment",
+            staticmethod(lambda: "Data Structures"),
+        )
+        published = build_user({"POST /articles": {"body": {"id": 11}}})
+        replaced = build_user(articles=[{"id": 12}])
+        updated = build_user(articles=[{"id": 13}])
+
+        published.publish_article()
+        replaced.replace_article({"id": 12})
+        updated.update_article({"id": 13})
+
+        assert published.client.payloads[0]["title"].startswith("Data Structures ")
+        assert replaced.client.payloads[0]["title"].startswith("Data Structures ")
+        assert updated.client.payloads[0]["title"].startswith("Data Structures ")
 
 
 class TestManageArticleBehaviour:
@@ -426,10 +466,14 @@ class TestManageArticleBehaviour:
 class TestCommentBehaviour:
     def test_reads_the_thread_then_creates_the_first_comment(self) -> None:
         responses = {
-            "GET /comments": {"body": []},
+            "GET /comments": {"body": [{"id": 40}]},
             "POST /comments": {"body": {"id": 50}},
         }
-        user = build_user(responses, articles=[{"id": 4}])
+        user = build_user(
+            responses,
+            articles=[{"id": 4}],
+            commentable_articles=[4],
+        )
 
         user.interact_with_comments()
 
@@ -441,11 +485,12 @@ class TestCommentBehaviour:
         for _ in range(200):
             user = build_user(
                 {
-                    "GET /comments": {"body": []},
+                    "GET /comments": {"body": [{"id": 50}, {"id": 60}]},
                     "POST /comments": {"body": {"id": 51}},
                     "DELETE /comments/{id}": {"status": 204, "content": b""},
                 },
                 articles=[{"id": 4}],
+                commentable_articles=[4],
                 comments_by_article={4: [50]},
             )
             user.interact_with_comments()
@@ -463,8 +508,12 @@ class TestCommentBehaviour:
 
     def test_comments_only_on_the_article_that_was_read(self) -> None:
         user = build_user(
-            {"GET /comments": {"body": []}, "POST /comments": {"body": {"id": 52}}},
+            {
+                "GET /comments": {"body": [{"id": 40}]},
+                "POST /comments": {"body": {"id": 52}},
+            },
             articles=[{"id": 4}],
+            commentable_articles=[4],
         )
 
         user.interact_with_comments()

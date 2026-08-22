@@ -8,6 +8,7 @@ services:
         hard: 65536
     volumes:
       - ./locustfile.py:/mnt/locust/locustfile.py:ro
+      - ../utils:/mnt/locust/utils:ro
     networks:
       - experiment-network
 

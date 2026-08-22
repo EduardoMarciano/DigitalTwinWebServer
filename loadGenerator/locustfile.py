@@ -1,89 +1,42 @@
 import json
 import random
 from datetime import datetime, timezone
+from itertools import cycle
 from uuid import uuid4
 
+import gevent
 from locust import HttpUser, constant_pacing, events, task
+from utils.constants import (
+    INITIAL_AUTHOR_COUNT,
+    INITIAL_COMMENTS_PER_ARTICLE,
+    INITIAL_TAG_COUNT,
+)
+from utils.functions import Utils
 
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
-TAGS_PER_USER = 5
 MIN_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
-TITLE_FRAGMENT = "Digital Twin"
-MIN_PARAGRAPHS = 1
-MAX_PARAGRAPHS = 3
-MIN_SENTENCES_PER_PARAGRAPH = 3
-MAX_SENTENCES_PER_PARAGRAPH = 7
-MIN_WORDS_PER_SENTENCE = 6
-MAX_WORDS_PER_SENTENCE = 18
-PARAGRAPH_SEPARATOR = "\n\n"
 
-LOREM_WORDS = (
-    "lorem",
-    "ipsum",
-    "dolor",
-    "sit",
-    "amet",
-    "consectetur",
-    "adipiscing",
-    "elit",
-    "sed",
-    "do",
-    "eiusmod",
-    "tempor",
-    "incididunt",
-    "ut",
-    "labore",
-    "et",
-    "dolore",
-    "magna",
-    "aliqua",
-    "enim",
-    "ad",
-    "minim",
-    "veniam",
-    "quis",
-    "nostrud",
-    "exercitation",
-    "ullamco",
-    "laboris",
-    "nisi",
-    "aliquip",
-    "ex",
-    "ea",
-    "commodo",
-    "consequat",
-    "duis",
-    "aute",
-    "irure",
-    "in",
-    "reprehenderit",
-    "voluptate",
-    "velit",
-    "esse",
-    "cillum",
-    "eu",
-    "fugiat",
-    "nulla",
-    "pariatur",
-    "excepteur",
-    "sint",
-    "occaecat",
-    "cupidatat",
-    "non",
-    "proident",
-    "sunt",
-    "culpa",
-    "qui",
-    "officia",
-    "deserunt",
-    "mollit",
-    "anim",
-    "id",
-    "est",
-    "laborum",
-)
+WARMUP_STARTED_BANNER = r"""
+                   WARM-UP STARTED
+__        __    _    ____  __  __       _   _ ____
+\ \      / /   / \  |  _ \|  \/  |     | | | |  _ \
+ \ \ /\ / /   / _ \ | |_) | |\/| |_____| | | | |_) |
+  \ V  V /   / ___ \|  _ <| |  | |_____| |_| |  __/
+   \_/\_/   /_/   \_\_| \_\_|  |_|      \___/|_|
+""".strip("\n")
+
+WARMUP_FINISHED_BANNER = r"""
+                   WARM-UP FINISHED
+__        __    _    ____  __  __       _   _ ____
+\ \      / /   / \  |  _ \|  \/  |     | | | |  _ \
+ \ \ /\ / /   / _ \ | |_) | |\/| |_____| | | | |_) |
+  \ V  V /   / ___ \|  _ <| |  | |_____| |_| |  __/
+   \_/\_/   /_/   \_\_| \_\_|  |_|      \___/|_|
+""".strip("\n")
+
+author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
 
 
 def emit_experiment_event(event: str) -> None:
@@ -100,24 +53,29 @@ def unique_suffix() -> str:
     return uuid4().hex[:12]
 
 
+def reset_author_id_sequence() -> None:
+    global author_id_sequence
+    author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
+
+
+def next_author_id() -> int:
+    return next(author_id_sequence)
+
+
+def initial_comment_state(author_id: int) -> tuple[list[int], dict[int, list[int]]]:
+    article_ids: list[int] = []
+    comments_by_article: dict[int, list[int]] = {}
+    for comment_index in range(1, INITIAL_COMMENTS_PER_ARTICLE + 1):
+        article_author_id = ((author_id - comment_index - 1) % INITIAL_AUTHOR_COUNT) + 1
+        for article_id in Utils.initial_article_ids(article_author_id):
+            comment_id = Utils.comment_id_for(article_id, comment_index)
+            article_ids.append(article_id)
+            comments_by_article[article_id] = [comment_id]
+    return article_ids, comments_by_article
+
+
 def random_page_size() -> int:
     return random.randint(MIN_PAGE_SIZE, MAX_PAGE_SIZE)
-
-
-def random_sentence() -> str:
-    size = random.randint(MIN_WORDS_PER_SENTENCE, MAX_WORDS_PER_SENTENCE)
-    words = " ".join(random.choice(LOREM_WORDS) for _ in range(size))
-    return f"{words.capitalize()}."
-
-
-def random_paragraph() -> str:
-    size = random.randint(MIN_SENTENCES_PER_PARAGRAPH, MAX_SENTENCES_PER_PARAGRAPH)
-    return " ".join(random_sentence() for _ in range(size))
-
-
-def random_body() -> str:
-    size = random.randint(MIN_PARAGRAPHS, MAX_PARAGRAPHS)
-    return PARAGRAPH_SEPARATOR.join(random_paragraph() for _ in range(size))
 
 
 class WebServerUser(HttpUser):
@@ -125,44 +83,16 @@ class WebServerUser(HttpUser):
     last_failure = None
 
     def on_start(self) -> None:
-        self.author_id = None
-        self.tag_ids = []
-        self.articles = []
-        self.comments_by_article = {}
-        self.create_author()
-        self.create_tags()
-
-    def create_author(self) -> None:
-        suffix = unique_suffix()
-        author = self.call(
-            "POST",
-            "/authors",
-            "SETUP POST /authors",
-            json={
-                "name": f"Author {suffix}",
-                "email": f"author-{suffix}@example.com",
-            },
-        )
-        if author is None or author.get("id") is None:
-            raise RuntimeError(
-                f"Setup failed: the author could not be created. {self.failure_reason()}"
-            )
-        self.author_id = author["id"]
-
-    def create_tags(self) -> None:
-        for index in range(TAGS_PER_USER):
-            tag = self.call(
-                "POST",
-                "/tags",
-                "SETUP POST /tags",
-                json={"name": f"tag-{unique_suffix()}"},
-            )
-            if tag is None or tag.get("id") is None:
-                raise RuntimeError(
-                    f"Setup failed: tag {index + 1} could not be created."
-                    f" {self.failure_reason()}"
-                )
-            self.tag_ids.append(tag["id"])
+        self.author_id = next_author_id()
+        self.tag_ids = Utils.initial_tag_ids(self.author_id)
+        self.articles = [
+            {"id": article_id}
+            for article_id in Utils.initial_article_ids(self.author_id)
+        ]
+        (
+            self.commentable_articles,
+            self.comments_by_article,
+        ) = initial_comment_state(self.author_id)
 
     @task(1)
     def publish_article(self) -> None:
@@ -211,20 +141,38 @@ class WebServerUser(HttpUser):
 
     @task(1)
     def interact_with_comments(self) -> None:
-        if not self.articles:
-            self.create_article()
-            return
-
-        article = random.choice(self.articles)
-        article_id = article["id"]
-        self.call(
+        if not self.commentable_articles:
+            if not self.articles:
+                self.create_article()
+                return
+            article_id = random.choice(self.articles)["id"]
+        else:
+            article_id = random.choice(self.commentable_articles)
+        comments = self.call(
             "GET",
             "/comments",
             "GET /comments",
             params={"articleId": article_id},
         )
+        if not isinstance(comments, list):
+            return
+        if not comments:
+            if article_id in self.commentable_articles:
+                self.commentable_articles.remove(article_id)
+            self.comments_by_article.pop(article_id, None)
+            return
 
-        own_comments = self.comments_by_article.get(article_id, [])
+        current_comment_ids = {
+            comment.get("id")
+            for comment in comments
+            if isinstance(comment, dict) and comment.get("id") is not None
+        }
+        own_comments = [
+            comment_id
+            for comment_id in self.comments_by_article.get(article_id, [])
+            if comment_id in current_comment_ids
+        ]
+        self.comments_by_article[article_id] = own_comments
         if not own_comments:
             self.create_comment(article_id)
             return
@@ -243,15 +191,16 @@ class WebServerUser(HttpUser):
 
     def create_article(self) -> None:
         suffix = unique_suffix()
+        title_fragment = Utils.random_title_fragment()
         article = self.call(
             "POST",
             "/articles",
             "POST /articles",
             json={
                 "slug": f"article-{suffix}",
-                "title": f"{TITLE_FRAGMENT} article {suffix}",
+                "title": f"{title_fragment} article {suffix}",
                 "description": f"Description of article {suffix}",
-                "body": random_body(),
+                "body": Utils.random_body(),
                 "author": {"id": self.author_id},
                 "tags": self.sample_tags(),
             },
@@ -264,6 +213,7 @@ class WebServerUser(HttpUser):
 
     def replace_article(self, article: dict) -> None:
         suffix = unique_suffix()
+        title_fragment = Utils.random_title_fragment()
         self.call(
             "PUT",
             "/articles",
@@ -271,9 +221,9 @@ class WebServerUser(HttpUser):
             json={
                 "id": article["id"],
                 "slug": f"article-{suffix}",
-                "title": f"{TITLE_FRAGMENT} article {suffix}",
+                "title": f"{title_fragment} article {suffix}",
                 "description": f"Replaced description {suffix}",
-                "body": random_body(),
+                "body": Utils.random_body(),
                 "author": {"id": self.author_id},
                 "tags": self.sample_tags(),
             },
@@ -286,7 +236,7 @@ class WebServerUser(HttpUser):
             "PATCH /articles",
             json={
                 "id": article["id"],
-                "title": f"{TITLE_FRAGMENT} article {unique_suffix()}",
+                "title": (f"{Utils.random_title_fragment()} article {unique_suffix()}"),
             },
         )
 
@@ -296,6 +246,8 @@ class WebServerUser(HttpUser):
         )
         if deleted:
             self.articles.remove(article)
+            if article["id"] in self.commentable_articles:
+                self.commentable_articles.remove(article["id"])
             self.comments_by_article.pop(article["id"], None)
 
     def create_comment(self, article_id: int) -> None:
@@ -310,6 +262,8 @@ class WebServerUser(HttpUser):
             },
         )
         if comment is not None and comment.get("id") is not None:
+            if article_id not in self.commentable_articles:
+                self.commentable_articles.append(article_id)
             self.comments_by_article.setdefault(article_id, []).append(comment["id"])
 
     def replace_comment(self, article_id: int, comment_id: int) -> None:
@@ -360,10 +314,10 @@ class WebServerUser(HttpUser):
     def search_filter(self) -> dict:
         shape = random.choice(("author", "tag", "title"))
         if shape == "author":
-            return {"author": {"id": self.author_id}}
+            return {"author": {"id": random.randint(1, INITIAL_AUTHOR_COUNT)}}
         if shape == "tag":
-            return {"tags": [{"id": random.choice(self.tag_ids)}]}
-        return {"title": TITLE_FRAGMENT}
+            return {"tags": [{"id": random.randint(1, INITIAL_TAG_COUNT)}]}
+        return {"title": Utils.random_title_fragment()}
 
     def choose_from_page(self, page) -> dict:
         if not isinstance(page, dict):
@@ -423,21 +377,55 @@ def add_request_period_argument(parser) -> None:
         required=True,
         help="Target period in seconds between request starts for each virtual user.",
     )
+    parser.add_argument(
+        "--warmup-seconds",
+        type=float,
+        default=None,
+        help="Reset request statistics after this warm-up interval.",
+    )
 
 
 @events.init.add_listener
 def configure_request_period(environment, **kwargs) -> None:
     request_period_seconds = environment.parsed_options.request_period_seconds
+    warmup_seconds = environment.parsed_options.warmup_seconds
 
     if request_period_seconds <= 0:
         raise ValueError("--request-period-seconds must be greater than zero")
+    if warmup_seconds is not None and warmup_seconds <= 0:
+        raise ValueError("--warmup-seconds must be greater than zero")
 
     WebServerUser.wait_time = constant_pacing(request_period_seconds)
 
 
+def finish_warmup(environment, warmup_seconds: float) -> None:
+    environment.stats.reset_all()
+    print(
+        f"\n{WARMUP_FINISHED_BANNER}\n"
+        f"Warm-up finished after {warmup_seconds:g} seconds. "
+        "Locust statistics were reset.",
+        flush=True,
+    )
+
+
 @events.test_start.add_listener
 def mark_test_start(environment, **kwargs) -> None:
+    reset_author_id_sequence()
     emit_experiment_event("load_test_started")
+    warmup_seconds = environment.parsed_options.warmup_seconds
+    if warmup_seconds is not None:
+        print(
+            f"\n{WARMUP_STARTED_BANNER}\n"
+            f"Warm-up started. Locust statistics will be reset after "
+            f"{warmup_seconds:g} seconds.",
+            flush=True,
+        )
+        gevent.spawn_later(
+            warmup_seconds,
+            finish_warmup,
+            environment,
+            warmup_seconds,
+        )
 
 
 @events.test_stop.add_listener
