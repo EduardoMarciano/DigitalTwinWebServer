@@ -132,7 +132,6 @@ def format_cpu_limit(cpu_limit: float) -> str:
 
 
 def format_memory_limit(memory_limit: int) -> str:
-    """Format a byte limit as MB or GB while preserving its exact byte value."""
     bytes_per_mb = 1024 * 1024
     bytes_per_gb = 1024 * bytes_per_mb
     if memory_limit >= bytes_per_gb:

@@ -55,7 +55,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ArticleResponse"
         "400":
-          description: Malformed request or referenced author/tag not found.
+          description: Malformed or missing request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced author or tag was not found.
           content:
             application/json:
               schema:
@@ -92,7 +98,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ArticleResponse"
         "400":
-          description: Malformed request or referenced author/tag not found.
+          description: Malformed or missing request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced author or tag was not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Article changed or was removed by another request.
           content:
             application/json:
               schema:
@@ -121,7 +139,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ArticleResponse"
         "400":
-          description: Malformed request, article not found, or referenced author/tag not found.
+          description: Malformed or missing request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Article not found, or referenced author/tag not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Article changed or was removed by another request.
           content:
             application/json:
               schema:
@@ -151,8 +181,14 @@ paths:
       responses:
         "204":
           description: Article deleted successfully.
-        "400":
+        "404":
           description: Article not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Article changed or was removed by another request.
           content:
             application/json:
               schema:

@@ -18,25 +18,20 @@ EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 MIN_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
 
-WARMUP_STARTED_BANNER = r"""
-                   WARM-UP STARTED
+WARMUP_ART = r"""
 __        __    _    ____  __  __       _   _ ____
 \ \      / /   / \  |  _ \|  \/  |     | | | |  _ \
  \ \ /\ / /   / _ \ | |_) | |\/| |_____| | | | |_) |
   \ V  V /   / ___ \|  _ <| |  | |_____| |_| |  __/
    \_/\_/   /_/   \_\_| \_\_|  |_|      \___/|_|
 """.strip("\n")
-
-WARMUP_FINISHED_BANNER = r"""
-                   WARM-UP FINISHED
-__        __    _    ____  __  __       _   _ ____
-\ \      / /   / \  |  _ \|  \/  |     | | | |  _ \
- \ \ /\ / /   / _ \ | |_) | |\/| |_____| | | | |_) |
-  \ V  V /   / ___ \|  _ <| |  | |_____| |_| |  __/
-   \_/\_/   /_/   \_\_| \_\_|  |_|      \___/|_|
-""".strip("\n")
+WARMUP_ART_WIDTH = max(len(line) for line in WARMUP_ART.splitlines())
 
 author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
+
+
+def warmup_banner(title: str) -> str:
+    return f"{title.center(WARMUP_ART_WIDTH).rstrip()}\n{WARMUP_ART}"
 
 
 def emit_experiment_event(event: str) -> None:
@@ -401,7 +396,7 @@ def configure_request_period(environment, **kwargs) -> None:
 def finish_warmup(environment, warmup_seconds: float) -> None:
     environment.stats.reset_all()
     print(
-        f"\n{WARMUP_FINISHED_BANNER}\n"
+        f"\n{warmup_banner('WARM-UP FINISHED')}\n"
         f"Warm-up finished after {warmup_seconds:g} seconds. "
         "Locust statistics were reset.",
         flush=True,
@@ -415,7 +410,7 @@ def mark_test_start(environment, **kwargs) -> None:
     warmup_seconds = environment.parsed_options.warmup_seconds
     if warmup_seconds is not None:
         print(
-            f"\n{WARMUP_STARTED_BANNER}\n"
+            f"\n{warmup_banner('WARM-UP STARTED')}\n"
             f"Warm-up started. Locust statistics will be reset after "
             f"{warmup_seconds:g} seconds.",
             flush=True,

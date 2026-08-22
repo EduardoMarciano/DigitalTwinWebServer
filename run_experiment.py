@@ -37,6 +37,7 @@ PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
 SLEEP_TIME = 15
 WARMUP_TIME = 45
 PROMETHEUS_STEP_SECONDS = 1
+MAX_SERVER_ERROR_RATIO = 0.25
 
 DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 
@@ -384,11 +385,53 @@ def collect_prometheus_data(
 
 
 def require_nginx_request_log(output_dir: Path) -> Path:
-    """Confirm that the immutable Nginx access log exists for this execution."""
     raw_path = output_dir / NGINX_RAW_REQUEST_LOG
     if not raw_path.is_file():
         raise ExperimentError(f"Nginx request log was not created: {raw_path}")
     return raw_path
+
+
+def require_acceptable_server_error_ratio(
+    request_log_path: Path, start: float, end: float
+) -> float:
+    total = 0
+    server_errors = 0
+    with request_log_path.open(encoding="utf-8") as log_file:
+        for line in log_file:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+                timestamp = float(entry["timestamp_unix_seconds"])
+                status = int(entry["http_status"])
+            except (ValueError, KeyError, TypeError) as error:
+                raise ExperimentError(
+                    f"Nginx request log contains a malformed entry: {error}"
+                ) from error
+            if not start <= timestamp < end:
+                continue
+            total += 1
+            if 500 <= status < 600:
+                server_errors += 1
+
+    if total == 0:
+        raise ExperimentError(
+            "The Nginx request log has no entry inside the measured interval."
+        )
+
+    ratio = server_errors / total
+    print(
+        f"Server errors during the measured interval: {server_errors}/{total} "
+        f"({ratio:.2%}).",
+        flush=True,
+    )
+    if ratio > MAX_SERVER_ERROR_RATIO:
+        raise ExperimentError(
+            f"The execution returned 5xx for {ratio:.2%} of the {total} measured "
+            f"requests, above the {MAX_SERVER_ERROR_RATIO:.0%} threshold."
+        )
+    return ratio
 
 
 def stop_process(process: subprocess.Popen[str]) -> None:
@@ -456,7 +499,6 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
 
 
 def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]]:
-    """Expand regular scenarios into independent executions in a stable order."""
     return [
         (scenario_id, execution_number)
         for scenario_id in scenario_ids
@@ -467,7 +509,6 @@ def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]
 
 
 def selected_scenario_ids(selection: str) -> tuple[str, ...]:
-    """Resolve a scenario ID or a named batch selection."""
     if selection == "all":
         return tuple(
             f"{group}_{index:02d}"
@@ -546,6 +587,11 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 "The Locust workload ended before the warm-up interval completed."
             )
         request_log_path = require_nginx_request_log(output_dir)
+        require_acceptable_server_error_ratio(
+            request_log_path,
+            load_started_at.timestamp(),
+            float(finished_event["timestamp_unix"]),
+        )
         metadata = {
             "schema_version": 6,
             "experiment_id": arguments.experiment_id,

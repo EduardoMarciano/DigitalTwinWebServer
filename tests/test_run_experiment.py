@@ -24,6 +24,20 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
     )
 
 
+def write_request_log(directory: Path, entries) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "requests.jsonl"
+    path.write_text(
+        "\n".join(
+            json.dumps({"timestamp_unix_seconds": timestamp, "http_status": status})
+            for timestamp, status in entries
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 class TestRunExperiment:
     def test_dev_covers_every_group_and_repeats_only_the_regular_scenarios(
         self,
@@ -365,6 +379,9 @@ class TestRunExperiment:
         monkeypatch.setattr(
             run_experiment, "require_nginx_request_log", lambda *args: raw_log
         )
+        monkeypatch.setattr(
+            run_experiment, "require_acceptable_server_error_ratio", lambda *args: 0.0
+        )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("r_01")
         item.experiment_id = "experiment_1"
@@ -462,6 +479,9 @@ class TestRunExperiment:
         monkeypatch.setattr(
             run_experiment, "require_nginx_request_log", lambda *args: raw_log
         )
+        monkeypatch.setattr(
+            run_experiment, "require_acceptable_server_error_ratio", lambda *args: 0.0
+        )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
         item = arguments("g_01")
         item.experiment_id = "experiment_1"
@@ -541,3 +561,60 @@ class TestRunExperiment:
         assert "- r_02 execution 1: expected failure" in error_output
         assert "- r_02 execution 2: expected failure" in error_output
         assert "- r_02 execution 3: expected failure" in error_output
+
+    def test_accepts_a_server_error_ratio_within_the_threshold(
+        self, tmp_path, capsys
+    ) -> None:
+        log_path = write_request_log(
+            tmp_path,
+            [(10.0, 200), (11.0, 500), (12.0, 409), (13.0, 200)],
+        )
+
+        ratio = run_experiment.require_acceptable_server_error_ratio(
+            log_path, 10.0, 20.0
+        )
+
+        assert ratio == 0.25
+        assert "1/4 (25.00%)" in capsys.readouterr().out
+
+    def test_rejects_an_execution_dominated_by_server_errors(self, tmp_path) -> None:
+        log_path = write_request_log(
+            tmp_path,
+            [(10.0, 500), (11.0, 500), (12.0, 200), (13.0, 200)],
+        )
+
+        with pytest.raises(run_experiment.ExperimentError, match="above the 25%"):
+            run_experiment.require_acceptable_server_error_ratio(log_path, 10.0, 20.0)
+
+    def test_counts_only_the_requests_inside_the_measured_interval(
+        self, tmp_path
+    ) -> None:
+        log_path = write_request_log(
+            tmp_path,
+            [
+                (5.0, 500),
+                (10.0, 500),
+                (11.0, 200),
+                (12.0, 200),
+                (13.0, 200),
+                (20.0, 500),
+                (21.0, 500),
+            ],
+        )
+
+        assert (
+            run_experiment.require_acceptable_server_error_ratio(log_path, 10.0, 20.0)
+            == 0.25
+        )
+
+    def test_rejects_an_empty_or_malformed_request_log(self, tmp_path) -> None:
+        empty_log = write_request_log(tmp_path / "empty", [(5.0, 200)])
+        with pytest.raises(run_experiment.ExperimentError, match="no entry"):
+            run_experiment.require_acceptable_server_error_ratio(empty_log, 10.0, 20.0)
+
+        malformed_log = tmp_path / "malformed.jsonl"
+        malformed_log.write_text('{"timestamp_unix_seconds": 10.0}\n', encoding="utf-8")
+        with pytest.raises(run_experiment.ExperimentError, match="malformed entry"):
+            run_experiment.require_acceptable_server_error_ratio(
+                malformed_log, 10.0, 20.0
+            )

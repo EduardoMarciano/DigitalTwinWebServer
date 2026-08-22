@@ -12,6 +12,7 @@ import jakarta.persistence.Lob;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -39,6 +40,10 @@ public class Comment {
 	@Id
 	@AssignedOrGeneratedIdentifier
 	private Long id;
+
+	@Version
+	@Column(nullable = false)
+	private Long version;
 
 	@Lob
 	@Column(nullable = false, length = 65535)

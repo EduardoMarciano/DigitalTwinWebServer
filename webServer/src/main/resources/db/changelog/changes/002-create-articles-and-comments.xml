@@ -29,6 +29,9 @@
 			<column autoIncrement="true" name="id" type="BIGINT">
 				<constraints nullable="false" primaryKey="true"/>
 			</column>
+			<column defaultValueNumeric="0" name="version" type="BIGINT">
+				<constraints nullable="false"/>
+			</column>
 			<column name="slug" type="VARCHAR(255)">
 				<constraints nullable="false" unique="true" uniqueConstraintName="uk_articles_slug"/>
 			</column>
@@ -68,6 +71,9 @@
 		<createTable tableName="comments">
 			<column autoIncrement="true" name="id" type="BIGINT">
 				<constraints nullable="false" primaryKey="true"/>
+			</column>
+			<column defaultValueNumeric="0" name="version" type="BIGINT">
+				<constraints nullable="false"/>
 			</column>
 			<column name="body" type="TEXT">
 				<constraints nullable="false"/>

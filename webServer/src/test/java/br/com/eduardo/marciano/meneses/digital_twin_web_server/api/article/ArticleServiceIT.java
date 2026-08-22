@@ -87,11 +87,15 @@ class ArticleServiceIT {
 	@Test
 	void partiallyUpdatesAndDeletesArticle() {
 		ArticleResponse created = this.articleService.create(this.request(null, "old-slug"));
+		Long initialVersion = this.articleRepository.findById(created.id()).orElseThrow().getVersion();
 
 		ArticleResponse updated = this.articleService.update(
 				new ArticleRequest(created.id(), null, "New title", null, null, null, Set.of()));
+		Long updatedVersion = this.articleRepository.findById(created.id()).orElseThrow().getVersion();
 		this.articleService.delete(created.id());
 
+		assertThat(initialVersion).isZero();
+		assertThat(updatedVersion).isEqualTo(1L);
 		assertThat(updated.slug()).isEqualTo("old-slug");
 		assertThat(updated.title()).isEqualTo("New title");
 		assertThat(updated.authorId()).isEqualTo(this.author.getId());

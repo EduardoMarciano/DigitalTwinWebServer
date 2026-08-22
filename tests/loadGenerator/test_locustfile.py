@@ -126,6 +126,16 @@ class TestExperimentMarkers:
         assert "load_test_started" in output
         assert "load_test_finished" in output
 
+    def test_warmup_banner_centers_the_title_over_the_shared_art(self) -> None:
+        started = locustfile.warmup_banner("WARM-UP STARTED")
+        finished = locustfile.warmup_banner("WARM-UP FINISHED")
+
+        assert started.splitlines()[1:] == locustfile.WARMUP_ART.splitlines()
+        assert started.splitlines()[1:] == finished.splitlines()[1:]
+        assert started.splitlines()[0].strip() == "WARM-UP STARTED"
+        assert not started.splitlines()[0].endswith(" ")
+        assert started.splitlines()[0].startswith(" " * 18)
+
     def test_resets_statistics_and_prints_when_warmup_finishes(self, capsys) -> None:
         environment = SimpleNamespace(stats=MagicMock())
 
@@ -133,7 +143,7 @@ class TestExperimentMarkers:
 
         environment.stats.reset_all.assert_called_once_with()
         output = capsys.readouterr().out
-        assert locustfile.WARMUP_FINISHED_BANNER in output
+        assert locustfile.warmup_banner("WARM-UP FINISHED") in output
         assert "Warm-up finished after 45 seconds." in output
         assert "Locust statistics were reset." in output
 

@@ -65,12 +65,16 @@ class CommentServiceIT {
 	void createsListsReplacesUpdatesAndDeletesComment() {
 		CommentResponse created = this.commentService.create(
 				new CommentRequest(null, "First body", this.authorRequest(), this.articleRequest()));
+		Long initialVersion = this.commentRepository.findById(created.id()).orElseThrow().getVersion();
 		CommentResponse replaced = this.commentService.replace(
 				new CommentRequest(created.id(), "Replacement body", this.authorRequest(), this.articleRequest()));
 		CommentResponse updated = this.commentService.update(
 				new CommentRequest(created.id(), "Updated body", null, null));
+		Long updatedVersion = this.commentRepository.findById(created.id()).orElseThrow().getVersion();
 
 		List<CommentResponse> comments = this.commentService.findByArticleId(this.article.getId());
+		assertThat(initialVersion).isZero();
+		assertThat(updatedVersion).isEqualTo(2L);
 		assertThat(comments).hasSize(1);
 		assertThat(comments.getFirst().id()).isEqualTo(updated.id());
 		assertThat(comments.getFirst().body()).isEqualTo("Updated body");

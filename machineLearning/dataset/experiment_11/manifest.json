@@ -1,0 +1,138 @@
+{
+  "schema_version": 9,
+  "experiment_id": "experiment_11",
+  "window_seconds": 5,
+  "scenario_order": {
+    "regular": [
+      "r_20",
+      "r_15",
+      "r_11",
+      "r_27",
+      "r_23",
+      "r_07",
+      "r_06",
+      "r_13",
+      "r_12",
+      "r_16",
+      "r_10",
+      "r_26",
+      "r_30",
+      "r_22",
+      "r_17",
+      "r_28",
+      "r_02",
+      "r_14",
+      "r_19",
+      "r_03",
+      "r_18",
+      "r_29",
+      "r_05",
+      "r_25",
+      "r_08",
+      "r_09",
+      "r_24",
+      "r_01",
+      "r_04",
+      "r_21"
+    ],
+    "generalization": [
+      "g_04",
+      "g_02",
+      "g_03",
+      "g_05",
+      "g_01",
+      "g_06"
+    ],
+    "extrapolation": [
+      "e_03",
+      "e_02",
+      "e_04",
+      "e_01"
+    ]
+  },
+  "generated_at": "2026-08-22T23:10:43.642220Z",
+  "datasets": {
+    "regular_train": {
+      "dataset_file": "regular_train.csv",
+      "row_count": 57,
+      "included_executions": [
+        "experiment_11_r_16_exec3",
+        "experiment_11_r_28_exec2",
+        "experiment_11_r_01_exec1"
+      ]
+    },
+    "regular_validation": {
+      "dataset_file": "regular_validation.csv",
+      "row_count": 57,
+      "included_executions": [
+        "experiment_11_r_16_exec1",
+        "experiment_11_r_28_exec3",
+        "experiment_11_r_01_exec2"
+      ]
+    },
+    "regular_test": {
+      "dataset_file": "regular_test.csv",
+      "row_count": 57,
+      "included_executions": [
+        "experiment_11_r_16_exec2",
+        "experiment_11_r_28_exec1",
+        "experiment_11_r_01_exec3"
+      ]
+    },
+    "generalization": {
+      "dataset_file": "generalization.csv",
+      "row_count": 19,
+      "included_executions": [
+        "experiment_11_g_01_exec1"
+      ]
+    },
+    "extrapolation": {
+      "dataset_file": "extrapolation.csv",
+      "row_count": 19,
+      "included_executions": [
+        "experiment_11_e_01_exec1"
+      ]
+    }
+  },
+  "features": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "cpu_usage_percent_avg_t",
+    "cpu_usage_percent_std_t",
+    "memory_usage_bytes_avg_t",
+    "request_arrival_rps_t",
+    "avg_request_size_bytes_t",
+    "std_request_size_bytes_t",
+    "response_time_avg_ms_t",
+    "response_time_std_ms_t",
+    "throughput_rps_t"
+  ],
+  "targets": [
+    "cpu_usage_percent_avg_t_plus_1",
+    "memory_usage_bytes_avg_t_plus_1",
+    "response_time_avg_ms_t_plus_1",
+    "throughput_rps_t_plus_1"
+  ],
+  "replica_aggregation": {
+    "replica_label": "container_label_com_docker_compose_container_number",
+    "expected_replicas_source": "scenario.yaml:deployment.replicas",
+    "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
+    "replica_aggregation": "arithmetic_mean_per_timestamp",
+    "incomplete_timestamp_policy": "discard",
+    "window_aggregation": "arithmetic_mean_over_complete_timestamps"
+  },
+  "request_aggregation": {
+    "source": "nginx/requests.jsonl",
+    "timestamp_semantics": "request_completion",
+    "arrival_timestamp": "timestamp_unix_seconds - request_time_seconds",
+    "load_interval": "[started_at, finished_at)",
+    "arrival_window_assignment": "derived_request_arrival",
+    "service_output_window_assignment": "request_completion",
+    "duration_conversion": "request_time_seconds * 1000",
+    "standard_deviation": "population",
+    "empty_window_values": 0
+  },
+  "skipped_executions": []
+}
