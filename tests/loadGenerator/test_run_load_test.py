@@ -14,6 +14,7 @@ def arguments() -> argparse.Namespace:
         spawn_rate=2.5,
         duration="30s",
         request_period_seconds=0.5,
+        warmup_seconds=None,
     )
 
 
@@ -36,7 +37,24 @@ class TestRunLoadTest:
         assert command[command.index("--spawn-rate") + 1] == "2.5"
         assert command[command.index("--run-time") + 1] == "30s"
         assert command[command.index("--request-period-seconds") + 1] == "0.5"
+        assert "--warmup-seconds" not in command
         assert observed["check"] is True
+
+    def test_passes_the_warmup_interval_to_locust(self, monkeypatch) -> None:
+        observed: dict[str, object] = {}
+        item = arguments()
+        item.warmup_seconds = 45.0
+
+        monkeypatch.setattr(
+            run_load_test.subprocess,
+            "run",
+            lambda command, check: observed.update(command=command, check=check),
+        )
+
+        run_load_test.run_load_test(item)
+
+        command = observed["command"]
+        assert command[command.index("--warmup-seconds") + 1] == "45"
 
     def test_main_returns_the_compose_failure_code(self, monkeypatch) -> None:
         error = subprocess.CalledProcessError(7, ["docker", "compose"])

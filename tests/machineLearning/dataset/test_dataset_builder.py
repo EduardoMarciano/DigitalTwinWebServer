@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -281,6 +281,29 @@ class TestDatasetBuilder:
 
         assert regular.groupby("run_id").size().nunique() == 1
         assert not regular.duplicated(["run_id", "window_index"]).any()
+
+    def test_excludes_locust_warmup_from_dataset_windows(self, tmp_path: Path) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").iterdir()
+        )
+        metadata_path = run_directory / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        measurement_started_at = datetime.fromisoformat(metadata["load"]["started_at"])
+        metadata["schema_version"] = 6
+        metadata["warmup_seconds"] = 60
+        metadata["load"]["workload_started_at"] = (
+            measurement_started_at - timedelta(seconds=60)
+        ).isoformat()
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        output_directory = build_dataset("experiment_1", tmp_path)
+        regular = pd.read_csv(output_directory / "regular_train.csv")
+
+        assert regular["window_index"].min() == 0
+        assert regular.iloc[0][
+            "window_start_timestamp"
+        ] == dataset_builder.iso_timestamp(measurement_started_at.timestamp())
 
     def test_aggregates_arrivals_and_completions_in_independent_windows(
         self, tmp_path: Path

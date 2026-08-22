@@ -81,6 +81,8 @@ class TestRunExperiment:
 
     def test_duration_and_timestamp_helpers(self) -> None:
         assert run_experiment.duration("5m") == "5m"
+        assert run_experiment.duration_seconds("5m") == 300
+        assert run_experiment.locust_duration("5m") == "345s"
         timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
         assert run_experiment.timestamp_text(timestamp).endswith("Z")
 
@@ -198,8 +200,11 @@ class TestRunExperiment:
             + "\n"
         )
         process.wait.return_value = 0
+        observed_command = []
         monkeypatch.setattr(
-            run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
+            run_experiment.subprocess,
+            "Popen",
+            lambda command, **kwargs: observed_command.extend(command) or process,
         )
         observed_started, observed_finished = run_experiment.run_load_generator(
             Path("/repository"), arguments("r_01")
@@ -207,6 +212,8 @@ class TestRunExperiment:
 
         assert observed_started == started
         assert observed_finished == finished
+        assert observed_command[observed_command.index("345s")] == "345s"
+        assert observed_command[observed_command.index("--warmup-seconds") + 1] == "45"
 
     def test_rejects_an_unsuccessful_prometheus_response(self, monkeypatch) -> None:
         monkeypatch.setattr(
@@ -327,6 +334,8 @@ class TestRunExperiment:
             run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
         )
         readiness_calls = []
+        workload_started_at = datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
+        workload_finished_at = datetime(2026, 8, 20, 15, 6, tzinfo=timezone.utc)
         monkeypatch.setattr(
             run_experiment,
             "wait_until_ready",
@@ -339,8 +348,14 @@ class TestRunExperiment:
             run_experiment,
             "run_load_generator",
             lambda *args: (
-                {"timestamp": "start", "timestamp_unix": 1},
-                {"timestamp": "end", "timestamp_unix": 2},
+                {
+                    "timestamp": "2026-08-20T15:00:00Z",
+                    "timestamp_unix": workload_started_at.timestamp(),
+                },
+                {
+                    "timestamp": "2026-08-20T15:06:00Z",
+                    "timestamp_unix": workload_finished_at.timestamp(),
+                },
             ),
         )
         monkeypatch.setattr(
@@ -357,11 +372,15 @@ class TestRunExperiment:
 
         assert run_experiment.run_experiment(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 5
+        assert metadata["schema_version"] == 6
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
+        assert metadata["warmup_seconds"] == 45
+        assert metadata["load"]["workload_started_at"] == "2026-08-20T15:00:00Z"
+        assert metadata["load"]["started_at"] == "2026-08-20T15:00:45Z"
+        assert metadata["load"]["finished_at"] == "2026-08-20T15:06:00Z"
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
         assert readiness_calls == [
@@ -435,7 +454,7 @@ class TestRunExperiment:
             "run_load_generator",
             lambda *args: (
                 {"timestamp": "start", "timestamp_unix": 1},
-                {"timestamp": "end", "timestamp_unix": 2},
+                {"timestamp": "end", "timestamp_unix": 62},
             ),
         )
         monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {})

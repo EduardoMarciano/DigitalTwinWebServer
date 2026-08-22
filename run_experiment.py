@@ -34,8 +34,11 @@ EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 READINESS_TIMEOUT_SECONDS = 300
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
-WARMUP_SECONDS = 30
+SLEEP_TIME = 15
+WARMUP_TIME = 45
 PROMETHEUS_STEP_SECONDS = 1
+
+DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 
 CPU_RATE_WINDOW = "5s"
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
@@ -119,6 +122,14 @@ def duration(value: str) -> str:
             "must be a positive value followed by s, m, or h"
         )
     return value
+
+
+def duration_seconds(value: str) -> int:
+    return int(value[:-1]) * DURATION_SECONDS_BY_SUFFIX[value[-1]]
+
+
+def locust_duration(value: str) -> str:
+    return f"{duration_seconds(value) + WARMUP_TIME}s"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -248,8 +259,10 @@ def run_load_generator(
         str(repository_dir / "loadGenerator" / "run_load_test.py"),
         str(arguments.users),
         str(arguments.spawn_rate),
-        arguments.duration,
+        locust_duration(arguments.duration),
         str(arguments.request_period_seconds),
+        "--warmup-seconds",
+        str(WARMUP_TIME),
     ]
     process = subprocess.Popen(
         command,
@@ -518,15 +531,23 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             READINESS_TIMEOUT_SECONDS,
             PROMETHEUS_READINESS_SUCCESSFUL_CHECKS,
         )
-        execute_sleep_time(WARMUP_SECONDS)
+        execute_sleep_time(SLEEP_TIME)
 
         started_event, finished_event = run_load_generator(repository_dir, arguments)
         series_counts = collect_prometheus_data(
             output_dir, started_event, finished_event
         )
+        load_started_at = datetime.fromtimestamp(
+            float(started_event["timestamp_unix"]) + WARMUP_TIME,
+            timezone.utc,
+        )
+        if float(finished_event["timestamp_unix"]) <= load_started_at.timestamp():
+            raise ExperimentError(
+                "The Locust workload ended before the warm-up interval completed."
+            )
         request_log_path = require_nginx_request_log(output_dir)
         metadata = {
-            "schema_version": 5,
+            "schema_version": 6,
             "experiment_id": arguments.experiment_id,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
@@ -539,13 +560,14 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             "grafana_enabled": arguments.grafana == "grafana",
             "orchestrator_started_at": timestamp_text(orchestrator_started_at),
             "orchestrator_finished_at": timestamp_text(utc_now()),
-            "warmup_seconds": WARMUP_SECONDS,
+            "warmup_seconds": WARMUP_TIME,
             "load": {
                 "users": arguments.users,
                 "spawn_rate": arguments.spawn_rate,
                 "duration": arguments.duration,
                 "request_period_seconds": arguments.request_period_seconds,
-                "started_at": started_event["timestamp"],
+                "workload_started_at": started_event["timestamp"],
+                "started_at": timestamp_text(load_started_at),
                 "finished_at": finished_event["timestamp"],
             },
             "prometheus": {

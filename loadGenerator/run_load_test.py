@@ -62,6 +62,11 @@ def parse_arguments() -> argparse.Namespace:
         type=positive_float,
         help="Target period between request starts for each user.",
     )
+    parser.add_argument(
+        "--warmup-seconds",
+        type=positive_float,
+        help="Reset Locust statistics after this warm-up interval.",
+    )
     return parser.parse_args()
 
 
@@ -79,31 +84,31 @@ def run_load_test(arguments: argparse.Namespace) -> None:
         f"duration={arguments.duration}, request_period={request_period}s.",
         flush=True,
     )
-    subprocess.run(
-        [
-            "docker",
-            "compose",
-            "--project-directory",
-            str(load_generator_dir),
-            "run",
-            "--rm",
-            "locust",
-            "-f",
-            "/mnt/locust/locustfile.py",
-            "--host",
-            "http://nginx:80",
-            "--headless",
-            "--users",
-            str(arguments.users),
-            "--spawn-rate",
-            spawn_rate,
-            "--run-time",
-            arguments.duration,
-            "--request-period-seconds",
-            request_period,
-        ],
-        check=True,
-    )
+    command = [
+        "docker",
+        "compose",
+        "--project-directory",
+        str(load_generator_dir),
+        "run",
+        "--rm",
+        "locust",
+        "-f",
+        "/mnt/locust/locustfile.py",
+        "--host",
+        "http://nginx:80",
+        "--headless",
+        "--users",
+        str(arguments.users),
+        "--spawn-rate",
+        spawn_rate,
+        "--run-time",
+        arguments.duration,
+        "--request-period-seconds",
+        request_period,
+    ]
+    if arguments.warmup_seconds is not None:
+        command.extend(["--warmup-seconds", format_number(arguments.warmup_seconds)])
+    subprocess.run(command, check=True)
 
 
 def main() -> int:
