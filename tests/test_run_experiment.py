@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import urllib.error
 
 import run_experiment
@@ -96,7 +96,8 @@ class TestRunExperiment:
     def test_duration_and_timestamp_helpers(self) -> None:
         assert run_experiment.duration("5m") == "5m"
         assert run_experiment.duration_seconds("5m") == 300
-        assert run_experiment.locust_duration("5m") == "345s"
+        expected_duration = f"{300 + run_experiment.WARMUP_TIME}s"
+        assert run_experiment.locust_duration("5m") == expected_duration
         timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
         assert run_experiment.timestamp_text(timestamp).endswith("Z")
 
@@ -226,8 +227,11 @@ class TestRunExperiment:
 
         assert observed_started == started
         assert observed_finished == finished
-        assert observed_command[observed_command.index("345s")] == "345s"
-        assert observed_command[observed_command.index("--warmup-seconds") + 1] == "45"
+        expected_duration = f"{300 + run_experiment.WARMUP_TIME}s"
+        assert expected_duration in observed_command
+        assert observed_command[observed_command.index("--warmup-seconds") + 1] == str(
+            run_experiment.WARMUP_TIME
+        )
 
     def test_rejects_an_unsuccessful_prometheus_response(self, monkeypatch) -> None:
         monkeypatch.setattr(
@@ -247,10 +251,16 @@ class TestRunExperiment:
         started = {"timestamp_unix": 1.0, "timestamp": "start"}
         finished = {"timestamp_unix": 2.0, "timestamp": "end"}
 
-        counts = run_experiment.collect_prometheus_data(tmp_path, started, finished)
+        counts, supporting_counts = run_experiment.collect_prometheus_data(
+            tmp_path, started, finished
+        )
 
         assert counts == {"cpu_usage_seconds_total": 2, "memory_working_set_bytes": 2}
+        assert supporting_counts == {"cpu_usage_seconds_total": 2}
         assert (tmp_path / "prometheus" / "cpu_usage_seconds_total.json").is_file()
+        diagnostics_dir = tmp_path / "prometheus" / "diagnostics"
+        assert (diagnostics_dir / "cpu_usage_seconds_total.json").is_file()
+        assert not (diagnostics_dir / "memory_working_set_bytes.json").exists()
 
     def test_rejects_an_inverted_collection_interval(self, tmp_path: Path) -> None:
         with pytest.raises(run_experiment.ExperimentError, match="precedes"):
@@ -373,7 +383,9 @@ class TestRunExperiment:
             ),
         )
         monkeypatch.setattr(
-            run_experiment, "collect_prometheus_data", lambda *args: {"cpu": 1}
+            run_experiment,
+            "collect_prometheus_data",
+            lambda *args: ({"cpu": 1}, {"cpu": 2}),
         )
         raw_log = output / "nginx" / "requests.jsonl"
         monkeypatch.setattr(
@@ -389,14 +401,25 @@ class TestRunExperiment:
 
         assert run_experiment.run_experiment(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 6
+        assert metadata["schema_version"] == 7
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
-        assert metadata["warmup_seconds"] == 45
+        assert metadata["warmup_seconds"] == run_experiment.WARMUP_TIME
+        assert metadata["supporting_containers"] == {
+            "purpose": "diagnostics_only_not_for_modeling",
+            "directory": "prometheus/diagnostics",
+            "selector": run_experiment.SUPPORTING_CONTAINERS_SELECTOR,
+            "series_counts": {"cpu": 2},
+        }
+        assert metadata["prometheus"]["series_counts"] == {"cpu": 1}
         assert metadata["load"]["workload_started_at"] == "2026-08-20T15:00:00Z"
-        assert metadata["load"]["started_at"] == "2026-08-20T15:00:45Z"
+        expected_started_at = run_experiment.timestamp_text(
+            datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
+            + timedelta(seconds=run_experiment.WARMUP_TIME)
+        )
+        assert metadata["load"]["started_at"] == expected_started_at
         assert metadata["load"]["finished_at"] == "2026-08-20T15:06:00Z"
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
@@ -471,10 +494,15 @@ class TestRunExperiment:
             "run_load_generator",
             lambda *args: (
                 {"timestamp": "start", "timestamp_unix": 1},
-                {"timestamp": "end", "timestamp_unix": 62},
+                {
+                    "timestamp": "end",
+                    "timestamp_unix": 1 + run_experiment.WARMUP_TIME + 60,
+                },
             ),
         )
-        monkeypatch.setattr(run_experiment, "collect_prometheus_data", lambda *args: {})
+        monkeypatch.setattr(
+            run_experiment, "collect_prometheus_data", lambda *args: ({}, {})
+        )
         raw_log = output / "nginx" / "requests.jsonl"
         monkeypatch.setattr(
             run_experiment, "require_nginx_request_log", lambda *args: raw_log

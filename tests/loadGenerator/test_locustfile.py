@@ -48,9 +48,14 @@ def task(weight=1):
 
 
 fake_locust.task = task
+fake_locust_runners = types.ModuleType("locust.runners")
+fake_locust_runners.WorkerRunner = type("WorkerRunner", (), {})
+fake_locust.runners = fake_locust_runners
 sys.modules["gevent"] = fake_gevent
 sys.modules["locust"] = fake_locust
+sys.modules["locust.runners"] = fake_locust_runners
 locustfile = importlib.import_module("loadGenerator.locustfile")
+del sys.modules["locust.runners"]
 del sys.modules["locust"]
 del sys.modules["gevent"]
 
@@ -268,6 +273,32 @@ class TestInitialState:
         assert user.comments_by_article[9991] == [99901]
         assert user.comments_by_article[9981] == [99802]
 
+    def test_emits_interval_markers_only_from_the_master(self, capsys) -> None:
+        worker = SimpleNamespace(
+            runner=fake_locust_runners.WorkerRunner(),
+            parsed_options=SimpleNamespace(warmup_seconds=None, processes=2),
+        )
+        locustfile.mark_test_start(worker)
+        locustfile.mark_test_stop(worker)
+
+        assert locustfile.EVENT_PREFIX not in capsys.readouterr().out
+
+        master = SimpleNamespace(
+            runner=SimpleNamespace(),
+            parsed_options=SimpleNamespace(warmup_seconds=None, processes=2),
+        )
+        locustfile.mark_test_start(master)
+        locustfile.mark_test_stop(master)
+
+        emitted = [
+            line
+            for line in capsys.readouterr().out.splitlines()
+            if line.startswith(locustfile.EVENT_PREFIX)
+        ]
+        assert len(emitted) == 2
+        assert '"event":"load_test_started"' in emitted[0]
+        assert '"event":"load_test_finished"' in emitted[1]
+
     def test_reuses_author_ids_cyclically(self) -> None:
         locustfile.reset_author_id_sequence()
 
@@ -275,6 +306,53 @@ class TestInitialState:
 
         assert observed[:2] == [1, 2]
         assert observed[-2:] == [1000, 1]
+
+    @pytest.fixture(autouse=True)
+    def _restore_author_id_partition(self):
+        yield
+        locustfile.author_id_offset = 0
+        locustfile.author_id_stride = 1
+        locustfile.reset_author_id_sequence()
+
+    @pytest.mark.parametrize("processes", [None, 1, 2, 4])
+    def test_partitions_author_ids_across_processes(self, processes) -> None:
+        """Every process walks a disjoint slice, together covering 1..N."""
+        user_count = 512
+        observed: list[int] = []
+        worker_count = processes or 1
+        for worker_index in range(worker_count):
+            environment = SimpleNamespace(
+                runner=SimpleNamespace(worker_index=worker_index),
+                parsed_options=SimpleNamespace(processes=processes),
+            )
+            locustfile.configure_author_id_partition(environment)
+            observed.extend(
+                locustfile.next_author_id() for _ in range(user_count // worker_count)
+            )
+
+        assert len(observed) == user_count
+        assert len(set(observed)) == user_count
+        assert set(observed) == set(range(1, user_count + 1))
+
+    def test_treats_a_negative_process_count_as_every_core(self, monkeypatch) -> None:
+        monkeypatch.setattr(locustfile.os, "cpu_count", lambda: 8)
+        environment = SimpleNamespace(
+            runner=SimpleNamespace(worker_index=3),
+            parsed_options=SimpleNamespace(processes=-1),
+        )
+
+        locustfile.configure_author_id_partition(environment)
+
+        assert [locustfile.next_author_id() for _ in range(3)] == [4, 12, 20]
+
+    def test_falls_back_to_a_single_partition_without_a_runner(self) -> None:
+        environment = SimpleNamespace(
+            runner=None, parsed_options=SimpleNamespace(processes=None)
+        )
+
+        locustfile.configure_author_id_partition(environment)
+
+        assert [locustfile.next_author_id() for _ in range(3)] == [1, 2, 3]
 
 
 class TestArticleBody:

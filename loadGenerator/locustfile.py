@@ -1,4 +1,5 @@
 import json
+import os
 import random
 from datetime import datetime, timezone
 from itertools import cycle
@@ -6,6 +7,7 @@ from uuid import uuid4
 
 import gevent
 from locust import HttpUser, constant_pacing, events, task
+from locust.runners import WorkerRunner
 from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
@@ -27,11 +29,17 @@ __        __    _    ____  __  __       _   _ ____
 """.strip("\n")
 WARMUP_ART_WIDTH = max(len(line) for line in WARMUP_ART.splitlines())
 
+author_id_offset = 0
+author_id_stride = 1
 author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
 
 
 def warmup_banner(title: str) -> str:
     return f"{title.center(WARMUP_ART_WIDTH).rstrip()}\n{WARMUP_ART}"
+
+
+def is_master(environment) -> bool:
+    return not isinstance(getattr(environment, "runner", None), WorkerRunner)
 
 
 def emit_experiment_event(event: str) -> None:
@@ -50,7 +58,18 @@ def unique_suffix() -> str:
 
 def reset_author_id_sequence() -> None:
     global author_id_sequence
-    author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
+    author_id_sequence = cycle(
+        range(1 + author_id_offset, INITIAL_AUTHOR_COUNT + 1, author_id_stride)
+    )
+
+
+def process_count(environment) -> int:
+    processes = getattr(environment.parsed_options, "processes", None)
+    if processes is None:
+        return 1
+    if processes < 1:
+        return os.cpu_count() or 1
+    return processes
 
 
 def next_author_id() -> int:
@@ -381,6 +400,15 @@ def add_request_period_argument(parser) -> None:
 
 
 @events.init.add_listener
+def configure_author_id_partition(environment, **kwargs) -> None:
+    global author_id_offset, author_id_stride
+    worker_index = getattr(environment.runner, "worker_index", 0)
+    author_id_offset = max(worker_index, 0)
+    author_id_stride = process_count(environment)
+    reset_author_id_sequence()
+
+
+@events.init.add_listener
 def configure_request_period(environment, **kwargs) -> None:
     request_period_seconds = environment.parsed_options.request_period_seconds
     warmup_seconds = environment.parsed_options.warmup_seconds
@@ -406,6 +434,8 @@ def finish_warmup(environment, warmup_seconds: float) -> None:
 @events.test_start.add_listener
 def mark_test_start(environment, **kwargs) -> None:
     reset_author_id_sequence()
+    if not is_master(environment):
+        return
     emit_experiment_event("load_test_started")
     warmup_seconds = environment.parsed_options.warmup_seconds
     if warmup_seconds is not None:
@@ -425,4 +455,5 @@ def mark_test_start(environment, **kwargs) -> None:
 
 @events.test_stop.add_listener
 def mark_test_stop(environment, **kwargs) -> None:
-    emit_experiment_event("load_test_finished")
+    if is_master(environment):
+        emit_experiment_event("load_test_finished")

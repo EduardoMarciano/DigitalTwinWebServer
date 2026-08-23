@@ -105,6 +105,8 @@ def run_load_test(arguments: argparse.Namespace) -> None:
         arguments.duration,
         "--exit-code-on-error",
         "0",
+        "--processes",
+        "2",
         "--request-period-seconds",
         request_period,
     ]

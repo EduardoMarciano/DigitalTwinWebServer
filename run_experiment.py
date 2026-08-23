@@ -34,8 +34,8 @@ EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 READINESS_TIMEOUT_SECONDS = 300
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
-SLEEP_TIME = 15
-WARMUP_TIME = 45
+SLEEP_TIME = 60
+WARMUP_TIME = 240
 PROMETHEUS_STEP_SECONDS = 1
 MAX_SERVER_ERROR_RATIO = 0.25
 
@@ -50,6 +50,21 @@ CPU_USAGE_SECONDS_TOTAL_QUERY = (
 MEMORY_WORKING_SET_BYTES_QUERY = (
     "container_memory_working_set_bytes{"
     'container_label_com_docker_compose_service="web-server"}'
+)
+
+# Diagnostic-only selector: every composed container EXCEPT the system under
+# test. These series never feed the dataset; they exist so a run can be audited
+# for CPU contention from the proxy, load generator, database or monitoring.
+# Only CPU is collected: every container is recreated by "down --volumes" on
+# each run, so memory never accumulates across the experiment.
+SUPPORTING_CONTAINERS_SELECTOR = (
+    'container_label_com_docker_compose_service!="",'
+    'container_label_com_docker_compose_service!="web-server"'
+)
+SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY = (
+    "irate(container_cpu_usage_seconds_total{"
+    f"{SUPPORTING_CONTAINERS_SELECTOR}}}"
+    f"[{CPU_RATE_WINDOW}])"
 )
 
 DIGITAL_TWIN_BANNER = r"""
@@ -283,9 +298,9 @@ def run_load_generator(
         if event is None:
             continue
         if event.get("event") == "load_test_started":
-            started_event = event
+            started_event = started_event or event
         elif event.get("event") == "load_test_finished":
-            finished_event = event
+            finished_event = finished_event or event
 
     return_code = process.wait()
     if return_code != 0:
@@ -378,10 +393,24 @@ def collect_prometheus_data(
         finished_event["timestamp"],
     )
 
+    diagnostics_dir = prometheus_dir / "diagnostics"
+    diagnostics_dir.mkdir(parents=True)
+    supporting_counts = {
+        "cpu_usage_seconds_total": collect_prometheus_metric(
+            diagnostics_dir,
+            "cpu_usage_seconds_total",
+            SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY,
+            start,
+            end,
+            started_event["timestamp"],
+            finished_event["timestamp"],
+        ),
+    }
+
     return {
         "cpu_usage_seconds_total": cpu_usage_seconds_total_count,
         "memory_working_set_bytes": memory_working_set_bytes_count,
-    }
+    }, supporting_counts
 
 
 def require_nginx_request_log(output_dir: Path) -> Path:
@@ -575,7 +604,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         execute_sleep_time(SLEEP_TIME)
 
         started_event, finished_event = run_load_generator(repository_dir, arguments)
-        series_counts = collect_prometheus_data(
+        series_counts, supporting_series_counts = collect_prometheus_data(
             output_dir, started_event, finished_event
         )
         load_started_at = datetime.fromtimestamp(
@@ -593,7 +622,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             float(finished_event["timestamp_unix"]),
         )
         metadata = {
-            "schema_version": 6,
+            "schema_version": 7,
             "experiment_id": arguments.experiment_id,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
@@ -620,6 +649,12 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 "url": PROMETHEUS_URL,
                 "step_seconds": PROMETHEUS_STEP_SECONDS,
                 "series_counts": series_counts,
+            },
+            "supporting_containers": {
+                "purpose": "diagnostics_only_not_for_modeling",
+                "directory": "prometheus/diagnostics",
+                "selector": SUPPORTING_CONTAINERS_SELECTOR,
+                "series_counts": supporting_series_counts,
             },
             "requests": {
                 "source": "nginx_access_log",
