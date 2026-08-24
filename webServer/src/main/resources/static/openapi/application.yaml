@@ -37,8 +37,6 @@ paths:
     $ref: "./tag/tag.yaml#/paths/~1tags"
   /tags/{id}:
     $ref: "./tag/tag.yaml#/paths/~1tags~1{id}"
-  /tags/{id}/articles:
-    $ref: "./tag/tag.yaml#/paths/~1tags~1{id}~1articles"
 components:
   schemas:
     HealthResponse:
@@ -61,3 +59,5 @@ components:
       $ref: "./tag/tag.yaml#/components/schemas/TagRequest"
     TagResponse:
       $ref: "./tag/tag.yaml#/components/schemas/TagResponse"
+    TagPageResponse:
+      $ref: "./tag/tag.yaml#/components/schemas/TagPageResponse"

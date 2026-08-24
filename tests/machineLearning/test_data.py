@@ -48,6 +48,25 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
 
 class TestDataset:
     @pytest.mark.parametrize(
+        ("execution_number", "expected_split"),
+        [
+            (1, "train"),
+            (2, "train"),
+            (3, "validation"),
+            (4, "train"),
+            (5, "train"),
+            (6, "test"),
+            (7, "train"),
+            (8, "train"),
+        ],
+    )
+    def test_assigns_the_eight_regular_executions(
+        self, execution_number: int, expected_split: str
+    ) -> None:
+        assert regular_split("r_01", execution_number) == expected_split
+        assert regular_split("r_30", execution_number) == expected_split
+
+    @pytest.mark.parametrize(
         ("changes", "message"),
         [
             ({"static_feature_names": ("cpu",)}, "Static feature names"),
@@ -158,7 +177,11 @@ class TestDataset:
         for group in groups:
             group_frame = frame.copy()
             if group.startswith("regular_"):
-                execution_number = groups.index(group) + 1
+                execution_number = {
+                    "regular_train": 1,
+                    "regular_validation": 3,
+                    "regular_test": 6,
+                }[group]
                 group_frame["execution_number"] = execution_number
                 group_frame["run_id"] = f"r_01_exec{execution_number}"
             group_frame.to_csv(dataset_directory / f"{group}.csv", index=False)
@@ -254,7 +277,7 @@ class TestDataset:
         [
             ("g_01", 1, "scenario_id"),
             ("r_31", 1, "scenario_id"),
-            ("r_01", 4, "execution_number"),
+            ("r_01", 9, "execution_number"),
         ],
     )
     def test_rejects_invalid_regular_split_inputs(

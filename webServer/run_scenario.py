@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import re
 import signal
 import subprocess
 import sys
@@ -14,12 +13,13 @@ from typing import Any
 
 import yaml
 
-SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>[rge])_(?P<number>[0-9]{2})$")
-SCENARIO_GROUPS = {
-    "r": "regular",
-    "g": "generalization",
-    "e": "extrapolation",
-}
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from utils.constants import SCENARIO_GROUPS, SCENARIO_ID_PATTERN
+from utils.functions import Utils
+
+format_cpu_limit = Utils.format_number
 
 
 class ScenarioError(ValueError):
@@ -133,10 +133,6 @@ def load_scenario(
         )
 
     return float(cpu_limit), memory_limit, replicas, cache_enabled
-
-
-def format_cpu_limit(cpu_limit: float) -> str:
-    return str(int(cpu_limit)) if cpu_limit.is_integer() else str(cpu_limit)
 
 
 def format_memory_limit(memory_limit: int) -> str:

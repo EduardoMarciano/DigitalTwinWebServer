@@ -1,6 +1,15 @@
+import argparse
+import json
+import math
 import random
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
 from utils.constants import (
+    DURATION_PATTERN,
+    DURATION_SECONDS_BY_SUFFIX,
+    EXPERIMENT_ID_PATTERN,
     INITIAL_ARTICLES_PER_AUTHOR,
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
@@ -21,6 +30,77 @@ from utils.constants import (
 
 class Utils:
     """Provide shared utility methods for the project's Python components."""
+
+    @staticmethod
+    def positive_float(value: str) -> float:
+        """Parse a finite number greater than zero for a command-line argument."""
+        try:
+            parsed_value = float(value)
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(
+                "must be a number greater than zero"
+            ) from error
+        if not math.isfinite(parsed_value) or parsed_value <= 0:
+            raise argparse.ArgumentTypeError("must be a number greater than zero")
+        return parsed_value
+
+    @staticmethod
+    def positive_integer(value: str) -> int:
+        """Parse an integer greater than zero for a command-line argument."""
+        if not value.isdigit() or value.startswith("0"):
+            raise argparse.ArgumentTypeError("must be a positive integer")
+        return int(value)
+
+    @staticmethod
+    def duration(value: str) -> str:
+        """Validate a positive duration expressed in seconds, minutes, or hours."""
+        if DURATION_PATTERN.fullmatch(value) is None:
+            raise argparse.ArgumentTypeError(
+                "must be a positive value followed by s, m, or h"
+            )
+        return value
+
+    @staticmethod
+    def duration_seconds(value: str) -> int:
+        """Convert a validated duration with an s, m, or h suffix to seconds."""
+        return int(value[:-1]) * DURATION_SECONDS_BY_SUFFIX[value[-1]]
+
+    @staticmethod
+    def format_number(value: float) -> str:
+        """Format a float without a decimal suffix when it represents an integer."""
+        return str(int(value)) if value.is_integer() else str(value)
+
+    @staticmethod
+    def parse_experiment_id(value: str) -> str:
+        """Validate and return an incremental experiment identifier."""
+        if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
+            raise argparse.ArgumentTypeError("must use the experiment_N format")
+        return value
+
+    @staticmethod
+    def utc_now() -> datetime:
+        """Return the current time as a timezone-aware UTC datetime."""
+        return datetime.now(timezone.utc)
+
+    @staticmethod
+    def utc_timestamp(timestamp: datetime | None = None) -> str:
+        """Format a UTC datetime as an ISO 8601 timestamp ending in Z."""
+        timestamp = timestamp or Utils.utc_now()
+        return timestamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    @staticmethod
+    def write_json(path: Path, document: Any) -> None:
+        """Write a UTF-8 JSON document with stable indentation and strict numbers."""
+        path.write_text(
+            json.dumps(
+                document,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
 
     @staticmethod
     def initial_tag_ids(author_id: int) -> list[int]:

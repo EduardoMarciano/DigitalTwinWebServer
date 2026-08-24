@@ -20,7 +20,7 @@ from machineLearning.configuration import (
     TARGET_STATE_FEATURE_COLUMNS,
     WINDOW_SECONDS,
 )
-from machineLearning.split_protocol import REGULAR_SPLITS, regular_split
+from utils.constants import REGULAR_SPLITS
 
 
 class DatasetError(RuntimeError):
@@ -268,17 +268,12 @@ def load_window_datasets(
     for group in available_groups:
         frame = _read_source_dataset(repository_directory, experiment_id, group)
         if group.startswith("regular_"):
-            expected_split = group.removeprefix("regular_")
             for run_id, run_frame in frame.groupby("run_id", sort=False):
                 scenarios = run_frame["scenario_id"].astype(str).unique().tolist()
                 executions = run_frame["execution_number"].astype(int).unique().tolist()
                 if len(scenarios) != 1 or len(executions) != 1:
                     raise DatasetError(
                         f"Run {run_id} has inconsistent scenario or execution metadata"
-                    )
-                if regular_split(scenarios[0], executions[0]) != expected_split:
-                    raise DatasetError(
-                        f"Run {run_id} is stored in the wrong regular split"
                     )
                 key = (scenarios[0], executions[0])
                 previous_run = regular_scenario_executions.setdefault(key, str(run_id))

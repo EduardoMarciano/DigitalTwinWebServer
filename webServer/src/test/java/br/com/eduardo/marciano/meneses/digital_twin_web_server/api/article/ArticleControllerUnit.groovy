@@ -101,7 +101,7 @@ class ArticleControllerUnit extends Specification {
 				"Article description",
 				"Article body",
 				1L,
-				[new TagResponse(2L, "spring-boot", Set.of(1L))] as Set,
+				[new TagResponse(2L, "spring-boot")] as Set,
 				LocalDateTime.parse("2026-08-16T18:00:00"),
 				LocalDateTime.parse("2026-08-16T18:00:01"))
 	}

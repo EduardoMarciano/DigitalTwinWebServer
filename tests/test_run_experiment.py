@@ -56,21 +56,34 @@ class TestRunExperiment:
             "g_01",
             "e_01",
         )
-        assert run_experiment.build_experiment_plan(
-            run_experiment.selected_scenario_ids("dev")
-        ) == [
+        assert run_experiment.build_experiment_plan("dev") == [
             ("r_01", 1),
-            ("r_01", 2),
             ("r_01", 3),
+            ("r_01", 6),
             ("r_16", 1),
-            ("r_16", 2),
             ("r_16", 3),
+            ("r_16", 6),
             ("r_28", 1),
-            ("r_28", 2),
             ("r_28", 3),
+            ("r_28", 6),
             ("g_01", 1),
             ("e_01", 1),
         ]
+
+    def test_regular_scenarios_run_eight_times_outside_dev(self) -> None:
+        assert run_experiment.build_experiment_plan("r_01") == [
+            ("r_01", execution_number) for execution_number in range(1, 9)
+        ]
+        all_plan = run_experiment.build_experiment_plan("all")
+        assert len(all_plan) == 250
+        assert sum(scenario_id.startswith("r_") for scenario_id, _ in all_plan) == 240
+        assert (
+            sum(not scenario_id.startswith("r_") for scenario_id, _ in all_plan) == 10
+        )
+
+    @pytest.mark.parametrize("scenario_id", ["g_01", "e_01"])
+    def test_external_scenario_ids_still_run_once(self, scenario_id: str) -> None:
+        assert run_experiment.build_experiment_plan(scenario_id) == [(scenario_id, 1)]
 
     def test_dev_selects_only_known_scenarios(self) -> None:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
@@ -574,16 +587,16 @@ class TestRunExperiment:
         return_code = run_experiment.main()
 
         assert return_code == 0
-        assert len(executed) == 100
+        assert len(executed) == 250
         assert set(experiment_ids) == {"experiment_1"}
         expected = [
             scenario_id
             for scenario_id in ALL_SCENARIO_ORDER
-            for _ in range(3 if scenario_id.startswith("r_") else 1)
+            for _ in range(8 if scenario_id.startswith("r_") else 1)
         ]
         assert executed == expected
-        assert executed[:3] == [ALL_SCENARIO_ORDER[0]] * 3
-        assert len({s[0] for s in executed[:12]}) > 1
+        assert executed[:8] == [ALL_SCENARIO_ORDER[0]] * 8
+        assert len({s[0] for s in executed[:25]}) > 1
         assert waits == []
 
     def test_batch_continues_after_an_experiment_failure(
@@ -611,12 +624,13 @@ class TestRunExperiment:
             scenario_id
             for scenario_id in ALL_SCENARIO_ORDER
             if scenario_id != "r_02"
-            for _ in range(3 if scenario_id.startswith("r_") else 1)
+            for _ in range(8 if scenario_id.startswith("r_") else 1)
         ]
         error_output = capsys.readouterr().out
         assert "- r_02 execution 1: expected failure" in error_output
         assert "- r_02 execution 2: expected failure" in error_output
         assert "- r_02 execution 3: expected failure" in error_output
+        assert "- r_02 execution 8: expected failure" in error_output
 
     def test_accepts_a_server_error_ratio_within_the_threshold(
         self, tmp_path, capsys

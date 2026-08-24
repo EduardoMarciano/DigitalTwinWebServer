@@ -1,3 +1,30 @@
+import re
+
+# Prefix that identifies structured lifecycle events emitted by Locust.
+EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
+
+# Accepted syntax for positive Locust durations with seconds, minutes, or hours.
+DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
+
+# Number of seconds represented by each supported duration suffix.
+DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
+
+# Accepted syntax for incremental experiment identifiers.
+EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
+
+# Accepted syntax and captured parts of versioned scenario identifiers.
+SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>[rge])_(?P<number>[0-9]{2})$")
+
+# Directory name associated with each scenario identifier prefix.
+SCENARIO_GROUPS = {
+    "r": "regular",
+    "g": "generalization",
+    "e": "extrapolation",
+}
+
+# Number of versioned scenarios available in each scenario group.
+SCENARIO_GROUP_LIMITS = {"r": 30, "g": 6, "e": 4}
+
 # Seed used to make every deterministic data generation reproducible.
 RANDOM_SEED = 312
 
@@ -192,6 +219,27 @@ LOREM_WORDS = (
     "est",
     "laborum",
 )
+
+# Dataset partitions assigned to complete regular runs.
+REGULAR_SPLITS = ("train", "validation", "test")
+
+# Split assigned to each regular execution number, starting at execution one.
+REGULAR_SPLIT_SEQUENCE = (
+    "train",
+    "train",
+    "validation",
+    "train",
+    "train",
+    "test",
+    "train",
+    "train",
+)
+
+# Execution numbers used by a complete regular experiment.
+REGULAR_EXECUTION_NUMBERS = tuple(range(1, len(REGULAR_SPLIT_SEQUENCE) + 1))
+
+# Representative regular executions retained by the reduced development plan.
+DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)
 
 # Fixed execution order of the regular scenarios.
 REGULAR_SCENARIO_ORDER = (

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import shutil
 import signal
@@ -18,12 +17,25 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from machineLearning.split_protocol import REGULAR_EXECUTION_NUMBERS, regular_split
-from utils.constants import ALL_SCENARIO_ORDER
+from machineLearning.split_protocol import regular_split
+from utils.constants import (
+    ALL_SCENARIO_ORDER,
+    DEV_REGULAR_EXECUTION_NUMBERS,
+    EVENT_PREFIX,
+    REGULAR_EXECUTION_NUMBERS,
+    SCENARIO_GROUP_LIMITS,
+    SCENARIO_GROUPS,
+)
+from utils.functions import Utils
 
-EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
+positive_integer = Utils.positive_integer
+positive_float = Utils.positive_float
+duration = Utils.duration
+duration_seconds = Utils.duration_seconds
+utc_now = Utils.utc_now
+timestamp_text = Utils.utc_timestamp
+write_json = Utils.write_json
 
-SCENARIO_GROUP_LIMITS = {"r": 30, "g": 6, "e": 4}
 DEV_SCENARIO_IDS = ("r_01", "r_16", "r_28", "g_01", "e_01")
 SCENARIO_SELECTION_MODES = ("all", "dev")
 
@@ -35,12 +47,10 @@ EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 READINESS_TIMEOUT_SECONDS = 300
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
-SLEEP_TIME = 60
-WARMUP_TIME = 240
+SLEEP_TIME = 15
+WARMUP_TIME = 285
 PROMETHEUS_STEP_SECONDS = 1
 MAX_SERVER_ERROR_RATIO = 0.25
-
-DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 
 CPU_RATE_WINDOW = "5s"
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
@@ -86,24 +96,6 @@ class ArgumentParser(argparse.ArgumentParser):
         self.exit(2)
 
 
-def positive_integer(value: str) -> int:
-    if not value.isdigit() or value.startswith("0"):
-        raise argparse.ArgumentTypeError("must be a positive integer")
-    return int(value)
-
-
-def positive_float(value: str) -> float:
-    try:
-        parsed_value = float(value)
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(
-            "must be a number greater than zero"
-        ) from error
-    if not math.isfinite(parsed_value) or parsed_value <= 0:
-        raise argparse.ArgumentTypeError("must be a number greater than zero")
-    return parsed_value
-
-
 def scenario_id(value: str) -> str:
     if value in SCENARIO_SELECTION_MODES:
         return value
@@ -120,24 +112,6 @@ def scenario_id(value: str) -> str:
     raise argparse.ArgumentTypeError(
         "must be all, dev, or a known scenario ID such as r_01, g_02, or e_01"
     )
-
-
-def duration(value: str) -> str:
-    amount = value[:-1]
-    if (
-        len(value) < 2
-        or value[-1] not in "smh"
-        or not amount.isdigit()
-        or amount.startswith("0")
-    ):
-        raise argparse.ArgumentTypeError(
-            "must be a positive value followed by s, m, or h"
-        )
-    return value
-
-
-def duration_seconds(value: str) -> int:
-    return int(value[:-1]) * DURATION_SECONDS_BY_SUFFIX[value[-1]]
 
 
 def locust_duration(value: str) -> str:
@@ -177,14 +151,6 @@ def parse_arguments() -> argparse.Namespace:
         help="Optionally start Grafana for visualization.",
     )
     return parser.parse_args()
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def timestamp_text(timestamp: datetime) -> str:
-    return timestamp.isoformat().replace("+00:00", "Z")
 
 
 def print_scenario_banner(
@@ -321,12 +287,6 @@ def query_prometheus(query: str, start: float, end: float) -> dict[str, Any]:
     if document.get("status") != "success":
         raise ExperimentError(f"Prometheus query failed: {document}")
     return document
-
-
-def write_json(path: Path, document: Any) -> None:
-    path.write_text(
-        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
 
 
 def collect_prometheus_metric(
@@ -509,8 +469,7 @@ def next_experiment_id(repository_dir: Path) -> str:
 
 
 def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
-    scenario_groups = {"r": "regular", "g": "generalization", "e": "extrapolation"}
-    group = scenario_groups[scenario_id[0]]
+    group = SCENARIO_GROUPS[scenario_id[0]]
     path = (
         repository_dir
         / "data"
@@ -523,12 +482,18 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     return path
 
 
-def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]]:
+def build_experiment_plan(selection: str) -> list[tuple[str, int]]:
+    scenario_ids = selected_scenario_ids(selection)
+    regular_execution_numbers = (
+        DEV_REGULAR_EXECUTION_NUMBERS
+        if selection == "dev"
+        else REGULAR_EXECUTION_NUMBERS
+    )
     return [
         (scenario_id, execution_number)
         for scenario_id in scenario_ids
         for execution_number in (
-            REGULAR_EXECUTION_NUMBERS if scenario_id.startswith("r_") else (1,)
+            regular_execution_numbers if scenario_id.startswith("r_") else (1,)
         )
     ]
 
@@ -680,9 +645,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
 
 def main() -> int:
     arguments = parse_arguments()
-    experiment_plan = build_experiment_plan(
-        selected_scenario_ids(arguments.scenario_id)
-    )
+    experiment_plan = build_experiment_plan(arguments.scenario_id)
     output_dirs = []
     failures = []
     try:

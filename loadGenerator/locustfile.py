@@ -1,7 +1,6 @@
 import json
 import os
 import random
-from datetime import datetime, timezone
 from itertools import cycle
 from uuid import uuid4
 
@@ -9,14 +8,11 @@ import gevent
 from locust import HttpUser, constant_pacing, events, task
 from locust.runners import WorkerRunner
 from utils.constants import (
+    EVENT_PREFIX,
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
-    INITIAL_TAG_COUNT,
-    TAG_NAME_FRAGMENTS,
 )
 from utils.functions import Utils
-
-EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
 MIN_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
@@ -44,10 +40,10 @@ def is_master(environment) -> bool:
 
 
 def emit_experiment_event(event: str) -> None:
-    timestamp = datetime.now(timezone.utc)
+    timestamp = Utils.utc_now()
     payload = {
         "event": event,
-        "timestamp": timestamp.isoformat().replace("+00:00", "Z"),
+        "timestamp": Utils.utc_timestamp(timestamp),
         "timestamp_unix": timestamp.timestamp(),
     }
     print(f"{EVENT_PREFIX}{json.dumps(payload, separators=(',', ':'))}", flush=True)
@@ -205,31 +201,29 @@ class WebServerUser(HttpUser):
             self.delete_comment(article_id, comment_id)
 
     @task(1)
-    def manage_tag_articles(self) -> None:
-        tag_id = random.choice(self.tag_ids)
-        tag = self.call(
+    def browse_articles_by_tag(self) -> None:
+        page_size = random_page_size()
+        selected_tag_id = random.choice(self.tag_ids)
+        page = self.call(
             "GET",
-            f"/tags/{tag_id}/articles",
-            "GET /tags/{id}/articles",
+            "/tags",
+            "GET /tags",
+            params={"page": (selected_tag_id - 1) // page_size, "size": page_size},
         )
+        tag = self.choose_from_page(page)
         if not isinstance(tag, dict):
             return
 
-        article_ids = tag.get("articlesIds")
-        if not isinstance(article_ids, list):
+        tag_id = tag.get("id")
+        if not isinstance(tag_id, int):
             return
 
-        current_name = tag.get("name")
-        names = [
-            Utils.tag_name(tag_id, fragment)
-            for fragment in TAG_NAME_FRAGMENTS
-            if Utils.tag_name(tag_id, fragment) != current_name
-        ]
         self.call(
-            "PATCH",
-            f"/tags/{tag_id}",
-            "PATCH /tags/{id}",
-            json={"name": random.choice(names)},
+            "POST",
+            "/articles/search",
+            "POST /articles/search",
+            params={"page": 0, "size": page_size},
+            json={"tags": [{"id": tag_id}]},
         )
 
     def create_article(self) -> None:
@@ -355,11 +349,9 @@ class WebServerUser(HttpUser):
         return [{"id": tag_id} for tag_id in random.sample(self.tag_ids, size)]
 
     def search_filter(self) -> dict:
-        shape = random.choice(("author", "tag", "title"))
+        shape = random.choice(("author", "title"))
         if shape == "author":
             return {"author": {"id": random.randint(1, INITIAL_AUTHOR_COUNT)}}
-        if shape == "tag":
-            return {"tags": [{"id": random.randint(1, INITIAL_TAG_COUNT)}]}
         return {"title": Utils.random_title_fragment()}
 
     def choose_from_page(self, page) -> dict:

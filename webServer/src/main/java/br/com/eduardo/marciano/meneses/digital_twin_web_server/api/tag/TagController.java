@@ -2,6 +2,8 @@ package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -23,9 +25,9 @@ public class TagController {
 		return ResponseEntity.ok(this.tagService.create(request));
 	}
 
-	@GetMapping("/{id}/articles")
-	public ResponseEntity<@NonNull TagResponse> findArticles(@PathVariable Long id) {
-		return ResponseEntity.ok(this.tagService.findArticlesByTagId(id));
+	@GetMapping
+	public ResponseEntity<@NonNull Page<@NonNull TagResponse>> findAll(Pageable pageable) {
+		return ResponseEntity.ok(this.tagService.findAll(pageable));
 	}
 
 	@PatchMapping("/{id}")

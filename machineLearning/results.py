@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import json
 import math
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,17 +12,10 @@ import numpy as np
 
 from machineLearning.configuration import TARGET_COLUMNS
 from machineLearning.data import WindowDataset
+from utils.functions import Utils
 
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def write_json(path: Path, document: dict[str, Any]) -> None:
-    path.write_text(
-        json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+utc_now = Utils.utc_timestamp
+write_json = Utils.write_json
 
 
 def create_results_directory(root: Path, experiment_id: str) -> tuple[str, Path]:

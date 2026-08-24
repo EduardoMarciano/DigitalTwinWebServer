@@ -2,7 +2,10 @@ package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag;
 
 import jakarta.persistence.EntityNotFoundException;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,9 +31,8 @@ public class TagService {
 	}
 
 	@Transactional(readOnly = true)
-	public TagResponse findArticlesByTagId(Long id) {
-		return this.tagConverter.toDTO(this.tagRepository.findById(id).orElseThrow(
-				() -> new EntityNotFoundException("Tag not found: " + id)));
+	public Page<@NonNull TagResponse> findAll(Pageable pageable) {
+		return this.tagRepository.findAll(pageable).map(this.tagConverter::toDTO);
 	}
 
 	@Transactional

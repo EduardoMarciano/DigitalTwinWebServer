@@ -12,6 +12,22 @@ tags:
     description: Operations related to article tags.
 paths:
   /tags:
+    get:
+      tags:
+        - Tags
+      summary: Lists tags with pagination
+      operationId: getTags
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+        - $ref: "#/components/parameters/Sort"
+      responses:
+        "200":
+          description: Tag page returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagPageResponse"
     post:
       tags:
         - Tags
@@ -38,33 +54,6 @@ paths:
           description: Malformed or missing request body.
         "500":
           description: Tag persistence failed because a database constraint was violated.
-  /tags/{id}/articles:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: Tag identifier.
-        schema:
-          type: integer
-          format: int64
-    get:
-      tags:
-        - Tags
-      summary: Lists the articles linked to a tag
-      operationId: findTagArticles
-      responses:
-        "200":
-          description: Tag returned with the identifiers of its linked articles.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TagResponse"
-        "404":
-          description: Tag not found.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
   /tags/{id}:
     parameters:
       - name: id
@@ -109,6 +98,33 @@ paths:
         "500":
           description: Tag update failed because a database constraint was violated.
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Zero-based page index.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Number of tags per page.
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field and direction in field,direction format.
+      schema:
+        type: string
+      example: "name,asc"
   schemas:
     ApiErrorResponse:
       type: object
@@ -134,7 +150,6 @@ components:
       required:
         - id
         - name
-        - articlesIds
       properties:
         id:
           type: integer
@@ -143,11 +158,41 @@ components:
         name:
           type: string
           example: "analysis-0001"
-        articlesIds:
+    TagPageResponse:
+      type: object
+      required:
+        - content
+        - totalElements
+        - totalPages
+        - size
+        - number
+        - first
+        - last
+        - empty
+      properties:
+        content:
           type: array
-          uniqueItems: true
-          description: Identifiers of the articles currently linked to the tag.
           items:
-            type: integer
-            format: int64
-          example: [10, 11]
+            $ref: "#/components/schemas/TagResponse"
+        totalElements:
+          type: integer
+          format: int64
+          example: 1000
+        totalPages:
+          type: integer
+          example: 10
+        size:
+          type: integer
+          example: 100
+        number:
+          type: integer
+          example: 0
+        first:
+          type: boolean
+          example: true
+        last:
+          type: boolean
+          example: false
+        empty:
+          type: boolean
+          example: false

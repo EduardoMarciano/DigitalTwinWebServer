@@ -1,8 +1,16 @@
+import argparse
+import json
 import random
 from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from utils.constants import (
+    DURATION_SECONDS_BY_SUFFIX,
+    EVENT_PREFIX,
     INITIAL_ARTICLES_PER_AUTHOR,
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
@@ -16,11 +24,72 @@ from utils.constants import (
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
     RANDOM_SEED,
+    SCENARIO_GROUPS,
+    SCENARIO_GROUP_LIMITS,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
 from utils.functions import Utils
+
+
+class TestSharedRuntimeUtilities:
+    @pytest.mark.parametrize("value", ["0", "01", "-1", "1.5", "value"])
+    def test_rejects_non_positive_integers(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            Utils.positive_integer(value)
+
+    @pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "value"])
+    def test_rejects_non_positive_finite_numbers(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            Utils.positive_float(value)
+
+    def test_parses_shared_command_line_values(self) -> None:
+        assert Utils.positive_integer("12") == 12
+        assert Utils.positive_float("1.5") == 1.5
+        assert Utils.duration("5m") == "5m"
+        assert Utils.duration_seconds("5m") == 300
+        assert DURATION_SECONDS_BY_SUFFIX == {"s": 1, "m": 60, "h": 3600}
+
+    @pytest.mark.parametrize("value", ["0s", "01m", "5", "5d", "value"])
+    def test_rejects_invalid_durations(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            Utils.duration(value)
+
+    def test_formats_numbers_and_experiment_identifiers(self) -> None:
+        assert Utils.format_number(2.0) == "2"
+        assert Utils.format_number(2.5) == "2.5"
+        assert Utils.parse_experiment_id("experiment_12") == "experiment_12"
+        with pytest.raises(argparse.ArgumentTypeError):
+            Utils.parse_experiment_id("experiment_0")
+
+    def test_formats_utc_timestamps(self) -> None:
+        timestamp = datetime(2026, 8, 23, 12, 30, tzinfo=timezone.utc)
+
+        assert Utils.utc_timestamp(timestamp) == "2026-08-23T12:30:00Z"
+        assert Utils.utc_now().tzinfo is not None
+
+    def test_writes_strict_utf8_json(self, tmp_path: Path) -> None:
+        path = tmp_path / "document.json"
+
+        Utils.write_json(path, {"message": "ação", "value": 1})
+
+        assert json.loads(path.read_text(encoding="utf-8")) == {
+            "message": "ação",
+            "value": 1,
+        }
+        assert path.read_text(encoding="utf-8").endswith("\n")
+        with pytest.raises(ValueError):
+            Utils.write_json(path, {"value": float("nan")})
+
+    def test_exposes_shared_event_and_scenario_vocabulary(self) -> None:
+        assert EVENT_PREFIX == "DIGITAL_TWIN_EVENT "
+        assert SCENARIO_GROUPS == {
+            "r": "regular",
+            "g": "generalization",
+            "e": "extrapolation",
+        }
+        assert SCENARIO_GROUP_LIMITS == {"r": 30, "g": 6, "e": 4}
 
 
 class TestDeterministicIdentifiers:

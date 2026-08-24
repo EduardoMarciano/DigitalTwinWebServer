@@ -30,8 +30,10 @@ from machineLearning.configuration import (
 )
 from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
 from machineLearning.split_protocol import regular_split
+from utils.constants import REGULAR_SPLITS, SCENARIO_GROUPS
+from utils.functions import Utils
 
-EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
+parse_experiment_id = Utils.parse_experiment_id
 
 RUN_DIRECTORY_PATTERN = re.compile(
     r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
@@ -67,12 +69,6 @@ REQUEST_LOG_FIELDS = {
     "upstream_address",
 }
 
-SCENARIO_GROUPS = {
-    "r": "regular",
-    "g": "generalization",
-    "e": "extrapolation",
-}
-
 
 class DatasetError(RuntimeError):
     pass
@@ -84,12 +80,6 @@ class ArgumentParser(argparse.ArgumentParser):
         print(f"{self.prog}: error: {message}", file=sys.stderr)
         print(f"Example: .venv/bin/python {self.prog} experiment_1", file=sys.stderr)
         self.exit(2)
-
-
-def parse_experiment_id(value: str) -> str:
-    if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must use the experiment_N format")
-    return value
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -279,11 +269,7 @@ def group_by_window(
 
 
 def iso_timestamp(timestamp: float) -> str:
-    return (
-        datetime.fromtimestamp(timestamp, timezone.utc)
-        .isoformat()
-        .replace("+00:00", "Z")
-    )
+    return Utils.utc_timestamp(datetime.fromtimestamp(timestamp, timezone.utc))
 
 
 def average(values: list[float]) -> float:
@@ -454,6 +440,11 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
         raise DatasetError(
             "execution_number is inconsistent between directory and metadata"
         )
+    recorded_regular_split = metadata.get("regular_split")
+    if scenario_id.startswith("r_") and recorded_regular_split not in REGULAR_SPLITS:
+        raise DatasetError(
+            "regular_split must be recorded as train, validation, or test"
+        )
 
     start = datetime.fromisoformat(
         str(load["started_at"]).replace("Z", "+00:00")
@@ -530,6 +521,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "run_id": run_directory.name,
                 "scenario_id": scenario_id,
                 "execution_number": execution_number,
+                "_regular_split": recorded_regular_split,
                 "window_index": index,
                 "window_start_timestamp": iso_timestamp(window_start),
                 "window_end_timestamp": iso_timestamp(window_start + WINDOW_SECONDS),
@@ -587,7 +579,12 @@ def split_regular_rows(
         run_id = str(row["run_id"])
         scenario_id = str(row["scenario_id"])
         execution_number = int(row["execution_number"])
-        group = f"regular_{regular_split(scenario_id, execution_number)}"
+        split = row.get("_regular_split")
+        if split is None:
+            split = regular_split(scenario_id, execution_number)
+        if split not in REGULAR_SPLITS:
+            raise DatasetError(f"Invalid recorded regular split: {split}")
+        group = f"regular_{split}"
         metadata = (scenario_id, execution_number)
         previous_metadata = run_metadata.setdefault(run_id, metadata)
         if previous_metadata != metadata:
@@ -663,7 +660,7 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     if legacy_regular_path.exists():
         legacy_regular_path.unlink()
     manifest = {
-        "schema_version": 9,
+        "schema_version": 10,
         "experiment_id": experiment_id,
         "window_seconds": WINDOW_SECONDS,
         "scenario_order": {
@@ -671,6 +668,11 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
         },
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "datasets": datasets,
+        "regular_split": {
+            "source": "metadata.json:regular_split",
+            "unit": "complete_run_id",
+            "overlap_policy": "forbidden",
+        },
         "features": STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS,
         "targets": TARGET_COLUMNS,
         "replica_aggregation": {

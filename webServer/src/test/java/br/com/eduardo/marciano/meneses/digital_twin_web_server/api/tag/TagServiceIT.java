@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.HashSet;
@@ -60,7 +63,6 @@ class TagServiceIT {
 
 		assertThat(response.id()).isNotNull();
 		assertThat(response.name()).isEqualTo("spring-boot");
-		assertThat(response.articlesIds()).isEmpty();
 		assertThat(this.tagRepository.findById(response.id())).get().extracting(Tag::getName).isEqualTo("spring-boot");
 	}
 
@@ -87,22 +89,21 @@ class TagServiceIT {
 	}
 
 	@Test
-	void listsArticleIdsLinkedToTag() {
-		Author author = this.authorRepository.save(
-				new Author(null, "Eduardo", "eduardo@example.com"));
-		Tag tag = this.tagRepository.save(new Tag(null, "spring-boot"));
-		Article article = this.articleRepository.save(this.article(
-				"first", author, new HashSet<>(Set.of(tag))));
+	void listsTagsWithPagination() {
+		Tag first = this.tagRepository.save(new Tag(null, "first-tag"));
+		Tag second = this.tagRepository.save(new Tag(null, "second-tag"));
 
-		TagResponse response = this.tagService.findArticlesByTagId(tag.getId());
+		Page<TagResponse> response = this.tagService.findAll(
+				PageRequest.of(0, 1, Sort.by("id")));
 
-		assertThat(response.id()).isEqualTo(tag.getId());
-		assertThat(response.name()).isEqualTo("spring-boot");
-		assertThat(response.articlesIds()).containsExactly(article.getId());
+		assertThat(response.getContent()).containsExactly(new TagResponse(first.getId(), "first-tag"));
+		assertThat(response.getTotalElements()).isEqualTo(2);
+		assertThat(response.getTotalPages()).isEqualTo(2);
+		assertThat(second.getId()).isGreaterThan(first.getId());
 	}
 
 	@Test
-	void updatesOnlyTagNameAndPreservesArticleIds() {
+	void updatesOnlyTagNameAndPreservesArticleAssociation() {
 		Author author = this.authorRepository.save(
 				new Author(null, "Eduardo", "eduardo@example.com"));
 		Tag tag = this.tagRepository.save(new Tag(null, "spring-boot"));
@@ -115,13 +116,17 @@ class TagServiceIT {
 		Long updatedVersion = this.tagRepository.findById(tag.getId()).orElseThrow().getVersion();
 
 		assertThat(response.name()).isEqualTo("analysis-0001");
-		assertThat(response.articlesIds()).containsExactly(article.getId());
 		assertThat(initialVersion).isZero();
 		assertThat(updatedVersion).isEqualTo(1L);
 		assertThat(this.tagRepository.findById(tag.getId()))
 				.get()
 				.extracting(Tag::getName)
 				.isEqualTo("analysis-0001");
+		assertThat(this.jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM article_tags WHERE article_id = ? AND tag_id = ?",
+				Integer.class,
+				article.getId(),
+				tag.getId())).isEqualTo(1);
 	}
 
 	@Test
@@ -149,9 +154,6 @@ class TagServiceIT {
 
 	@Test
 	void reportsUnknownTagIdentifier() {
-		assertThatThrownBy(() -> this.tagService.findArticlesByTagId(999L))
-				.isInstanceOf(jakarta.persistence.EntityNotFoundException.class)
-				.hasMessage("Tag not found: 999");
 		assertThatThrownBy(() -> this.tagService.update(
 				999L, new TagRequest(null, "analysis-0999")))
 				.isInstanceOf(jakarta.persistence.EntityNotFoundException.class)

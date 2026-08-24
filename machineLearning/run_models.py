@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 from time import perf_counter
@@ -32,8 +31,9 @@ from machineLearning.results import (
     save_results,
     utc_now,
 )
+from utils.functions import Utils
 
-EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
+parse_experiment_id = Utils.parse_experiment_id
 MODEL_CLASSES = [
     PersistenceModel,
     MovingAverageModel,
@@ -46,12 +46,6 @@ MODEL_CLASSES = [
     RandomForestModel,
     XGBoostModel,
 ]
-
-
-def parse_experiment_id(value: str) -> str:
-    if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must use the experiment_N format")
-    return value
 
 
 def parse_arguments() -> argparse.Namespace:

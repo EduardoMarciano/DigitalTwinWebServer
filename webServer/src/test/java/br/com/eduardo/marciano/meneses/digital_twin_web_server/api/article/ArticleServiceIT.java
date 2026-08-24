@@ -85,9 +85,7 @@ class ArticleServiceIT {
 		assertThat(created.createdAt()).isNotNull();
 		assertThat(created.authorId()).isEqualTo(this.author.getId());
 		assertThat(created.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
-		assertThat(found.tags())
-				.flatExtracting(tag -> tag.articlesIds())
-				.containsExactly(created.id());
+		assertThat(found.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
 		assertThat(listed.getContent()).containsExactly(found);
 		assertThat(searched.getContent()).containsExactly(found);
 	}
@@ -168,7 +166,7 @@ class ArticleServiceIT {
 	}
 
 	@Test
-	void fetchesArticleTagsAndTagArticlesInOneBatchEach() {
+	void fetchesArticleTagsInOneBatch() {
 		this.articleService.create(this.request(null, "first-batched-article"));
 		this.articleService.create(this.request(null, "second-batched-article"));
 		this.articleService.create(this.request(null, "third-batched-article"));
@@ -181,7 +179,7 @@ class ArticleServiceIT {
 				this.articleService.findAll(PageRequest.of(0, 10));
 
 		assertThat(page).hasSize(3);
-		assertThat(statistics.getCollectionFetchCount()).isEqualTo(2);
+		assertThat(statistics.getCollectionFetchCount()).isEqualTo(1);
 	}
 
 	private ArticleRequest request(Long id, String slug) {

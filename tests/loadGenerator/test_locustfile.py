@@ -11,10 +11,8 @@ from unittest.mock import MagicMock
 import pytest
 from utils.constants import (
     INITIAL_AUTHOR_COUNT,
-    INITIAL_TAG_COUNT,
     LOREM_WORDS,
     PARAGRAPH_SEPARATOR,
-    TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
@@ -67,7 +65,7 @@ BEHAVIOURS = (
     "search_articles",
     "manage_own_article",
     "interact_with_comments",
-    "manage_tag_articles",
+    "browse_articles_by_tag",
 )
 
 
@@ -445,7 +443,7 @@ class TestSearchBehaviour:
 
         shapes = {tuple(sorted(user.search_filter().keys())) for _ in range(200)}
 
-        assert shapes == {("author",), ("tags",), ("title",)}
+        assert shapes == {("author",), ("title",)}
 
     def test_draws_an_author_from_the_complete_initial_dataset(
         self, monkeypatch
@@ -460,23 +458,12 @@ class TestSearchBehaviour:
         assert search_filter == {"author": {"id": 731}}
         randint.assert_called_once_with(1, INITIAL_AUTHOR_COUNT)
 
-    def test_draws_a_tag_from_the_complete_initial_dataset(self, monkeypatch) -> None:
-        user = build_user(tag_ids=[1, 2, 3, 4, 5])
-        randint = MagicMock(return_value=846)
-        monkeypatch.setattr(locustfile.random, "choice", lambda values: "tag")
-        monkeypatch.setattr(locustfile.random, "randint", randint)
-
-        search_filter = user.search_filter()
-
-        assert search_filter == {"tags": [{"id": 846}]}
-        randint.assert_called_once_with(1, INITIAL_TAG_COUNT)
-
     def test_can_use_every_configured_title_theme(self, monkeypatch) -> None:
         user = build_user()
         themes = iter(TITLE_FRAGMENTS)
 
         def choose(values):
-            if values == ("author", "tag", "title"):
+            if values == ("author", "title"):
                 return "title"
             return next(themes)
 
@@ -505,45 +492,52 @@ class TestSearchBehaviour:
         assert updated.client.payloads[0]["title"].startswith("Data Structures ")
 
 
-class TestManageTagArticlesBehaviour:
-    def test_reads_a_user_tag_then_renames_it(self) -> None:
+class TestBrowseArticlesByTagBehaviour:
+    def test_lists_tags_then_searches_articles_by_the_selected_tag(
+        self, monkeypatch
+    ) -> None:
         responses = {
-            "GET /tags/{id}/articles": {
+            "GET /tags": {
                 "body": {
-                    "id": 10,
-                    "name": "discussion-0010",
-                    "articlesIds": [21, 22],
+                    "content": [
+                        {"id": 10, "name": "discussion-0010"},
+                    ]
                 }
             }
         }
         user = build_user(responses, tag_ids=[10])
+        monkeypatch.setattr(locustfile, "random_page_size", lambda: 10)
 
-        user.manage_tag_articles()
+        user.browse_articles_by_tag()
 
         assert user.client.names() == [
-            "GET /tags/{id}/articles",
-            "PATCH /tags/{id}",
+            "GET /tags",
+            "POST /articles/search",
         ]
-        assert user.client.calls[0][1] == "/tags/10/articles"
-        assert user.client.calls[1][1] == "/tags/10"
-        payload = user.client.payloads[1]
-        assert payload["name"] != "discussion-0010"
-        assert payload["name"].endswith("-0010")
-        assert payload["name"].removesuffix("-0010") in TAG_NAME_FRAGMENTS
+        assert user.client.calls[0][1] == "/tags"
+        assert user.client.query[0] == {"page": 0, "size": 10}
+        assert user.client.calls[1][1] == "/articles/search"
+        assert user.client.query[1] == {"page": 0, "size": 10}
+        assert user.client.payloads[1] == {"tags": [{"id": 10}]}
 
-    def test_skips_the_patch_when_article_ids_are_missing(self) -> None:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {},
+            {"content": []},
+            {"content": [{"name": "discussion-0010"}]},
+            {"content": [{"id": "10", "name": "discussion-0010"}]},
+        ],
+    )
+    def test_skips_the_search_when_the_tag_cannot_be_selected(self, body) -> None:
         user = build_user(
-            {
-                "GET /tags/{id}/articles": {
-                    "body": {"id": 10, "name": "discussion-0010"}
-                }
-            },
+            {"GET /tags": {"body": body}},
             tag_ids=[10],
         )
 
-        user.manage_tag_articles()
+        user.browse_articles_by_tag()
 
-        assert user.client.names() == ["GET /tags/{id}/articles"]
+        assert user.client.names() == ["GET /tags"]
 
 
 class TestManageArticleBehaviour:

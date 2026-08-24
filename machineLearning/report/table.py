@@ -11,10 +11,14 @@ import pandas as pd
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from machineLearning.configuration import TARGET_COLUMNS
+from machineLearning.configuration import (
+    LOOKBACK_WINDOWS,
+    TARGET_COLUMNS,
+    WINDOW_SECONDS,
+)
 
 GROUPS = ("regular_test", "generalization", "extrapolation")
-LOOKBACKS = (5, 10, 20, 40, 80)
+LOOKBACKS = tuple(lookback * WINDOW_SECONDS for lookback in LOOKBACK_WINDOWS)
 LABELS = {
     "cpu_usage_percent_avg_t_plus_1": "CPU",
     "memory_usage_bytes_avg_t_plus_1": "Memory",

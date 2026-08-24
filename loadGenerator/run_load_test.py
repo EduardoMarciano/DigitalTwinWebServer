@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import argparse
-import math
-import re
 import subprocess
 import sys
 from pathlib import Path
 
-DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from utils.functions import Utils
+
+positive_float = Utils.positive_float
+positive_integer = Utils.positive_integer
+duration = Utils.duration
+format_number = Utils.format_number
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -18,32 +24,6 @@ class ArgumentParser(argparse.ArgumentParser):
         print(f"{self.prog}: error: {message}", file=sys.stderr)
         print(f"Example3: python {self.prog} 10 2 5m 1", file=sys.stderr)
         self.exit(2)
-
-
-def positive_float(value: str) -> float:
-    try:
-        parsed_value = float(value)
-    except ValueError as error:
-        raise argparse.ArgumentTypeError(
-            "must be a number greater than zero"
-        ) from error
-    if not math.isfinite(parsed_value) or parsed_value <= 0:
-        raise argparse.ArgumentTypeError("must be a number greater than zero")
-    return parsed_value
-
-
-def positive_integer(value: str) -> int:
-    if not value.isdigit() or value.startswith("0"):
-        raise argparse.ArgumentTypeError("must be a positive integer")
-    return int(value)
-
-
-def duration(value: str) -> str:
-    if DURATION_PATTERN.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError(
-            "must be a positive value followed by s, m, or h"
-        )
-    return value
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -68,10 +48,6 @@ def parse_arguments() -> argparse.Namespace:
         help="Reset Locust statistics after this warm-up interval.",
     )
     return parser.parse_args()
-
-
-def format_number(value: float) -> str:
-    return str(int(value)) if value.is_integer() else str(value)
 
 
 def run_load_test(arguments: argparse.Namespace) -> None:

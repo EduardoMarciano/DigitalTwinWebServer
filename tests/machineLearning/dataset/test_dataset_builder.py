@@ -51,6 +51,7 @@ def create_raw_execution(
     execution_number: int = 1,
     replicas: int = 1,
     cache_enabled: bool = True,
+    recorded_regular_split: str | None = None,
 ) -> str:
     experiment_id = "experiment_1"
     run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
@@ -69,6 +70,10 @@ def create_raw_execution(
         [timestamp, str(100 + index)] for index, timestamp in enumerate(timestamps)
     ]
 
+    if recorded_regular_split is None and group == "regular":
+        recorded_regular_split = dataset_builder.regular_split(
+            scenario_id, execution_number
+        )
     (run_directory / "metadata.json").write_text(
         json.dumps(
             {
@@ -76,6 +81,7 @@ def create_raw_execution(
                 "run_id": run_id,
                 "scenario_id": scenario_id,
                 "execution_number": execution_number,
+                "regular_split": recorded_regular_split,
                 "load": {
                     "started_at": datetime.fromtimestamp(
                         start, timezone.utc
@@ -178,7 +184,7 @@ class TestDatasetBuilder:
         assert not (output_directory / "generalization.csv").exists()
         assert not (output_directory / "extrapolation.csv").exists()
         assert list(manifest["datasets"]) == ["regular_train"]
-        assert manifest["schema_version"] == 9
+        assert manifest["schema_version"] == 10
         assert manifest["experiment_id"] == "experiment_1"
         assert manifest["features"][:4] == [
             "cpu_limit_cores",
@@ -205,6 +211,11 @@ class TestDatasetBuilder:
             "standard_deviation": "population",
             "empty_window_values": 0,
         }
+        assert manifest["regular_split"] == {
+            "source": "metadata.json:regular_split",
+            "unit": "complete_run_id",
+            "overlap_policy": "forbidden",
+        }
 
     def test_removes_a_stale_dataset_when_the_group_has_no_executions(
         self, tmp_path: Path
@@ -222,6 +233,28 @@ class TestDatasetBuilder:
         assert not stale_dataset.exists()
         assert not legacy_regular.exists()
 
+    def test_preserves_the_split_recorded_by_an_older_execution(
+        self, tmp_path: Path
+    ) -> None:
+        run_id = create_raw_execution(
+            tmp_path,
+            "regular",
+            "r_01",
+            execution_number=2,
+            recorded_regular_split="validation",
+        )
+
+        output_directory = build_dataset("experiment_1", tmp_path)
+        manifest = json.loads(
+            (output_directory / "manifest.json").read_text(encoding="utf-8")
+        )
+
+        assert not (output_directory / "regular_train.csv").exists()
+        assert (output_directory / "regular_validation.csv").is_file()
+        assert manifest["datasets"]["regular_validation"]["included_executions"] == [
+            run_id
+        ]
+
     def test_builds_one_dataset_for_each_experimental_group(
         self, tmp_path: Path
     ) -> None:
@@ -231,8 +264,8 @@ class TestDatasetBuilder:
             )
             for execution_number, split in (
                 (1, "train"),
-                (2, "validation"),
-                (3, "test"),
+                (3, "validation"),
+                (6, "test"),
             )
         }
         external_runs = {
@@ -422,7 +455,7 @@ class TestDatasetBuilder:
 
     def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
         for scenario_id in ("r_01", "r_20", "r_15"):
-            for execution_number in (3, 1, 2):
+            for execution_number in (8, 3, 1, 6, 2, 7, 5, 4):
                 create_raw_execution(tmp_path, "regular", scenario_id, execution_number)
 
         output_directory = build_dataset("experiment_1", tmp_path)
@@ -431,7 +464,16 @@ class TestDatasetBuilder:
             ordered_runs = regular.drop_duplicates("run_id")[
                 ["scenario_id", "execution_number"]
             ]
-            assert ordered_runs["scenario_id"].tolist() == ["r_20", "r_15", "r_01"]
+            expected_execution_numbers = {
+                "train": [1, 2, 4, 5, 7, 8],
+                "validation": [3],
+                "test": [6],
+            }[split]
+            assert ordered_runs.to_records(index=False).tolist() == [
+                (scenario_id, execution_number)
+                for scenario_id in ("r_20", "r_15", "r_01")
+                for execution_number in expected_execution_numbers
+            ]
             assert all(
                 dataset_builder.regular_split(scenario_id, execution_number) == split
                 for scenario_id, execution_number in ordered_runs.to_records(
