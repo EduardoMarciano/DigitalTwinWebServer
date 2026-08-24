@@ -40,12 +40,23 @@ OUTPUT_DIRECTORY = (
 
 
 def timestamp(offset_seconds: int) -> str:
+    """Format a deterministic seed timestamp.
+
+    :param offset_seconds: Duration in seconds for the offset.
+    :return: str produced by the operation.
+    """
     return (BASE_TIMESTAMP + timedelta(seconds=offset_seconds)).strftime(
         "%Y-%m-%d %H:%M:%S"
     )
 
 
 def write_csv(filename: str, headers: tuple[str, ...], rows) -> int:
+    """
+    :param filename: Filename used by the operation.
+    :param headers: Headers used by the operation.
+    :param rows: Rows to transform or write.
+    :return: int produced by the operation.
+    """
     path = OUTPUT_DIRECTORY / filename
     count = 0
     with path.open("w", encoding="utf-8", newline="") as csv_file:
@@ -58,6 +69,9 @@ def write_csv(filename: str, headers: tuple[str, ...], rows) -> int:
 
 
 def author_rows():
+    """
+    :return: Iterator of generated records.
+    """
     for author_id in range(1, INITIAL_AUTHOR_COUNT + 1):
         created_at = timestamp(author_id)
         yield (
@@ -70,11 +84,17 @@ def author_rows():
 
 
 def tag_rows():
+    """
+    :return: Iterator of generated records.
+    """
     for tag_id in range(1, INITIAL_TAG_COUNT + 1):
         yield tag_id, Utils.initial_tag_name(tag_id)
 
 
 def article_rows():
+    """
+    :return: Iterator of generated records.
+    """
     generator = random.Random(RANDOM_SEED)
     for author_id in range(1, INITIAL_AUTHOR_COUNT + 1):
         for article_index in range(1, INITIAL_ARTICLES_PER_AUTHOR + 1):
@@ -94,6 +114,9 @@ def article_rows():
 
 
 def article_tag_rows():
+    """
+    :return: Iterator of generated records.
+    """
     generator = random.Random(RANDOM_SEED)
     for author_id in range(1, INITIAL_AUTHOR_COUNT + 1):
         palette = Utils.initial_tag_ids(author_id)
@@ -105,6 +128,9 @@ def article_tag_rows():
 
 
 def comment_rows():
+    """
+    :return: Iterator of generated records.
+    """
     comment_timestamp_offset = INITIAL_AUTHOR_COUNT + ARTICLE_COUNT
     for author_id in range(1, INITIAL_AUTHOR_COUNT + 1):
         for article_index in range(1, INITIAL_ARTICLES_PER_AUTHOR + 1):
@@ -123,6 +149,10 @@ def comment_rows():
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
     counts = {
         "authors": write_csv(

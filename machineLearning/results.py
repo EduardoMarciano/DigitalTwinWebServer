@@ -19,6 +19,11 @@ write_json = Utils.write_json
 
 
 def create_results_directory(root: Path, experiment_id: str) -> tuple[str, Path]:
+    """
+    :param root: Root used by the operation.
+    :param experiment_id: Experiment identifier.
+    :return: tuple[str, Path] produced by the operation.
+    """
     training_id = datetime.now(timezone.utc).strftime("%Y_%m_%d_%H_%M_%S_%f_utc")
     directory = root / experiment_id / training_id
     directory.mkdir(parents=True, exist_ok=False)
@@ -30,6 +35,13 @@ def _metrics(
     predicted: np.ndarray,
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS),
 ) -> dict[str, dict[str, float | None]]:
+    """Calculate regression metrics for each prediction target.
+
+    :param actual: Actual target values.
+    :param predicted: Predicted target values.
+    :param target_names: Target names used by the operation.
+    :return: dict[str, dict[str, float | None]] produced by the operation.
+    """
     metrics: dict[str, dict[str, float | None]] = {}
     for column_index, target in enumerate(target_names):
         target_actual = actual[:, column_index]
@@ -55,6 +67,14 @@ def save_results(
     predictions: np.ndarray,
     duration_seconds: float,
 ) -> dict[str, Any]:
+    """
+    :param results_directory: Directory containing the results.
+    :param dataset: Dataset used by the model.
+    :param model: Model used by the operation.
+    :param predictions: Predictions used by the operation.
+    :param duration_seconds: Duration in seconds for the duration.
+    :return: dict[str, Any] produced by the operation.
+    """
     if predictions.shape != dataset.targets.shape:
         raise ValueError(
             f"{model.name} returned predictions with shape {predictions.shape}; "
@@ -123,6 +143,11 @@ def save_experiment_summary(
     manifest: dict[str, Any],
     summaries: list[dict[str, Any]],
 ) -> None:
+    """
+    :param results_directory: Directory containing the results.
+    :param manifest: Manifest used by the operation.
+    :param summaries: Summaries used by the operation.
+    """
     write_json(results_directory / "run_manifest.json", manifest)
     write_json(results_directory / "summary.json", {"results": summaries})
 

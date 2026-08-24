@@ -20,7 +20,12 @@ SCENARIO_ORDER_BY_GROUP = {
 
 
 def scenario_order(group: str, combine_external: bool = False) -> tuple[str, ...]:
-    """Return the selected order, optionally combining both external groups."""
+    """Return the selected order, optionally combining both external groups.
+
+    :param group: Dataset group name.
+    :param combine_external: Combine external used by the operation.
+    :return: tuple[str, ...] produced by the operation.
+    """
     if combine_external:
         if group != "external":
             raise ValueError("combine_external requires group='external'")
@@ -34,7 +39,12 @@ def scenario_order(group: str, combine_external: bool = False) -> tuple[str, ...
 def order_dataset_rows(
     rows: Sequence[dict[str, Any]], group: str
 ) -> list[dict[str, Any]]:
-    """Keep runs indivisible and order them by scenario, execution, then window."""
+    """Keep runs indivisible and order them by scenario, execution, then window.
+
+    :param rows: Rows to transform or write.
+    :param group: Dataset group name.
+    :return: list[dict[str, Any]] produced by the operation.
+    """
     positions = {
         scenario_id: index for index, scenario_id in enumerate(scenario_order(group))
     }

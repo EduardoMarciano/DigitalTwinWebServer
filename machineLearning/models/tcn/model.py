@@ -36,6 +36,20 @@ class TCNModel(TemporalNeuralModel):
         patience: int = 15,
         random_state: int = RANDOM_SEED,
     ) -> None:
+        """
+        :param filters: Filters used by the operation.
+        :param kernel_size: Kernel size used by the operation.
+        :param dilations: Dilations used by the operation.
+        :param stacks: Stacks used by the operation.
+        :param dropout: Dropout used by the operation.
+        :param dense_units: Dense units used by the operation.
+        :param activation: Activation used by the operation.
+        :param learning_rate: Optimizer learning rate.
+        :param epochs: Maximum training epochs.
+        :param batch_size: Training batch size.
+        :param patience: Early-stopping patience in epochs.
+        :param random_state: Deterministic initialization seed.
+        """
         if filters <= 0:
             raise ValueError("TCN filters must be greater than zero")
         if kernel_size <= 0:
@@ -62,6 +76,10 @@ class TCNModel(TemporalNeuralModel):
         )
 
     def _temporal_layer(self, inputs: keras.KerasTensor) -> keras.KerasTensor:
+        """
+        :param inputs: Input tensor.
+        :return: keras.KerasTensor produced by the operation.
+        """
         return TCN(
             nb_filters=self.filters,
             kernel_size=self.kernel_size,
@@ -79,9 +97,15 @@ class TCNModel(TemporalNeuralModel):
 
     @classmethod
     def _keras_custom_objects(cls) -> dict[str, object]:
+        """
+        :return: dict[str, object] produced by the operation.
+        """
         return {"TCN": TCN}
 
     def _architecture_parameters(self) -> dict[str, object]:
+        """
+        :return: dict[str, object] produced by the operation.
+        """
         return {
             "temporal_layer": "TCN",
             "keras_tcn_version": keras_tcn_version,

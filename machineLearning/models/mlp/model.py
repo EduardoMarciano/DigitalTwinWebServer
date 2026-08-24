@@ -40,6 +40,15 @@ class MLPModel:
         patience: int = 15,
         random_state: int = RANDOM_SEED,
     ) -> None:
+        """
+        :param hidden_layer_sizes: Hidden layer sizes used by the operation.
+        :param activation: Activation used by the operation.
+        :param learning_rate: Optimizer learning rate.
+        :param epochs: Maximum training epochs.
+        :param batch_size: Training batch size.
+        :param patience: Early-stopping patience in epochs.
+        :param random_state: Deterministic initialization seed.
+        """
         if not hidden_layer_sizes or any(size <= 0 for size in hidden_layer_sizes):
             raise ValueError("MLP hidden layers must contain positive sizes")
         if not math.isfinite(learning_rate) or learning_rate <= 0:
@@ -74,6 +83,12 @@ class MLPModel:
         self._stopped_early = False
 
     def _build_model(self, feature_count: int, target_count: int) -> keras.Model:
+        """Build the feed-forward neural-network model.
+
+        :param feature_count: Number of input features.
+        :param target_count: Number of prediction targets.
+        :return: keras.Model produced by the operation.
+        """
         keras.utils.set_random_seed(self.random_state)
         inputs = keras.Input(shape=(feature_count,), name="features")
         values = inputs
@@ -94,6 +109,11 @@ class MLPModel:
         dataset: WindowDataset,
         validation_dataset: WindowDataset | None = None,
     ) -> None:
+        """Train the feed-forward model on the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :param validation_dataset: Optional validation dataset.
+        """
         if dataset.sample_count == 0:
             raise ValueError("MLP requires at least one training sample")
         if (
@@ -146,6 +166,11 @@ class MLPModel:
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
+        """Generate predictions for the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
         dataset = require_prediction_input(dataset)
         if self._model is None or self._lookback_windows is None:
             raise RuntimeError("MLPModel must be trained before prediction")
@@ -162,6 +187,10 @@ class MLPModel:
         )
 
     def save_model(self, directory: Path) -> None:
+        """Save the trained model to the target directory.
+
+        :param directory: Input or output directory.
+        """
         if self._model is None or self._lookback_windows is None:
             raise RuntimeError("MLPModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
@@ -169,9 +198,18 @@ class MLPModel:
 
     @classmethod
     def load_model(cls, directory: Path) -> keras.Model:
+        """Load a trained model from the target directory.
+
+        :param directory: Input or output directory.
+        :return: keras.Model produced by the operation.
+        """
         return keras.models.load_model(directory / "mlp.keras")
 
     def parameters(self) -> dict[str, object]:
+        """Return the model configuration parameters.
+
+        :return: dict[str, object] produced by the operation.
+        """
         parameters: dict[str, object] = {
             "model": self.name,
             "library": "keras",

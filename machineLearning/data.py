@@ -54,6 +54,9 @@ class PredictionInput:
 
     @property
     def sample_count(self) -> int:
+        """
+        :return: int produced by the operation.
+        """
         return len(self.identifiers)
 
 
@@ -89,10 +92,16 @@ class WindowDataset:
 
     @property
     def sample_count(self) -> int:
+        """
+        :return: int produced by the operation.
+        """
         return len(self.identifiers)
 
     def prediction_input(self) -> PredictionInput:
-        """Return the features-only object accepted by model prediction methods."""
+        """Return the features-only object accepted by model prediction methods.
+
+        :return: PredictionInput produced by the operation.
+        """
         return PredictionInput(
             group=self.group,
             lookback_windows=self.lookback_windows,
@@ -108,7 +117,11 @@ class WindowDataset:
 
 
 def require_prediction_input(dataset: object) -> PredictionInput:
-    """Reject training/evaluation datasets that still expose ground-truth targets."""
+    """Reject training/evaluation datasets that still expose ground-truth targets.
+
+    :param dataset: Dataset used by the model.
+    :return: PredictionInput produced by the operation.
+    """
     if not isinstance(dataset, PredictionInput):
         raise TypeError("predict() requires a targets-free PredictionInput")
     return dataset
@@ -117,6 +130,12 @@ def require_prediction_input(dataset: object) -> PredictionInput:
 def _read_source_dataset(
     repository_directory: Path, experiment_id: str, group: str
 ) -> pd.DataFrame:
+    """
+    :param repository_directory: Repository root directory.
+    :param experiment_id: Experiment identifier.
+    :param group: Dataset group name.
+    :return: pd.DataFrame produced by the operation.
+    """
     dataset_directory = (
         repository_directory / "machineLearning" / "dataset" / experiment_id
     )
@@ -172,6 +191,12 @@ def _read_source_dataset(
 def _create_window_dataset(
     frame: pd.DataFrame, lookback_windows: int, group: str = "regular"
 ) -> WindowDataset:
+    """
+    :param frame: Input pandas DataFrame.
+    :param lookback_windows: Number of lookback windows.
+    :param group: Dataset group name.
+    :return: WindowDataset produced by the operation.
+    """
     identifiers: list[dict[str, Any]] = []
     static_features: list[list[float]] = []
     state_sequences: list[list[list[float]]] = []
@@ -222,6 +247,11 @@ def _create_window_dataset(
 def load_window_datasets(
     repository_directory: Path, experiment_id: str
 ) -> dict[str, list[WindowDataset]]:
+    """
+    :param repository_directory: Repository root directory.
+    :param experiment_id: Experiment identifier.
+    :return: dict[str, list[WindowDataset]] produced by the operation.
+    """
     manifest_path = (
         repository_directory
         / "machineLearning"
@@ -296,6 +326,11 @@ def load_window_datasets(
 def create_window_datasets(
     frame: pd.DataFrame, group: str = "regular"
 ) -> list[WindowDataset]:
+    """
+    :param frame: Input pandas DataFrame.
+    :param group: Dataset group name.
+    :return: list[WindowDataset] produced by the operation.
+    """
     return [
         _create_window_dataset(frame, lookback, group) for lookback in LOOKBACK_WINDOWS
     ]

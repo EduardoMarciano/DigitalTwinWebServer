@@ -35,6 +35,10 @@ class ScenarioError(ValueError):
 
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
+        """Report a command-line parsing error.
+
+        :param message: Error message to display.
+        """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
         print(f"Example: python3 {self.prog} r_03", file=sys.stderr)
@@ -42,6 +46,9 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = ArgumentParser(
         description="Start the web server using a versioned experimental scenario."
     )
@@ -60,6 +67,11 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def resolve_scenario_file(repository_dir: Path, scenario_id: str) -> Path:
+    """
+    :param repository_dir: Repository dir used by the operation.
+    :param scenario_id: Scenario identifier.
+    :return: Path produced by the operation.
+    """
     match = SCENARIO_ID_PATTERN.fullmatch(scenario_id)
     if match is None:
         raise ScenarioError(
@@ -80,6 +92,11 @@ def resolve_scenario_file(repository_dir: Path, scenario_id: str) -> Path:
 
 
 def require_mapping(value: Any, field: str) -> dict[str, Any]:
+    """
+    :param value: Value received from the caller.
+    :param field: Field used by the operation.
+    :return: dict[str, Any] produced by the operation.
+    """
     if not isinstance(value, dict):
         raise ScenarioError(f"Invalid scenario: {field} must be a mapping.")
     return value
@@ -88,6 +105,11 @@ def require_mapping(value: Any, field: str) -> dict[str, Any]:
 def load_scenario(
     scenario_file: Path, requested_scenario_id: str
 ) -> tuple[float, int, int, bool]:
+    """
+    :param scenario_file: Scenario file used by the operation.
+    :param requested_scenario_id: Identifier of the requested scenario.
+    :return: tuple[float, int, int, bool] produced by the operation.
+    """
     try:
         document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
@@ -143,6 +165,10 @@ def load_scenario(
 
 
 def format_memory_limit(memory_limit: int) -> str:
+    """
+    :param memory_limit: Memory limit in bytes.
+    :return: str produced by the operation.
+    """
     bytes_per_mb = 1024 * 1024
     bytes_per_gb = 1024 * bytes_per_mb
     if memory_limit >= bytes_per_gb:
@@ -155,7 +181,11 @@ def format_memory_limit(memory_limit: int) -> str:
 
 
 def cache_entries_for_memory(memory_limit: int) -> dict[str, int]:
-    """Return the entry capacity of every cache region for a memory limit."""
+    """Return the entry capacity of every cache region for a memory limit.
+
+    :param memory_limit: Memory limit in bytes.
+    :return: dict[str, int] produced by the operation.
+    """
     try:
         base_entries = CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES[memory_limit]
     except KeyError as error:
@@ -181,7 +211,11 @@ def cache_entries_for_memory(memory_limit: int) -> dict[str, int]:
 
 
 def cache_environment_variable(region: str) -> str:
-    """Return the Compose environment variable used by a cache region."""
+    """Return the Compose environment variable used by a cache region.
+
+    :param region: Cache region name.
+    :return: str produced by the operation.
+    """
     normalized_region = region.upper().replace("-", "_")
     return f"SCENARIO_CACHE_{normalized_region}_ENTRIES"
 
@@ -191,6 +225,11 @@ def run_scenario(
     enable_grafana: bool = False,
     request_log_directory: Path | None = None,
 ) -> None:
+    """
+    :param scenario_id: Scenario identifier.
+    :param enable_grafana: Enable grafana used by the operation.
+    :param request_log_directory: Directory containing the request log.
+    """
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
     scenario_file = resolve_scenario_file(repository_dir, scenario_id)
@@ -275,6 +314,10 @@ def run_scenario(
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     try:
         run_scenario(

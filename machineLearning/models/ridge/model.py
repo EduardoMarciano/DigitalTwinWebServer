@@ -24,6 +24,9 @@ class RidgeModel:
     name = "ridge"
 
     def __init__(self, alpha: float = 1.0) -> None:
+        """
+        :param alpha: Alpha used by the operation.
+        """
         if not np.isfinite(alpha) or alpha < 0:
             raise ValueError("Ridge alpha must be a finite non-negative number")
         self.alpha = float(alpha)
@@ -39,6 +42,10 @@ class RidgeModel:
         self._target_names: tuple[str, ...] = ()
 
     def train(self, dataset: WindowDataset) -> None:
+        """Train the ridge model on the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        """
         if dataset.sample_count == 0:
             raise ValueError("Ridge requires at least one training sample")
         if (
@@ -54,6 +61,11 @@ class RidgeModel:
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
+        """Generate predictions for the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
         dataset = require_prediction_input(dataset)
         if self._lookback_windows is None:
             raise RuntimeError("RidgeModel must be trained before prediction")
@@ -71,6 +83,10 @@ class RidgeModel:
         )
 
     def parameters(self) -> dict[str, object]:
+        """Return the model configuration parameters.
+
+        :return: dict[str, object] produced by the operation.
+        """
         parameters: dict[str, object] = {
             "model": self.name,
             "alpha": self.alpha,
@@ -95,6 +111,10 @@ class RidgeModel:
         return parameters
 
     def save_model(self, directory: Path) -> None:
+        """Save the trained model to the target directory.
+
+        :param directory: Input or output directory.
+        """
         if self._lookback_windows is None:
             raise RuntimeError("RidgeModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
@@ -102,6 +122,11 @@ class RidgeModel:
 
     @classmethod
     def load_model(cls, directory: Path) -> RidgeModel:
+        """Load a trained model from the target directory.
+
+        :param directory: Input or output directory.
+        :return: RidgeModel produced by the operation.
+        """
         model = joblib.load(directory / "ridge.joblib")
         if not isinstance(model, cls):
             raise ValueError("Artifact does not contain a RidgeModel")

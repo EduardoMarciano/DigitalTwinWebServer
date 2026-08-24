@@ -76,6 +76,10 @@ class DatasetError(RuntimeError):
 
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
+        """Report a command-line parsing error.
+
+        :param message: Error message to display.
+        """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
         print(f"Example: .venv/bin/python {self.prog} experiment_1", file=sys.stderr)
@@ -83,6 +87,9 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = ArgumentParser(
         description="Build a five-second window dataset from raw executions."
     )
@@ -95,6 +102,10 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def read_json(path: Path) -> dict[str, Any]:
+    """
+    :param path: Input or output path.
+    :return: dict[str, Any] produced by the operation.
+    """
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -105,6 +116,10 @@ def read_json(path: Path) -> dict[str, Any]:
 
 
 def read_scenario(path: Path) -> dict[str, Any]:
+    """
+    :param path: Input or output path.
+    :return: dict[str, Any] produced by the operation.
+    """
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
@@ -115,6 +130,10 @@ def read_scenario(path: Path) -> dict[str, Any]:
 
 
 def metric_series(path: Path) -> list[dict[str, Any]]:
+    """
+    :param path: Input or output path.
+    :return: list[dict[str, Any]] produced by the operation.
+    """
     document = read_json(path)
     response = document.get("response")
     if not isinstance(response, dict) or response.get("status") != "success":
@@ -129,6 +148,11 @@ def metric_series(path: Path) -> list[dict[str, Any]]:
 
 
 def _metric_samples(item: dict[str, Any], metric_name: str) -> dict[float, float]:
+    """
+    :param item: Item used by the operation.
+    :param metric_name: Metric name used by the operation.
+    :return: dict[float, float] produced by the operation.
+    """
     values = item.get("values")
     if not isinstance(values, list) or not values:
         raise DatasetError(f"{metric_name} series contain no valid samples")
@@ -156,6 +180,12 @@ def _metric_samples(item: dict[str, Any], metric_name: str) -> dict[float, float
 def _series_by_replica(
     series: list[dict[str, Any]], expected_replicas: int, metric_name: str
 ) -> dict[int, list[dict[str, Any]]]:
+    """
+    :param series: Series used by the operation.
+    :param expected_replicas: Expected replicas used by the operation.
+    :param metric_name: Metric name used by the operation.
+    :return: dict[int, list[dict[str, Any]]] produced by the operation.
+    """
     grouped: defaultdict[int, list[dict[str, Any]]] = defaultdict(list)
     for item in series:
         metric = item.get("metric")
@@ -186,6 +216,11 @@ def _series_by_replica(
 def _mean_complete_replica_samples(
     samples_by_replica: dict[int, dict[float, float]], metric_name: str
 ) -> dict[float, float]:
+    """
+    :param samples_by_replica: Samples by replica used by the operation.
+    :param metric_name: Metric name used by the operation.
+    :return: dict[float, float] produced by the operation.
+    """
     common_timestamps = set.intersection(
         *(set(samples) for samples in samples_by_replica.values())
     )
@@ -204,6 +239,11 @@ def _mean_complete_replica_samples(
 def mean_cpu_rates(
     series: list[dict[str, Any]], expected_replicas: int
 ) -> dict[float, float]:
+    """
+    :param series: Series used by the operation.
+    :param expected_replicas: Expected replicas used by the operation.
+    :return: dict[float, float] produced by the operation.
+    """
     grouped = _series_by_replica(series, expected_replicas, "CPU")
     rates_by_replica: dict[int, dict[float, float]] = {}
     for replica, replica_series in grouped.items():
@@ -244,6 +284,11 @@ def mean_cpu_rates(
 def mean_memory_usage(
     series: list[dict[str, Any]], expected_replicas: int
 ) -> dict[float, float]:
+    """
+    :param series: Series used by the operation.
+    :param expected_replicas: Expected replicas used by the operation.
+    :return: dict[float, float] produced by the operation.
+    """
     grouped = _series_by_replica(series, expected_replicas, "Memory")
     samples_by_replica: dict[int, dict[float, float]] = {}
     for replica, replica_series in grouped.items():
@@ -259,6 +304,12 @@ def mean_memory_usage(
 def group_by_window(
     samples: dict[float, float], start: float, end: float
 ) -> dict[int, list[float]]:
+    """
+    :param samples: Samples used by the operation.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :return: dict[int, list[float]] produced by the operation.
+    """
     windows: defaultdict[int, list[float]] = defaultdict(list)
     for timestamp, value in samples.items():
         if timestamp < start or timestamp >= end:
@@ -269,18 +320,38 @@ def group_by_window(
 
 
 def iso_timestamp(timestamp: float) -> str:
+    """
+    :param timestamp: Timestamp used by the operation.
+    :return: str produced by the operation.
+    """
     return Utils.utc_timestamp(datetime.fromtimestamp(timestamp, timezone.utc))
 
 
 def average(values: list[float]) -> float:
+    """Calculate the arithmetic mean of the supplied values.
+
+    :param values: Values used by the operation.
+    :return: float produced by the operation.
+    """
     return statistics.fmean(values)
 
 
 def standard_deviation(values: list[float]) -> float:
+    """
+    :param values: Values used by the operation.
+    :return: float produced by the operation.
+    """
     return statistics.pstdev(values) if len(values) > 1 else 0.0
 
 
 def _request_number(record: dict[str, Any], field: str, line: int, path: Path) -> float:
+    """
+    :param record: Record used by the operation.
+    :param field: Field used by the operation.
+    :param line: Line used by the operation.
+    :param path: Input or output path.
+    :return: float produced by the operation.
+    """
     value = record[field]
     if isinstance(value, bool):
         raise DatasetError(f"Invalid {field} on line {line} of {path}")
@@ -296,7 +367,13 @@ def _request_number(record: dict[str, Any], field: str, line: int, path: Path) -
 def request_windows(
     path: Path, start: float, end: float
 ) -> tuple[dict[int, list[dict[str, float]]], dict[int, list[dict[str, float]]]]:
-    """Align Nginx requests independently by arrival and completion time."""
+    """Align Nginx requests independently by arrival and completion time.
+
+    :param path: Input or output path.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :return: tuple[dict[int, list[dict[str, float]]], dict[int, list[dict[str, float]]]] produced by the operation.
+    """
     arrival_windows: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
     completion_windows: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
     request_ids: set[str] = set()
@@ -366,6 +443,11 @@ def request_windows(
 def aggregate_request_window(
     arrivals: list[dict[str, float]], completions: list[dict[str, float]]
 ) -> dict[str, float]:
+    """
+    :param arrivals: Arrivals used by the operation.
+    :param completions: Completions used by the operation.
+    :return: dict[str, float] produced by the operation.
+    """
     request_sizes = [request["request_size"] for request in arrivals]
     durations = [request["duration_ms"] for request in completions]
     return {
@@ -381,6 +463,12 @@ def aggregate_request_window(
 def required_mapping(
     document: dict[str, Any], key: str, source: Path
 ) -> dict[str, Any]:
+    """
+    :param document: JSON document.
+    :param key: Key used by the operation.
+    :param source: Source used by the operation.
+    :return: dict[str, Any] produced by the operation.
+    """
     value = document.get(key)
     if not isinstance(value, dict):
         raise DatasetError(f"Missing mapping {key!r} in {source}")
@@ -388,6 +476,10 @@ def required_mapping(
 
 
 def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
+    """
+    :param run_directory: Directory containing the run.
+    :return: list[dict[str, Any]] produced by the operation.
+    """
     metadata_path = run_directory / "metadata.json"
     scenario_path = run_directory / "scenario.yaml"
     cpu_path = run_directory / "prometheus" / CPU_FILE
@@ -542,6 +634,11 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
 
 
 def discover_runs(raw_directory: Path, experiment_id: str) -> list[Path]:
+    """
+    :param raw_directory: Directory containing the raw.
+    :param experiment_id: Experiment identifier.
+    :return: list[Path] produced by the operation.
+    """
     runs: list[Path] = []
     experiment_directory = raw_directory / experiment_id
     if not experiment_directory.is_dir():
@@ -561,6 +658,10 @@ def discover_runs(raw_directory: Path, experiment_id: str) -> list[Path]:
 
 
 def write_dataset(path: Path, rows: list[dict[str, Any]]) -> None:
+    """
+    :param path: Input or output path.
+    :param rows: Rows to transform or write.
+    """
     dataset = pd.DataFrame(rows, columns=FIELD_NAMES)
     dataset.to_csv(path, index=False, encoding="utf-8")
 
@@ -568,7 +669,11 @@ def write_dataset(path: Path, rows: list[dict[str, Any]]) -> None:
 def split_regular_rows(
     rows: list[dict[str, Any]],
 ) -> dict[str, list[dict[str, Any]]]:
-    """Materialize the deterministic run-level regular split without row leakage."""
+    """Materialize the deterministic run-level regular split without row leakage.
+
+    :param rows: Rows to transform or write.
+    :return: dict[str, list[dict[str, Any]]] produced by the operation.
+    """
     run_metadata: dict[str, tuple[str, int]] = {}
     scenario_executions: dict[tuple[str, int], str] = {}
     rows_by_split = {
@@ -601,6 +706,11 @@ def split_regular_rows(
 
 
 def build_dataset(experiment_id: str, repository_directory: Path | None = None) -> Path:
+    """
+    :param experiment_id: Experiment identifier.
+    :param repository_directory: Repository root directory.
+    :return: Path produced by the operation.
+    """
     if repository_directory is None:
         repository_directory = Path(__file__).resolve().parent.parent.parent
     raw_directory = repository_directory / "data" / "raw"
@@ -704,6 +814,10 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     try:
         output_directory = build_dataset(arguments.experiment_id)

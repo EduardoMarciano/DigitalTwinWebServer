@@ -28,6 +28,12 @@ class XGBoostModel:
         learning_rate: float = 0.05,
         random_state: int = RANDOM_SEED,
     ) -> None:
+        """
+        :param n_estimators: N estimators used by the operation.
+        :param max_depth: Max depth used by the operation.
+        :param learning_rate: Optimizer learning rate.
+        :param random_state: Deterministic initialization seed.
+        """
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.learning_rate = learning_rate
@@ -52,6 +58,10 @@ class XGBoostModel:
         self._target_names: tuple[str, ...] = ()
 
     def train(self, dataset: WindowDataset) -> None:
+        """Train the gradient-boosting model on the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        """
         if dataset.sample_count == 0:
             raise ValueError("XGBoost requires at least one training sample")
         if (
@@ -66,6 +76,11 @@ class XGBoostModel:
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
+        """Generate predictions for the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
         dataset = require_prediction_input(dataset)
         if self._lookback_windows is None:
             raise RuntimeError("XGBoostModel must be trained before prediction")
@@ -81,6 +96,10 @@ class XGBoostModel:
         )
 
     def parameters(self) -> dict[str, object]:
+        """Return the model configuration parameters.
+
+        :return: dict[str, object] produced by the operation.
+        """
         parameters: dict[str, object] = {
             "model": self.name,
             "n_estimators": self.n_estimators,
@@ -111,6 +130,10 @@ class XGBoostModel:
         return parameters
 
     def save_model(self, directory: Path) -> None:
+        """Save the trained model to the target directory.
+
+        :param directory: Input or output directory.
+        """
         if self._lookback_windows is None:
             raise RuntimeError("XGBoostModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
@@ -118,6 +141,11 @@ class XGBoostModel:
 
     @classmethod
     def load_model(cls, directory: Path) -> XGBoostModel:
+        """Load a trained model from the target directory.
+
+        :param directory: Input or output directory.
+        :return: XGBoostModel produced by the operation.
+        """
         model = joblib.load(directory / "xgboost.joblib")
         if not isinstance(model, cls):
             raise ValueError("Artifact does not contain an XGBoostModel")

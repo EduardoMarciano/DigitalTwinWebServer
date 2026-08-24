@@ -32,6 +32,17 @@ class GRUModel(TemporalNeuralModel):
         patience: int = 15,
         random_state: int = RANDOM_SEED,
     ) -> None:
+        """
+        :param units: Units used by the operation.
+        :param dropout: Dropout used by the operation.
+        :param dense_units: Dense units used by the operation.
+        :param activation: Activation used by the operation.
+        :param learning_rate: Optimizer learning rate.
+        :param epochs: Maximum training epochs.
+        :param batch_size: Training batch size.
+        :param patience: Early-stopping patience in epochs.
+        :param random_state: Deterministic initialization seed.
+        """
         if units <= 0:
             raise ValueError("GRU units must be greater than zero")
         if not 0.0 <= dropout < 1.0:
@@ -49,6 +60,10 @@ class GRUModel(TemporalNeuralModel):
         )
 
     def _temporal_layer(self, inputs: keras.KerasTensor) -> keras.KerasTensor:
+        """
+        :param inputs: Input tensor.
+        :return: keras.KerasTensor produced by the operation.
+        """
         return keras.layers.GRU(
             self.units,
             dropout=self.dropout,
@@ -57,6 +72,9 @@ class GRUModel(TemporalNeuralModel):
         )(inputs)
 
     def _architecture_parameters(self) -> dict[str, object]:
+        """
+        :return: dict[str, object] produced by the operation.
+        """
         return {
             "temporal_layer": "GRU",
             "units": self.units,

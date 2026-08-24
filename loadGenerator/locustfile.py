@@ -32,14 +32,27 @@ author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
 
 
 def warmup_banner(title: str) -> str:
+    """Format the banner displayed during load-test warm-up.
+
+    :param title: Title to include in the generated text.
+    :return: str produced by the operation.
+    """
     return f"{title.center(WARMUP_ART_WIDTH).rstrip()}\n{WARMUP_ART}"
 
 
 def is_master(environment) -> bool:
+    """Determine whether the current process is the Locust master.
+
+    :param environment: Runtime environment containing process state.
+    :return: Whether the current process is the Locust master.
+    """
     return not isinstance(getattr(environment, "runner", None), WorkerRunner)
 
 
 def emit_experiment_event(event: str) -> None:
+    """
+    :param event: Lifecycle event name to emit.
+    """
     timestamp = Utils.utc_now()
     payload = {
         "event": event,
@@ -50,6 +63,10 @@ def emit_experiment_event(event: str) -> None:
 
 
 def unique_suffix() -> str:
+    """Generate a unique suffix for runtime data.
+
+    :return: str produced by the operation.
+    """
     return uuid4().hex[:12]
 
 
@@ -61,6 +78,11 @@ def reset_author_id_sequence() -> None:
 
 
 def process_count(environment) -> int:
+    """Return the number of active load-generator processes.
+
+    :param environment: Runtime environment containing process state.
+    :return: int produced by the operation.
+    """
     processes = getattr(environment.parsed_options, "processes", None)
     if processes is None:
         return 1
@@ -70,10 +92,19 @@ def process_count(environment) -> int:
 
 
 def next_author_id() -> int:
+    """Return the next author id.
+
+    :return: int produced by the operation.
+    """
     return next(author_id_sequence)
 
 
 def initial_comment_state(author_id: int) -> tuple[list[int], dict[int, list[int]]]:
+    """Build the deterministic initial comment state for a user.
+
+    :param author_id: Identifier of the author.
+    :return: tuple[list[int], dict[int, list[int]]] produced by the operation.
+    """
     article_ids: list[int] = []
     comments_by_article: dict[int, list[int]] = {}
     for comment_index in range(1, INITIAL_COMMENTS_PER_ARTICLE + 1):
@@ -86,6 +117,10 @@ def initial_comment_state(author_id: int) -> tuple[list[int], dict[int, list[int
 
 
 def random_page_size() -> int:
+    """Generate a random page size.
+
+    :return: int produced by the operation.
+    """
     return random.randint(MIN_PAGE_SIZE, MAX_PAGE_SIZE)
 
 
@@ -94,6 +129,7 @@ class WebServerUser(HttpUser):
     last_failure = None
 
     def on_start(self) -> None:
+        """Initialize the Locust user state before requests begin."""
         self.author_id = next_author_id()
         self.tag_ids = Utils.initial_tag_ids(self.author_id)
         self.articles = [
@@ -246,9 +282,15 @@ class WebServerUser(HttpUser):
             self.articles.append({"id": article["id"]})
 
     def read_article(self, article_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        """
         self.call("GET", f"/articles/{article_id}", "GET /articles/{id}")
 
     def replace_article(self, article: dict) -> None:
+        """
+        :param article: Article payload.
+        """
         suffix = unique_suffix()
         title_fragment = Utils.random_title_fragment()
         self.call(
@@ -267,6 +309,9 @@ class WebServerUser(HttpUser):
         )
 
     def update_article(self, article: dict) -> None:
+        """
+        :param article: Article payload.
+        """
         self.call(
             "PATCH",
             "/articles",
@@ -278,6 +323,9 @@ class WebServerUser(HttpUser):
         )
 
     def delete_article(self, article: dict) -> None:
+        """
+        :param article: Article payload.
+        """
         deleted = self.call_without_content(
             "DELETE", f"/articles/{article['id']}", "DELETE /articles/{id}"
         )
@@ -288,6 +336,9 @@ class WebServerUser(HttpUser):
             self.comments_by_article.pop(article["id"], None)
 
     def create_comment(self, article_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        """
         comment = self.call(
             "POST",
             "/comments",
@@ -304,6 +355,10 @@ class WebServerUser(HttpUser):
             self.comments_by_article.setdefault(article_id, []).append(comment["id"])
 
     def replace_comment(self, article_id: int, comment_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        :param comment_id: Identifier of the comment.
+        """
         self.call(
             "PUT",
             "/comments",
@@ -317,6 +372,9 @@ class WebServerUser(HttpUser):
         )
 
     def update_comment(self, comment_id: int) -> None:
+        """
+        :param comment_id: Identifier of the comment.
+        """
         self.call(
             "PATCH",
             "/comments",
@@ -325,6 +383,10 @@ class WebServerUser(HttpUser):
         )
 
     def delete_comment(self, article_id: int, comment_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        :param comment_id: Identifier of the comment.
+        """
         deleted = self.call_without_content(
             "DELETE", f"/comments/{comment_id}", "DELETE /comments/{id}"
         )
@@ -332,29 +394,55 @@ class WebServerUser(HttpUser):
             self.comments_by_article.get(article_id, []).remove(comment_id)
 
     def fail(self, response, reason: str) -> None:
+        """Record a failed HTTP request.
+
+        :param response: HTTP response object.
+        :param reason: Failure explanation.
+        """
         self.last_failure = reason
         response.failure(reason)
 
     def describe_status(self, response, expected_status: int) -> str:
+        """Describe the HTTP response status.
+
+        :param response: HTTP response object.
+        :param expected_status: Expected HTTP status code.
+        :return: Human-readable HTTP status description.
+        """
         if response.status_code == 0:
             error = getattr(response, "error", None)
             return f"The request never reached the server: {error!r}"
         return f"Expected HTTP {expected_status}, received {response.status_code}"
 
     def failure_reason(self) -> str:
+        """Return the latest request failure reason.
+
+        :return: Failure explanation associated with the latest response.
+        """
         return self.last_failure or "The response did not carry an id"
 
     def sample_tags(self) -> list:
+        """
+        :return: List of sampled tag request objects.
+        """
         size = random.randint(1, len(self.tag_ids))
         return [{"id": tag_id} for tag_id in random.sample(self.tag_ids, size)]
 
     def search_filter(self) -> dict:
+        """Build an article search filter.
+
+        :return: Article search filter payload.
+        """
         shape = random.choice(("author", "title"))
         if shape == "author":
             return {"author": {"id": random.randint(1, INITIAL_AUTHOR_COUNT)}}
         return {"title": Utils.random_title_fragment()}
 
     def choose_from_page(self, page) -> dict:
+        """
+        :param page: Paginated response body.
+        :return: Selected object from the page.
+        """
         if not isinstance(page, dict):
             return None
         content = page.get("content")
@@ -371,6 +459,16 @@ class WebServerUser(HttpUser):
         json=None,
         params=None,
     ):
+        """Execute an HTTP request and validate its response.
+
+        :param method: HTTP method to call.
+        :param url: Request URL.
+        :param name: Request or model name.
+        :param expected_status: Expected HTTP status code.
+        :param json: JSON request body.
+        :param params: Query parameters.
+        :return: HTTP response returned by the request.
+        """
         with self.client.request(
             method,
             url,
@@ -394,6 +492,14 @@ class WebServerUser(HttpUser):
     def call_without_content(
         self, method: str, url: str, name: str, expected_status: int = 204
     ) -> bool:
+        """Execute an HTTP request that has no response body.
+
+        :param method: HTTP method to call.
+        :param url: Request URL.
+        :param name: Request or model name.
+        :param expected_status: Expected HTTP status code.
+        :return: Whether the request completed with the expected status.
+        """
         with self.client.request(
             method, url, name=name, catch_response=True
         ) as response:
@@ -406,6 +512,9 @@ class WebServerUser(HttpUser):
 
 @events.init_command_line_parser.add_listener
 def add_request_period_argument(parser) -> None:
+    """
+    :param parser: Argument parser to configure.
+    """
     parser.add_argument(
         "--request-period-seconds",
         type=float,
@@ -422,6 +531,9 @@ def add_request_period_argument(parser) -> None:
 
 @events.init.add_listener
 def configure_author_id_partition(environment, **kwargs) -> None:
+    """
+    :param environment: Runtime environment containing process state.
+    """
     global author_id_offset, author_id_stride
     worker_index = getattr(environment.runner, "worker_index", 0)
     author_id_offset = max(worker_index, 0)
@@ -431,6 +543,9 @@ def configure_author_id_partition(environment, **kwargs) -> None:
 
 @events.init.add_listener
 def configure_request_period(environment, **kwargs) -> None:
+    """
+    :param environment: Runtime environment containing process state.
+    """
     request_period_seconds = environment.parsed_options.request_period_seconds
     warmup_seconds = environment.parsed_options.warmup_seconds
 
@@ -443,6 +558,10 @@ def configure_request_period(environment, **kwargs) -> None:
 
 
 def finish_warmup(environment, warmup_seconds: float) -> None:
+    """
+    :param environment: Runtime environment containing process state.
+    :param warmup_seconds: Duration in seconds for the warmup.
+    """
     environment.stats.reset_all()
     print(
         f"\n{warmup_banner('WARM-UP FINISHED')}\n"
@@ -454,6 +573,9 @@ def finish_warmup(environment, warmup_seconds: float) -> None:
 
 @events.test_start.add_listener
 def mark_test_start(environment, **kwargs) -> None:
+    """
+    :param environment: Runtime environment containing process state.
+    """
     reset_author_id_sequence()
     if not is_master(environment):
         return
@@ -476,5 +598,8 @@ def mark_test_start(environment, **kwargs) -> None:
 
 @events.test_stop.add_listener
 def mark_test_stop(environment, **kwargs) -> None:
+    """
+    :param environment: Runtime environment containing process state.
+    """
     if is_master(environment):
         emit_experiment_event("load_test_finished")

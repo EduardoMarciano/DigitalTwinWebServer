@@ -40,6 +40,15 @@ class TemporalNeuralModel(ABC):
         patience: int = 15,
         random_state: int = RANDOM_SEED,
     ) -> None:
+        """
+        :param dense_units: Dense units used by the operation.
+        :param activation: Activation used by the operation.
+        :param learning_rate: Optimizer learning rate.
+        :param epochs: Maximum training epochs.
+        :param batch_size: Training batch size.
+        :param patience: Early-stopping patience in epochs.
+        :param random_state: Deterministic initialization seed.
+        """
         if dense_units <= 0:
             raise ValueError(
                 f"{self.name.upper()} dense_units must be greater than zero"
@@ -78,13 +87,25 @@ class TemporalNeuralModel(ABC):
 
     @abstractmethod
     def _temporal_layer(self, inputs: keras.KerasTensor) -> keras.KerasTensor:
-        """Build the architecture-specific temporal layer."""
+        """Build the architecture-specific temporal layer.
+
+        :param inputs: Input tensor.
+        :return: keras.KerasTensor produced by the operation.
+        """
 
     @abstractmethod
     def _architecture_parameters(self) -> dict[str, object]:
-        """Return architecture-specific reproducibility metadata."""
+        """Return architecture-specific reproducibility metadata.
+
+        :return: dict[str, object] produced by the operation.
+        """
 
     def _sequences(self, dataset: WindowDataset | PredictionInput) -> np.ndarray:
+        """Extract temporal sequences from the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
         model_name = self.name.upper()
         if dataset.static_features.ndim != 2:
             raise ValueError(f"{model_name} requires two-dimensional static features")
@@ -102,11 +123,19 @@ class TemporalNeuralModel(ABC):
         return np.concatenate((repeated_static, dataset.state_sequences), axis=2)
 
     def _fit_scale_sequences(self, sequences: np.ndarray) -> np.ndarray:
+        """
+        :param sequences: Sequences used by the operation.
+        :return: np.ndarray produced by the operation.
+        """
         shape = sequences.shape
         scaled = self._feature_scaler.fit_transform(sequences.reshape(-1, shape[2]))
         return scaled.reshape(shape)
 
     def _scale_sequences(self, sequences: np.ndarray) -> np.ndarray:
+        """
+        :param sequences: Sequences used by the operation.
+        :return: np.ndarray produced by the operation.
+        """
         shape = sequences.shape
         scaled = self._feature_scaler.transform(sequences.reshape(-1, shape[2]))
         return scaled.reshape(shape)
@@ -114,6 +143,13 @@ class TemporalNeuralModel(ABC):
     def _build_model(
         self, lookback_windows: int, feature_count: int, target_count: int
     ) -> keras.Model:
+        """Build the temporal neural-network model.
+
+        :param lookback_windows: Number of lookback windows.
+        :param feature_count: Number of input features.
+        :param target_count: Number of prediction targets.
+        :return: keras.Model produced by the operation.
+        """
         keras.utils.set_random_seed(self.random_state)
         inputs = keras.Input(
             shape=(lookback_windows, feature_count), name="temporal_features"
@@ -137,6 +173,11 @@ class TemporalNeuralModel(ABC):
         dataset: WindowDataset,
         validation_dataset: WindowDataset | None = None,
     ) -> None:
+        """Train the temporal model on the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :param validation_dataset: Optional validation dataset.
+        """
         model_name = self.name.upper()
         if dataset.sample_count == 0:
             raise ValueError(f"{model_name} requires at least one training sample")
@@ -195,6 +236,11 @@ class TemporalNeuralModel(ABC):
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
+        """Generate predictions for the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
         dataset = require_prediction_input(dataset)
         if self._model is None or self._lookback_windows is None:
             raise RuntimeError(
@@ -213,6 +259,10 @@ class TemporalNeuralModel(ABC):
         )
 
     def save_model(self, directory: Path) -> None:
+        """Save the trained model to the target directory.
+
+        :param directory: Input or output directory.
+        """
         if self._model is None or self._lookback_windows is None:
             raise RuntimeError(
                 f"{type(self).__name__} must be trained before it can be saved"
@@ -222,6 +272,11 @@ class TemporalNeuralModel(ABC):
 
     @classmethod
     def load_model(cls, directory: Path) -> keras.Model:
+        """Load a trained model from the target directory.
+
+        :param directory: Input or output directory.
+        :return: keras.Model produced by the operation.
+        """
         return keras.models.load_model(
             directory / f"{cls.name}.keras",
             custom_objects=cls._keras_custom_objects(),
@@ -229,9 +284,16 @@ class TemporalNeuralModel(ABC):
 
     @classmethod
     def _keras_custom_objects(cls) -> dict[str, object]:
+        """
+        :return: dict[str, object] produced by the operation.
+        """
         return {}
 
     def parameters(self) -> dict[str, object]:
+        """Return the model configuration parameters.
+
+        :return: dict[str, object] produced by the operation.
+        """
         parameters: dict[str, object] = {
             "model": self.name,
             "library": "keras",

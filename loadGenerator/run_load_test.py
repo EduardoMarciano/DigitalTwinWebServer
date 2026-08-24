@@ -21,6 +21,10 @@ locust_spawn_rate = Utils.locust_spawn_rate
 
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
+        """Report a command-line parsing error.
+
+        :param message: Error message to display.
+        """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
         print(f"Example: python {self.prog} 10 5m 1", file=sys.stderr)
@@ -28,6 +32,9 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = ArgumentParser(description="Run the Locust workload in headless mode.")
     parser.add_argument(
         "users", type=positive_integer, help="Number of concurrent users."
@@ -49,6 +56,9 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def run_load_test(arguments: argparse.Namespace) -> None:
+    """
+    :param arguments: Parsed command-line arguments.
+    """
     load_generator_dir = Path(__file__).resolve().parent
     spawn_rate = format_number(locust_spawn_rate(arguments.users))
     request_period = format_number(arguments.request_period_seconds)
@@ -90,6 +100,10 @@ def run_load_test(arguments: argparse.Namespace) -> None:
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     try:
         run_load_test(arguments)

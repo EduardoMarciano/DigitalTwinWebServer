@@ -49,6 +49,9 @@ MODEL_CLASSES = [
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = argparse.ArgumentParser(
         description="Run every implemented model for each temporal lookback."
     )
@@ -61,6 +64,11 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def run(experiment_id: str) -> Path:
+    """Train and evaluate all configured models for an experiment.
+
+    :param experiment_id: Experiment identifier.
+    :return: Path produced by the operation.
+    """
     repository_directory = Path(__file__).resolve().parent.parent
     build_dataset(experiment_id)
     datasets_by_group = load_window_datasets(repository_directory, experiment_id)
@@ -150,6 +158,10 @@ def run(experiment_id: str) -> Path:
 
 
 def build_tables_for(results_directory: Path, experiment_id: str) -> None:
+    """
+    :param results_directory: Directory containing the results.
+    :param experiment_id: Experiment identifier.
+    """
     try:
         tables_path = build_tables(results_directory)
     except Exception as error:
@@ -164,6 +176,10 @@ def build_tables_for(results_directory: Path, experiment_id: str) -> None:
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     try:
         output_directory = run(arguments.experiment_id)

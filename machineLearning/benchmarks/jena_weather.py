@@ -34,6 +34,11 @@ SPLIT_RATIOS = (0.7, 0.2, 0.1)
 
 
 def target_names(horizon_windows: int) -> list[str]:
+    """Return names.
+
+    :param horizon_windows: Number of horizon windows.
+    :return: list[str] produced by the operation.
+    """
     return [
         f"temperature_t_plus_{horizon_windows}",
         f"pressure_t_plus_{horizon_windows}",
@@ -41,7 +46,11 @@ def target_names(horizon_windows: int) -> list[str]:
 
 
 def download_dataset(cache_directory: Path) -> Path:
-    """Download and extract the dataset from the official TensorFlow mirror."""
+    """Download and extract the dataset from the official TensorFlow mirror.
+
+    :param cache_directory: Directory containing the cache.
+    :return: Path produced by the operation.
+    """
     cache_directory.mkdir(parents=True, exist_ok=True)
     downloaded_path = Path(
         keras.utils.get_file(
@@ -64,7 +73,12 @@ def download_dataset(cache_directory: Path) -> Path:
 
 
 def load_hourly_frame(csv_path: Path, max_rows: int | None) -> pd.DataFrame:
-    """Load the same hourly subsampling used by the TensorFlow tutorial."""
+    """Load the same hourly subsampling used by the TensorFlow tutorial.
+
+    :param csv_path: Path to the csv.
+    :param max_rows: Max rows used by the operation.
+    :return: pd.DataFrame produced by the operation.
+    """
     frame = pd.read_csv(csv_path)
     required = {"Date Time", "T (degC)", "rh (%)", "p (mbar)"}
     missing = sorted(required.difference(frame.columns))
@@ -95,7 +109,11 @@ def load_hourly_frame(csv_path: Path, max_rows: int | None) -> pd.DataFrame:
 
 
 def chronological_splits(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Split rows chronologically before window construction to prevent leakage."""
+    """Split rows chronologically before window construction to prevent leakage.
+
+    :param frame: Input pandas DataFrame.
+    :return: dict[str, pd.DataFrame] produced by the operation.
+    """
     train_end = int(len(frame) * SPLIT_RATIOS[0])
     validation_end = train_end + int(len(frame) * SPLIT_RATIOS[1])
     return {
@@ -114,7 +132,15 @@ def create_window_dataset(
     max_samples: int | None = None,
     horizon_windows: int = 1,
 ) -> WindowDataset:
-    """Adapt Jena variables to the unchanged two-static/three-state model contract."""
+    """Adapt Jena variables to the unchanged two-static/three-state model contract.
+
+    :param frame: Input pandas DataFrame.
+    :param lookback_windows: Number of lookback windows.
+    :param group: Dataset group name.
+    :param max_samples: Max samples used by the operation.
+    :param horizon_windows: Number of horizon windows.
+    :return: WindowDataset produced by the operation.
+    """
     if lookback_windows <= 0:
         raise ValueError("lookback_windows must be greater than zero")
     if horizon_windows <= 0:
@@ -181,7 +207,13 @@ def create_window_dataset(
 def metrics(
     actual: np.ndarray, predicted: np.ndarray, horizon_windows: int = 1
 ) -> dict[str, Any]:
-    """Calculate metrics in original units plus a scale-independent aggregate."""
+    """Calculate metrics in original units plus a scale-independent aggregate.
+
+    :param actual: Actual target values.
+    :param predicted: Predicted target values.
+    :param horizon_windows: Number of horizon windows.
+    :return: dict[str, Any] produced by the operation.
+    """
     by_target: dict[str, dict[str, float | None]] = {}
     normalized_maes: list[float] = []
     for target_index, target_name in enumerate(target_names(horizon_windows)):
@@ -212,6 +244,10 @@ def metrics(
 
 
 def _write_results(directory: Path, document: dict[str, Any]) -> None:
+    """
+    :param directory: Input or output directory.
+    :param document: JSON document.
+    """
     (directory / "results.json").write_text(
         json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
         encoding="utf-8",
@@ -244,7 +280,15 @@ def run(
     max_rows: int | None = 6000,
     csv_path: Path | None = None,
 ) -> Path:
-    """Run all unchanged project models on a chronological public benchmark."""
+    """Run all unchanged project models on a chronological public benchmark.
+
+    :param repository_directory: Repository root directory.
+    :param lookback_windows: Number of lookback windows.
+    :param horizon_windows: Number of horizon windows.
+    :param max_rows: Max rows used by the operation.
+    :param csv_path: Path to the csv.
+    :return: Path produced by the operation.
+    """
     source_path = csv_path or download_dataset(
         repository_directory / "machineLearning" / "benchmarks" / "data"
     )
@@ -349,6 +393,9 @@ def run(
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = argparse.ArgumentParser(
         description="Benchmark all models on the public Jena Climate dataset."
     )
@@ -369,6 +416,10 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     maximum = None if arguments.max_rows == 0 else arguments.max_rows
     try:

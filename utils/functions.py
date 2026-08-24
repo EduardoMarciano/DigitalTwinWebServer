@@ -34,7 +34,11 @@ class Utils:
 
     @staticmethod
     def positive_float(value: str) -> float:
-        """Parse a finite number greater than zero for a command-line argument."""
+        """Parse a finite number greater than zero for a command-line argument.
+
+        :param value: Value received from the caller.
+        :return: float produced by the operation.
+        """
         try:
             parsed_value = float(value)
         except ValueError as error:
@@ -47,14 +51,22 @@ class Utils:
 
     @staticmethod
     def positive_integer(value: str) -> int:
-        """Parse an integer greater than zero for a command-line argument."""
+        """Parse an integer greater than zero for a command-line argument.
+
+        :param value: Value received from the caller.
+        :return: int produced by the operation.
+        """
         if not value.isdigit() or value.startswith("0"):
             raise argparse.ArgumentTypeError("must be a positive integer")
         return int(value)
 
     @staticmethod
     def duration(value: str) -> str:
-        """Validate a positive duration expressed in seconds, minutes, or hours."""
+        """Validate a positive duration expressed in seconds, minutes, or hours.
+
+        :param value: Value received from the caller.
+        :return: str produced by the operation.
+        """
         if DURATION_PATTERN.fullmatch(value) is None:
             raise argparse.ArgumentTypeError(
                 "must be a positive value followed by s, m, or h"
@@ -63,40 +75,67 @@ class Utils:
 
     @staticmethod
     def duration_seconds(value: str) -> int:
-        """Convert a validated duration with an s, m, or h suffix to seconds."""
+        """Convert a validated duration with an s, m, or h suffix to seconds.
+
+        :param value: Value received from the caller.
+        :return: int produced by the operation.
+        """
         return int(value[:-1]) * DURATION_SECONDS_BY_SUFFIX[value[-1]]
 
     @staticmethod
     def locust_spawn_rate(users: int) -> float:
-        """Calculate the rate that spawns every Locust user in four seconds."""
+        """Calculate the rate that spawns every Locust user in four seconds.
+
+        :param users: Number of concurrent Locust users.
+        :return: float produced by the operation.
+        """
         return users / LOCUST_SPAWN_DURATION_SECONDS
 
     @staticmethod
     def format_number(value: float) -> str:
-        """Format a float without a decimal suffix when it represents an integer."""
+        """Format a float without a decimal suffix when it represents an integer.
+
+        :param value: Value received from the caller.
+        :return: str produced by the operation.
+        """
         return str(int(value)) if value.is_integer() else str(value)
 
     @staticmethod
     def parse_experiment_id(value: str) -> str:
-        """Validate and return an incremental experiment identifier."""
+        """Validate and return an incremental experiment identifier.
+
+        :param value: Value received from the caller.
+        :return: str produced by the operation.
+        """
         if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
             raise argparse.ArgumentTypeError("must use the experiment_N format")
         return value
 
     @staticmethod
     def utc_now() -> datetime:
-        """Return the current time as a timezone-aware UTC datetime."""
+        """Return the current time as a timezone-aware UTC datetime.
+
+        :return: datetime produced by the operation.
+        """
         return datetime.now(timezone.utc)
 
     @staticmethod
     def utc_timestamp(timestamp: datetime | None = None) -> str:
-        """Format a UTC datetime as an ISO 8601 timestamp ending in Z."""
+        """Format a UTC datetime as an ISO 8601 timestamp ending in Z.
+
+        :param timestamp: Timestamp used by the operation.
+        :return: str produced by the operation.
+        """
         timestamp = timestamp or Utils.utc_now()
         return timestamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
     @staticmethod
     def write_json(path: Path, document: Any) -> None:
-        """Write a UTF-8 JSON document with stable indentation and strict numbers."""
+        """Write a UTF-8 JSON document with stable indentation and strict numbers.
+
+        :param path: Input or output path.
+        :param document: JSON document.
+        """
         path.write_text(
             json.dumps(
                 document,
@@ -122,12 +161,21 @@ class Utils:
 
     @staticmethod
     def tag_name(tag_id: int, fragment: str) -> str:
-        """Build a unique tag name from a configured fragment and tag identifier."""
+        """Build a unique tag name from a configured fragment and tag identifier.
+
+        :param tag_id: Identifier of the tag.
+        :param fragment: Fragment used by the operation.
+        :return: str produced by the operation.
+        """
         return f"{fragment}-{tag_id:04d}"
 
     @staticmethod
     def initial_tag_name(tag_id: int) -> str:
-        """Build the deterministic initial name assigned to a tag."""
+        """Build the deterministic initial name assigned to a tag.
+
+        :param tag_id: Identifier of the tag.
+        :return: str produced by the operation.
+        """
         fragment = TAG_NAME_FRAGMENTS[(tag_id - 1) % len(TAG_NAME_FRAGMENTS)]
         return Utils.tag_name(tag_id, fragment)
 
@@ -137,7 +185,6 @@ class Utils:
 
         :param author_id: Identifier of the author who owns the article.
         :param article_index: One-based position of the article among the
-            author's articles.
         :return: Deterministic article identifier.
         """
         return (author_id - 1) * INITIAL_ARTICLES_PER_AUTHOR + article_index
@@ -221,7 +268,6 @@ class Utils:
 
         :param generator: Random provider used by the paragraph generation process.
         :return: Article body containing paragraphs separated by the configured
-            delimiter.
         """
         size = generator.randint(MIN_PARAGRAPHS, MAX_PARAGRAPHS)
         return PARAGRAPH_SEPARATOR.join(

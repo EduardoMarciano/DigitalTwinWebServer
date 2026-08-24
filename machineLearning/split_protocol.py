@@ -13,7 +13,12 @@ REGULAR_SCENARIO_PATTERN = re.compile(r"^r_(?P<number>[0-9]{2})$")
 
 
 def regular_split(scenario_id: str, execution_number: int) -> str:
-    """Assign one complete regular run to its deterministic execution split."""
+    """Assign one complete regular run to its deterministic execution split.
+
+    :param scenario_id: Scenario identifier.
+    :param execution_number: Execution number used by the operation.
+    :return: str produced by the operation.
+    """
     match = REGULAR_SCENARIO_PATTERN.fullmatch(scenario_id)
     scenario_number = int(match.group("number")) if match is not None else 0
     if not 1 <= scenario_number <= 30:

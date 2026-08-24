@@ -33,6 +33,13 @@ class SVRModel:
         gamma: str | float = "scale",
         tolerance: float = 0.001,
     ) -> None:
+        """
+        :param kernel: Kernel used by the operation.
+        :param c: C used by the operation.
+        :param epsilon: Epsilon used by the operation.
+        :param gamma: Gamma used by the operation.
+        :param tolerance: Tolerance used by the operation.
+        """
         if not kernel:
             raise ValueError("SVR kernel must not be empty")
         if not math.isfinite(c) or c <= 0:
@@ -73,6 +80,10 @@ class SVRModel:
         self._target_names: tuple[str, ...] = ()
 
     def train(self, dataset: WindowDataset) -> None:
+        """Train the support-vector regression model on the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        """
         if dataset.sample_count == 0:
             raise ValueError("SVR requires at least one training sample")
         if (
@@ -87,6 +98,11 @@ class SVRModel:
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
+        """Generate predictions for the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
         dataset = require_prediction_input(dataset)
         if self._lookback_windows is None:
             raise RuntimeError("SVRModel must be trained before prediction")
@@ -100,6 +116,10 @@ class SVRModel:
         )
 
     def parameters(self) -> dict[str, object]:
+        """Return the model configuration parameters.
+
+        :return: dict[str, object] produced by the operation.
+        """
         parameters: dict[str, object] = {
             "model": self.name,
             "kernel": self.kernel,
@@ -130,6 +150,10 @@ class SVRModel:
         return parameters
 
     def save_model(self, directory: Path) -> None:
+        """Save the trained model to the target directory.
+
+        :param directory: Input or output directory.
+        """
         if self._lookback_windows is None:
             raise RuntimeError("SVRModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
@@ -137,6 +161,11 @@ class SVRModel:
 
     @classmethod
     def load_model(cls, directory: Path) -> SVRModel:
+        """Load a trained model from the target directory.
+
+        :param directory: Input or output directory.
+        :return: SVRModel produced by the operation.
+        """
         model = joblib.load(directory / "svr.joblib")
         if not isinstance(model, cls):
             raise ValueError("Artifact does not contain an SVRModel")

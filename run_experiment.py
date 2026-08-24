@@ -91,6 +91,10 @@ class ExperimentError(RuntimeError):
 
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
+        """Report a command-line parsing error.
+
+        :param message: Error message to display.
+        """
         self.print_usage()
         print(f"{self.prog}: error: {message}")
         print(f"Example: python3 {self.prog} r_01 10 5m 1")
@@ -98,6 +102,10 @@ class ArgumentParser(argparse.ArgumentParser):
 
 
 def scenario_id(value: str) -> str:
+    """
+    :param value: Value received from the caller.
+    :return: str produced by the operation.
+    """
     if value in SCENARIO_SELECTION_MODES:
         return value
     parts = value.split("_")
@@ -116,10 +124,17 @@ def scenario_id(value: str) -> str:
 
 
 def locust_duration(value: str) -> str:
+    """
+    :param value: Value received from the caller.
+    :return: str produced by the operation.
+    """
     return f"{duration_seconds(value) + WARMUP_TIME}s"
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = ArgumentParser(
         description="Run a scenario and workload, then collect Prometheus data for the load interval."
     )
@@ -154,6 +169,12 @@ def parse_arguments() -> argparse.Namespace:
 def print_scenario_banner(
     scenario_id: str, position: int, total: int, execution_number: int = 1
 ) -> None:
+    """
+    :param scenario_id: Scenario identifier.
+    :param position: Position used by the operation.
+    :param total: Total used by the operation.
+    :param execution_number: Execution number used by the operation.
+    """
     separator = "=" * 58
     print(
         f"\n{separator}\n"
@@ -167,6 +188,11 @@ def print_scenario_banner(
 
 
 def http_json(url: str, timeout: float = 10) -> dict[str, Any]:
+    """
+    :param url: Request URL.
+    :param timeout: Timeout used by the operation.
+    :return: dict[str, Any] produced by the operation.
+    """
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         document = json.load(response)
@@ -176,6 +202,11 @@ def http_json(url: str, timeout: float = 10) -> dict[str, Any]:
 
 
 def http_is_ready(url: str, timeout: float = 2) -> bool:
+    """
+    :param url: Request URL.
+    :param timeout: Timeout used by the operation.
+    :return: Whether the http is ready condition is satisfied.
+    """
     request = urllib.request.Request(url)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         response.read()
@@ -189,6 +220,14 @@ def wait_until_ready(
     timeout_seconds: int,
     required_successful_checks: int,
 ) -> None:
+    """Wait for until ready.
+
+    :param name: Request or model name.
+    :param url: Request URL.
+    :param scenario_process: Scenario process used by the operation.
+    :param timeout_seconds: Duration in seconds for the timeout.
+    :param required_successful_checks: Required successful checks used by the operation.
+    """
     deadline = time.monotonic() + timeout_seconds
     last_error: Exception | None = None
     successful_checks = 0
@@ -214,6 +253,10 @@ def wait_until_ready(
 
 
 def parse_event(line: str) -> dict[str, Any] | None:
+    """
+    :param line: Line used by the operation.
+    :return: dict[str, Any] | None produced by the operation.
+    """
     prefix_position = line.find(EVENT_PREFIX)
     if prefix_position < 0:
         return None
@@ -230,6 +273,11 @@ def parse_event(line: str) -> dict[str, Any] | None:
 def run_load_generator(
     repository_dir: Path, arguments: argparse.Namespace
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """
+    :param repository_dir: Repository dir used by the operation.
+    :param arguments: Parsed command-line arguments.
+    :return: tuple[dict[str, Any], dict[str, Any]] produced by the operation.
+    """
     command = [
         sys.executable,
         str(repository_dir / "loadGenerator" / "run_load_test.py"),
@@ -270,6 +318,12 @@ def run_load_generator(
 
 
 def query_prometheus(query: str, start: float, end: float) -> dict[str, Any]:
+    """
+    :param query: Query used by the operation.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :return: dict[str, Any] produced by the operation.
+    """
     parameters = urllib.parse.urlencode(
         {
             "query": query,
@@ -295,6 +349,16 @@ def collect_prometheus_metric(
     started_at: str,
     finished_at: str,
 ) -> int:
+    """
+    :param prometheus_dir: Prometheus dir used by the operation.
+    :param name: Request or model name.
+    :param query: Query used by the operation.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :param started_at: Started at used by the operation.
+    :param finished_at: Finished at used by the operation.
+    :return: int produced by the operation.
+    """
     print(f"Collecting Prometheus metric: {name}", flush=True)
     response = query_prometheus(query, start, end)
     result = response.get("data", {}).get("result", [])
@@ -317,6 +381,12 @@ def collect_prometheus_data(
     started_event: dict[str, Any],
     finished_event: dict[str, Any],
 ) -> dict[str, int]:
+    """
+    :param output_dir: Output directory.
+    :param started_event: Started event used by the operation.
+    :param finished_event: Finished event used by the operation.
+    :return: dict[str, int] produced by the operation.
+    """
     start = float(started_event["timestamp_unix"])
     end = float(finished_event["timestamp_unix"])
     if end < start:
@@ -367,6 +437,10 @@ def collect_prometheus_data(
 
 
 def require_nginx_request_log(output_dir: Path) -> Path:
+    """
+    :param output_dir: Output directory.
+    :return: Path produced by the operation.
+    """
     raw_path = output_dir / NGINX_RAW_REQUEST_LOG
     if not raw_path.is_file():
         raise ExperimentError(f"Nginx request log was not created: {raw_path}")
@@ -376,6 +450,12 @@ def require_nginx_request_log(output_dir: Path) -> Path:
 def require_acceptable_server_error_ratio(
     request_log_path: Path, start: float, end: float
 ) -> float:
+    """
+    :param request_log_path: Path to the request log.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :return: float produced by the operation.
+    """
     total = 0
     server_errors = 0
     with request_log_path.open(encoding="utf-8") as log_file:
@@ -417,6 +497,9 @@ def require_acceptable_server_error_ratio(
 
 
 def stop_process(process: subprocess.Popen[str]) -> None:
+    """
+    :param process: Process used by the operation.
+    """
     if process.poll() is not None:
         return
     try:
@@ -437,6 +520,13 @@ def create_output_dir(
     experiment_id: str,
     execution_number: int,
 ) -> tuple[str, Path]:
+    """
+    :param repository_dir: Repository dir used by the operation.
+    :param scenario_id: Scenario identifier.
+    :param experiment_id: Experiment identifier.
+    :param execution_number: Execution number used by the operation.
+    :return: tuple[str, Path] produced by the operation.
+    """
     run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
     output_dir = repository_dir / "data" / "raw" / experiment_id / scenario_id / run_id
     try:
@@ -450,6 +540,11 @@ def create_output_dir(
 
 
 def next_experiment_id(repository_dir: Path) -> str:
+    """Return the next experiment id.
+
+    :param repository_dir: Repository dir used by the operation.
+    :return: str produced by the operation.
+    """
     counter_path = repository_dir / EXPERIMENT_COUNTER_FILE
     counter_path.parent.mkdir(parents=True, exist_ok=True)
     last_id = 0
@@ -466,6 +561,11 @@ def next_experiment_id(repository_dir: Path) -> str:
 
 
 def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
+    """
+    :param repository_dir: Repository dir used by the operation.
+    :param scenario_id: Scenario identifier.
+    :return: Path produced by the operation.
+    """
     group = SCENARIO_GROUPS[scenario_id[0]]
     path = (
         repository_dir
@@ -480,6 +580,10 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
 
 
 def build_experiment_plan(selection: str) -> list[tuple[str, int]]:
+    """
+    :param selection: Selection used by the operation.
+    :return: list[tuple[str, int]] produced by the operation.
+    """
     scenario_ids = selected_scenario_ids(selection)
     regular_execution_numbers = (
         DEV_REGULAR_EXECUTION_NUMBERS
@@ -496,6 +600,10 @@ def build_experiment_plan(selection: str) -> list[tuple[str, int]]:
 
 
 def selected_scenario_ids(selection: str) -> tuple[str, ...]:
+    """
+    :param selection: Selection used by the operation.
+    :return: tuple[str, ...] produced by the operation.
+    """
     if selection == "all":
         return ALL_SCENARIO_ORDER
     if selection == "dev":
@@ -504,6 +612,9 @@ def selected_scenario_ids(selection: str) -> tuple[str, ...]:
 
 
 def execute_sleep_time(sleep_time: int) -> None:
+    """
+    :param sleep_time: Sleep time used by the operation.
+    """
     print(
         f"Waiting {sleep_time} seconds for environment stabilization.",
         flush=True,
@@ -512,6 +623,10 @@ def execute_sleep_time(sleep_time: int) -> None:
 
 
 def run_experiment(arguments: argparse.Namespace) -> Path:
+    """
+    :param arguments: Parsed command-line arguments.
+    :return: Path produced by the operation.
+    """
     repository_dir = Path(__file__).resolve().parent
     source_scenario_file = scenario_file(repository_dir, arguments.scenario_id)
     orchestrator_started_at = utc_now()
@@ -641,6 +756,10 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     experiment_plan = build_experiment_plan(arguments.scenario_id)
     output_dirs = []

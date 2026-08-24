@@ -34,6 +34,12 @@ class TableError(Exception):
 
 
 def latest_training_directory(results_root: Path, experiment_id: str) -> Path:
+    """Find the latest training directory.
+
+    :param results_root: Results root used by the operation.
+    :param experiment_id: Experiment identifier.
+    :return: Path produced by the operation.
+    """
     directory = results_root / experiment_id
     if not directory.is_dir():
         raise TableError(f"No results for {experiment_id}: {directory}")
@@ -44,6 +50,10 @@ def latest_training_directory(results_root: Path, experiment_id: str) -> Path:
 
 
 def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
+    """
+    :param summary: Summary table.
+    :return: pd.DataFrame produced by the operation.
+    """
     completed = summary[summary["status"] == "completed"]
     if completed.empty:
         return pd.DataFrame(
@@ -76,6 +86,14 @@ def ranking(
     target: str,
     lookback_seconds: int | None = None,
 ) -> pd.DataFrame:
+    """Rank models by their aggregate evaluation metric.
+
+    :param long_format: Long format used by the operation.
+    :param dataset_group: Dataset group used by the operation.
+    :param target: Target metric name.
+    :param lookback_seconds: Duration in seconds for the lookback.
+    :return: pd.DataFrame produced by the operation.
+    """
     selection = long_format[
         (long_format["dataset_group"] == dataset_group)
         & (long_format["target"] == target)
@@ -93,6 +111,11 @@ def ranking(
 
 
 def build(long_format: pd.DataFrame) -> str:
+    """Build the formatted model-comparison report.
+
+    :param long_format: Long format used by the operation.
+    :return: str produced by the operation.
+    """
     blocks = []
     for target in TARGET_COLUMNS:
         for dataset_group in GROUPS:
@@ -107,12 +130,19 @@ def build(long_format: pd.DataFrame) -> str:
 
 
 def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
     parser = argparse.ArgumentParser(description="Build the result tables.")
     parser.add_argument("experiment_id", help="Experiment ID, such as experiment_12.")
     return parser.parse_args()
 
 
 def build_tables(training_directory: Path) -> Path:
+    """
+    :param training_directory: Directory containing the training.
+    :return: Path produced by the operation.
+    """
     summary = pd.read_csv(training_directory / "summary.csv")
     output = training_directory / "tables.txt"
     output.write_text(build(to_long_format(summary)), encoding="utf-8")
@@ -120,6 +150,10 @@ def build_tables(training_directory: Path) -> Path:
 
 
 def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
     arguments = parse_arguments()
     try:
         results_root = Path(__file__).resolve().parents[1] / "results"
