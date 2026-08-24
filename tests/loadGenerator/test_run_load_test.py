@@ -11,7 +11,6 @@ from loadGenerator import run_load_test
 def arguments() -> argparse.Namespace:
     return argparse.Namespace(
         users=10,
-        spawn_rate=2.5,
         duration="30s",
         request_period_seconds=0.5,
         warmup_seconds=None,
@@ -88,7 +87,7 @@ class TestRunLoadTest:
         monkeypatch.setattr(
             run_load_test.sys,
             "argv",
-            ["run_load_test.py", "10", "2.5", "30s", "0.5"],
+            ["run_load_test.py", "10", "30s", "0.5"],
         )
         parsed = run_load_test.parse_arguments()
 

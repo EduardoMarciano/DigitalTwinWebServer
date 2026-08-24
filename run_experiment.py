@@ -32,6 +32,7 @@ positive_integer = Utils.positive_integer
 positive_float = Utils.positive_float
 duration = Utils.duration
 duration_seconds = Utils.duration_seconds
+locust_spawn_rate = Utils.locust_spawn_rate
 utc_now = Utils.utc_now
 timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
@@ -92,7 +93,7 @@ class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         self.print_usage()
         print(f"{self.prog}: error: {message}")
-        print(f"Example: python3 {self.prog} r_01 10 2 5m 1")
+        print(f"Example: python3 {self.prog} r_01 10 5m 1")
         self.exit(2)
 
 
@@ -132,9 +133,6 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "users", type=positive_integer, help="Number of concurrent Locust users."
-    )
-    parser.add_argument(
-        "spawn_rate", type=positive_float, help="Locust users spawned per second."
     )
     parser.add_argument(
         "duration", type=duration, help="Load duration with an s, m, or h suffix."
@@ -236,7 +234,6 @@ def run_load_generator(
         sys.executable,
         str(repository_dir / "loadGenerator" / "run_load_test.py"),
         str(arguments.users),
-        str(arguments.spawn_rate),
         locust_duration(arguments.duration),
         str(arguments.request_period_seconds),
         "--warmup-seconds",
@@ -595,7 +592,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             "warmup_seconds": WARMUP_TIME,
             "load": {
                 "users": arguments.users,
-                "spawn_rate": arguments.spawn_rate,
+                "spawn_rate": locust_spawn_rate(arguments.users),
                 "duration": arguments.duration,
                 "request_period_seconds": arguments.request_period_seconds,
                 "workload_started_at": started_event["timestamp"],

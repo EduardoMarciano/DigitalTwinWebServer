@@ -24,7 +24,6 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
     return argparse.Namespace(
         scenario_id=scenario_id,
         users=10,
-        spawn_rate=2.0,
         duration="5m",
         request_period_seconds=1.0,
         grafana=None,
@@ -449,6 +448,7 @@ class TestRunExperiment:
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
         assert metadata["warmup_seconds"] == run_experiment.WARMUP_TIME
+        assert metadata["load"]["spawn_rate"] == 2.5
         assert metadata["supporting_containers"] == {
             "purpose": "diagnostics_only_not_for_modeling",
             "directory": "prometheus/diagnostics",

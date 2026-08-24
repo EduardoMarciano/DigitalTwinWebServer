@@ -16,7 +16,14 @@ import yaml
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils.constants import SCENARIO_GROUPS, SCENARIO_ID_PATTERN
+from utils.constants import (
+    CACHE_APPLICATION_INFORMATION_ENTRIES,
+    CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES,
+    CACHE_REGION_ENTRY_MULTIPLIERS,
+    CACHE_UPDATE_TIMESTAMPS_ENTRIES,
+    SCENARIO_GROUPS,
+    SCENARIO_ID_PATTERN,
+)
 from utils.functions import Utils
 
 format_cpu_limit = Utils.format_number
@@ -147,6 +154,38 @@ def format_memory_limit(memory_limit: int) -> str:
     return f"{readable_value} {readable_unit} ({memory_limit} bytes)"
 
 
+def cache_entries_for_memory(memory_limit: int) -> dict[str, int]:
+    """Return the entry capacity of every cache region for a memory limit."""
+    try:
+        base_entries = CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES[memory_limit]
+    except KeyError as error:
+        supported_limits = ", ".join(
+            str(limit) for limit in CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES
+        )
+        raise ScenarioError(
+            "Unsupported memory_limit_bytes for cache sizing: "
+            f"{memory_limit}. Expected one of: {supported_limits}."
+        ) from error
+
+    entries = {
+        "application-information": CACHE_APPLICATION_INFORMATION_ENTRIES,
+        "default-update-timestamps-region": CACHE_UPDATE_TIMESTAMPS_ENTRIES,
+    }
+    entries.update(
+        {
+            region: base_entries * multiplier
+            for region, multiplier in CACHE_REGION_ENTRY_MULTIPLIERS.items()
+        }
+    )
+    return entries
+
+
+def cache_environment_variable(region: str) -> str:
+    """Return the Compose environment variable used by a cache region."""
+    normalized_region = region.upper().replace("-", "_")
+    return f"SCENARIO_CACHE_{normalized_region}_ENTRIES"
+
+
 def run_scenario(
     scenario_id: str,
     enable_grafana: bool = False,
@@ -160,6 +199,7 @@ def run_scenario(
     )
     cpu_limit_text = format_cpu_limit(cpu_limit)
     memory_limit_text = format_memory_limit(memory_limit)
+    cache_entries = cache_entries_for_memory(memory_limit)
     if request_log_directory is None:
         request_log_directory = (
             Path(tempfile.gettempdir()) / "digital-twin-nginx-request-logs"
@@ -174,6 +214,9 @@ def run_scenario(
         env_file.write(f"SCENARIO_CPU_LIMIT_CORES={cpu_limit_text}\n")
         env_file.write(f"SCENARIO_MEMORY_LIMIT_BYTES={memory_limit}\n")
         env_file.write(f"SCENARIO_REQUEST_LOG_DIRECTORY={request_log_directory}\n")
+        for region in CACHE_REGION_ENTRY_MULTIPLIERS:
+            environment_variable = cache_environment_variable(region)
+            env_file.write(f"{environment_variable}={cache_entries[region]}\n")
         env_file.flush()
 
         print(

@@ -16,13 +16,14 @@ positive_float = Utils.positive_float
 positive_integer = Utils.positive_integer
 duration = Utils.duration
 format_number = Utils.format_number
+locust_spawn_rate = Utils.locust_spawn_rate
 
 
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example3: python {self.prog} 10 2 5m 1", file=sys.stderr)
+        print(f"Example: python {self.prog} 10 5m 1", file=sys.stderr)
         self.exit(2)
 
 
@@ -30,9 +31,6 @@ def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(description="Run the Locust workload in headless mode.")
     parser.add_argument(
         "users", type=positive_integer, help="Number of concurrent users."
-    )
-    parser.add_argument(
-        "spawn_rate", type=positive_float, help="Users spawned per second."
     )
     parser.add_argument(
         "duration", type=duration, help="Run time with an s, m, or h suffix."
@@ -52,7 +50,7 @@ def parse_arguments() -> argparse.Namespace:
 
 def run_load_test(arguments: argparse.Namespace) -> None:
     load_generator_dir = Path(__file__).resolve().parent
-    spawn_rate = format_number(arguments.spawn_rate)
+    spawn_rate = format_number(locust_spawn_rate(arguments.users))
     request_period = format_number(arguments.request_period_seconds)
 
     print(

@@ -14,6 +14,7 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
+    LOCUST_SPAWN_DURATION_SECONDS,
     LOREM_WORDS,
     MAX_PARAGRAPHS,
     MAX_SENTENCES_PER_PARAGRAPH,
@@ -64,6 +65,11 @@ class Utils:
     def duration_seconds(value: str) -> int:
         """Convert a validated duration with an s, m, or h suffix to seconds."""
         return int(value[:-1]) * DURATION_SECONDS_BY_SUFFIX[value[-1]]
+
+    @staticmethod
+    def locust_spawn_rate(users: int) -> float:
+        """Calculate the rate that spawns every Locust user in four seconds."""
+        return users / LOCUST_SPAWN_DURATION_SECONDS
 
     @staticmethod
     def format_number(value: float) -> str:

@@ -114,6 +114,50 @@ class TestRunScenario:
         )
         assert web_server["environment"]["SPRING_LIQUIBASE_ENABLED"] == "false"
 
+    def test_passes_cache_capacities_to_every_application_process(self) -> None:
+        compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
+        compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+        expected_options = compose["x-cache-java-options"]
+
+        assert (
+            compose["services"]["database-migration"]["environment"][
+                "JAVA_TOOL_OPTIONS"
+            ]
+            == expected_options
+        )
+        assert (
+            compose["services"]["web-server"]["environment"]["JAVA_TOOL_OPTIONS"]
+            == expected_options
+        )
+
+    @pytest.mark.parametrize(
+        ("memory_limit", "base_entries"),
+        [
+            (512 * 1024 * 1024, 700),
+            (1024 * 1024 * 1024, 1_400),
+            (1536 * 1024 * 1024, 2_200),
+            (2048 * 1024 * 1024, 2_900),
+        ],
+    )
+    def test_sizes_cache_regions_by_scenario_memory(
+        self, memory_limit: int, base_entries: int
+    ) -> None:
+        assert run_scenario.cache_entries_for_memory(memory_limit) == {
+            "application-information": 1,
+            "default-update-timestamps-region": 1_000,
+            "author": base_entries,
+            "article": 4 * base_entries,
+            "comment": 2 * base_entries,
+            "tag": base_entries,
+            "article-comments": base_entries,
+            "article-tags": 2 * base_entries,
+            "default-query-results-region": base_entries,
+        }
+
+    def test_rejects_an_unsupported_memory_limit_for_cache_sizing(self) -> None:
+        with pytest.raises(run_scenario.ScenarioError, match="cache sizing"):
+            run_scenario.cache_entries_for_memory(768 * 1024 * 1024)
+
     def test_resolves_a_generalization_scenario(self, tmp_path: Path) -> None:
         scenario = (
             tmp_path
@@ -299,7 +343,9 @@ class TestRunScenario:
             run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
         )
         monkeypatch.setattr(
-            run_scenario, "load_scenario", lambda *_: (1.0, 512, 1, True)
+            run_scenario,
+            "load_scenario",
+            lambda *_: (1.0, 536870912, 1, True),
         )
         monkeypatch.setattr(
             run_scenario.subprocess,
@@ -326,7 +372,9 @@ class TestRunScenario:
             run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
         )
         monkeypatch.setattr(
-            run_scenario, "load_scenario", lambda *_: (1.0, 512, 1, True)
+            run_scenario,
+            "load_scenario",
+            lambda *_: (1.0, 536870912, 1, True),
         )
         monkeypatch.setattr(
             run_scenario.subprocess, "Popen", lambda command: compose_process
