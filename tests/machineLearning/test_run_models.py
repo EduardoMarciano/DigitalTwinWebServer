@@ -285,10 +285,18 @@ class TestRunModels:
             lambda: SimpleNamespace(experiment_id="experiment_1"),
         )
         monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
-        monkeypatch.setattr(run_models, "build_tables_for", lambda experiment_id: None)
+        observed = []
+        monkeypatch.setattr(
+            run_models,
+            "build_tables_for",
+            lambda results_directory, experiment_id: observed.append(
+                (results_directory, experiment_id)
+            ),
+        )
 
         assert run_models.main() == 0
         assert str(tmp_path) in capsys.readouterr().out
+        assert observed == [(tmp_path, "experiment_1")]
 
     def test_failing_tables_do_not_invalidate_the_training(
         self, monkeypatch, tmp_path: Path, capsys
@@ -300,7 +308,7 @@ class TestRunModels:
         )
         monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
 
-        def explode(experiment_id):
+        def explode(results_directory):
             raise IndexError("boom")
 
         monkeypatch.setattr(run_models, "build_tables", explode)

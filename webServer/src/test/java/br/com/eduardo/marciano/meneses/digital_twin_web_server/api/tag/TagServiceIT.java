@@ -1,11 +1,20 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag;
 
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRepository;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRepository;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.OptimisticLockException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,11 +36,22 @@ class TagServiceIT {
 	private TagRepository tagRepository;
 
 	@Autowired
+	private ArticleRepository articleRepository;
+
+	@Autowired
+	private AuthorRepository authorRepository;
+
+	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	@BeforeEach
 	void clearTags() {
+		this.articleRepository.deleteAll();
 		this.tagRepository.deleteAll();
+		this.authorRepository.deleteAll();
 	}
 
 	@Test
@@ -40,6 +60,7 @@ class TagServiceIT {
 
 		assertThat(response.id()).isNotNull();
 		assertThat(response.name()).isEqualTo("spring-boot");
+		assertThat(response.articlesIds()).isEmpty();
 		assertThat(this.tagRepository.findById(response.id())).get().extracting(Tag::getName).isEqualTo("spring-boot");
 	}
 
@@ -63,5 +84,88 @@ class TagServiceIT {
 		assertThatThrownBy(() -> this.tagService.create(new TagRequest(null, "spring-boot")))
 				.isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(this.tagRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	void listsArticleIdsLinkedToTag() {
+		Author author = this.authorRepository.save(
+				new Author(null, "Eduardo", "eduardo@example.com"));
+		Tag tag = this.tagRepository.save(new Tag(null, "spring-boot"));
+		Article article = this.articleRepository.save(this.article(
+				"first", author, new HashSet<>(Set.of(tag))));
+
+		TagResponse response = this.tagService.findArticlesByTagId(tag.getId());
+
+		assertThat(response.id()).isEqualTo(tag.getId());
+		assertThat(response.name()).isEqualTo("spring-boot");
+		assertThat(response.articlesIds()).containsExactly(article.getId());
+	}
+
+	@Test
+	void updatesOnlyTagNameAndPreservesArticleIds() {
+		Author author = this.authorRepository.save(
+				new Author(null, "Eduardo", "eduardo@example.com"));
+		Tag tag = this.tagRepository.save(new Tag(null, "spring-boot"));
+		Article article = this.articleRepository.save(this.article(
+				"first", author, new HashSet<>(Set.of(tag))));
+		Long initialVersion = this.tagRepository.findById(tag.getId()).orElseThrow().getVersion();
+
+		TagResponse response = this.tagService.update(
+				tag.getId(), new TagRequest(null, "analysis-0001"));
+		Long updatedVersion = this.tagRepository.findById(tag.getId()).orElseThrow().getVersion();
+
+		assertThat(response.name()).isEqualTo("analysis-0001");
+		assertThat(response.articlesIds()).containsExactly(article.getId());
+		assertThat(initialVersion).isZero();
+		assertThat(updatedVersion).isEqualTo(1L);
+		assertThat(this.tagRepository.findById(tag.getId()))
+				.get()
+				.extracting(Tag::getName)
+				.isEqualTo("analysis-0001");
+	}
+
+	@Test
+	void rejectsAStaleConcurrentUpdate() {
+		Tag tag = this.tagRepository.save(new Tag(null, "spring-boot"));
+		var firstEntityManager = this.entityManagerFactory.createEntityManager();
+		var secondEntityManager = this.entityManagerFactory.createEntityManager();
+		try {
+			firstEntityManager.getTransaction().begin();
+			secondEntityManager.getTransaction().begin();
+			Tag firstCopy = firstEntityManager.find(Tag.class, tag.getId());
+			Tag staleCopy = secondEntityManager.find(Tag.class, tag.getId());
+			firstCopy.setName("analysis-0001");
+			staleCopy.setName("help-0001");
+
+			firstEntityManager.getTransaction().commit();
+
+			assertThatThrownBy(() -> secondEntityManager.getTransaction().commit())
+					.hasCauseInstanceOf(OptimisticLockException.class);
+		} finally {
+			firstEntityManager.close();
+			secondEntityManager.close();
+		}
+	}
+
+	@Test
+	void reportsUnknownTagIdentifier() {
+		assertThatThrownBy(() -> this.tagService.findArticlesByTagId(999L))
+				.isInstanceOf(jakarta.persistence.EntityNotFoundException.class)
+				.hasMessage("Tag not found: 999");
+		assertThatThrownBy(() -> this.tagService.update(
+				999L, new TagRequest(null, "analysis-0999")))
+				.isInstanceOf(jakarta.persistence.EntityNotFoundException.class)
+				.hasMessage("Tag not found: 999");
+	}
+
+	private Article article(String slug, Author author, Set<Tag> tags) {
+		return new Article(
+				null,
+				slug,
+				"Title " + slug,
+				"Description " + slug,
+				"Body " + slug,
+				author,
+				tags);
 	}
 }

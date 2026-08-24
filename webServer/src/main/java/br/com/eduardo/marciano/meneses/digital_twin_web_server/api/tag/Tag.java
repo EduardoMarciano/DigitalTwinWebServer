@@ -8,11 +8,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 
 import java.util.HashSet;
@@ -39,9 +41,14 @@ public class Tag {
 	@AssignedOrGeneratedIdentifier
 	private Long id;
 
+	@Version
+	@Column(nullable = false)
+	private Long version;
+
 	@Column(nullable = false, unique = true)
 	private String name;
 
+    @BatchSize(size = 100)
 	@ManyToMany(mappedBy = "tags")
 	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "tag-articles")
 	private Set<Article> articles = new HashSet<>();

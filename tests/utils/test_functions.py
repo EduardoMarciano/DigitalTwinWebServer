@@ -16,6 +16,7 @@ from utils.constants import (
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
     RANDOM_SEED,
+    TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
@@ -27,6 +28,12 @@ class TestDeterministicIdentifiers:
         assert Utils.initial_tag_ids(1) == [1, 2, 3, 4, 5]
         assert Utils.initial_tag_ids(INITIAL_TAG_COUNT) == [1000, 1, 2, 3, 4]
         assert len(Utils.initial_tag_ids(500)) == TAGS_PER_USER
+
+    def test_builds_unique_tag_names_from_the_shared_fragments(self) -> None:
+        assert Utils.initial_tag_name(1) == "discussion-0001"
+        assert Utils.initial_tag_name(26) == "discussion-0026"
+        assert Utils.tag_name(7, "help") == "help-0007"
+        assert len(TAG_NAME_FRAGMENTS) == 25
 
     def test_calculates_article_identifiers_and_author_ranges(self) -> None:
         assert Utils.article_id_for(1, 1) == 1

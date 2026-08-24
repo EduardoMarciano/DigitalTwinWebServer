@@ -13,6 +13,7 @@ from utils.constants import (
     MIN_SENTENCES_PER_PARAGRAPH,
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
+    TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
@@ -32,6 +33,17 @@ class Utils:
             ((author_id + offset - 1) % INITIAL_TAG_COUNT) + 1
             for offset in range(TAGS_PER_USER)
         ]
+
+    @staticmethod
+    def tag_name(tag_id: int, fragment: str) -> str:
+        """Build a unique tag name from a configured fragment and tag identifier."""
+        return f"{fragment}-{tag_id:04d}"
+
+    @staticmethod
+    def initial_tag_name(tag_id: int) -> str:
+        """Build the deterministic initial name assigned to a tag."""
+        fragment = TAG_NAME_FRAGMENTS[(tag_id - 1) % len(TAG_NAME_FRAGMENTS)]
+        return Utils.tag_name(tag_id, fragment)
 
     @staticmethod
     def article_id_for(author_id: int, article_index: int) -> int:

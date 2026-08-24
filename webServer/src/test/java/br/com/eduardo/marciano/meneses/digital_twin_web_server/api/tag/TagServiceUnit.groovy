@@ -24,7 +24,7 @@ class TagServiceUnit extends Specification {
 
 		then:
 		1 * this.tagRepository.save({ Tag tag -> tag.id == null && tag.name == request.name() }) >> savedTag
-		response == new TagResponse(1L, "spring-boot")
+		response == new TagResponse(1L, "spring-boot", Set.of())
 	}
 
 	def "propagates repository failures"() {

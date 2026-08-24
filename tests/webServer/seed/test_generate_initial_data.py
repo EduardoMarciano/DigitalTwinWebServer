@@ -10,6 +10,7 @@ from utils.constants import (
     INITIAL_TAG_COUNT,
     MAX_TAGS_PER_ARTICLE,
     MIN_TAGS_PER_ARTICLE,
+    TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
@@ -28,6 +29,8 @@ class TestGeneratedRows:
         assert len({row[2] for row in authors}) == INITIAL_AUTHOR_COUNT
         assert len(tags) == INITIAL_TAG_COUNT
         assert len({row[1] for row in tags}) == INITIAL_TAG_COUNT
+        assert tags[0] == (1, "discussion-0001")
+        assert {name.rsplit("-", 1)[0] for _, name in tags} == set(TAG_NAME_FRAGMENTS)
 
     def test_distributes_the_50_titles_deterministically(self) -> None:
         with patch.object(

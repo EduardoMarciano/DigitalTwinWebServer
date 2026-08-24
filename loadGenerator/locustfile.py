@@ -12,6 +12,7 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
+    TAG_NAME_FRAGMENTS,
 )
 from utils.functions import Utils
 
@@ -202,6 +203,34 @@ class WebServerUser(HttpUser):
             self.update_comment(comment_id)
         else:
             self.delete_comment(article_id, comment_id)
+
+    @task(1)
+    def manage_tag_articles(self) -> None:
+        tag_id = random.choice(self.tag_ids)
+        tag = self.call(
+            "GET",
+            f"/tags/{tag_id}/articles",
+            "GET /tags/{id}/articles",
+        )
+        if not isinstance(tag, dict):
+            return
+
+        article_ids = tag.get("articlesIds")
+        if not isinstance(article_ids, list):
+            return
+
+        current_name = tag.get("name")
+        names = [
+            Utils.tag_name(tag_id, fragment)
+            for fragment in TAG_NAME_FRAGMENTS
+            if Utils.tag_name(tag_id, fragment) != current_name
+        ]
+        self.call(
+            "PATCH",
+            f"/tags/{tag_id}",
+            "PATCH /tags/{id}",
+            json={"name": random.choice(names)},
+        )
 
     def create_article(self) -> None:
         suffix = unique_suffix()

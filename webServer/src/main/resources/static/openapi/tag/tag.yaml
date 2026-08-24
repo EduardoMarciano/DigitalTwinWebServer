@@ -22,7 +22,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/TagRequest"
+              allOf:
+                - $ref: "#/components/schemas/TagRequest"
+                - type: object
+                  required:
+                    - name
       responses:
         "200":
           description: Tag created successfully.
@@ -34,12 +38,88 @@ paths:
           description: Malformed or missing request body.
         "500":
           description: Tag persistence failed because a database constraint was violated.
+  /tags/{id}/articles:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Tag identifier.
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags:
+        - Tags
+      summary: Lists the articles linked to a tag
+      operationId: findTagArticles
+      responses:
+        "200":
+          description: Tag returned with the identifiers of its linked articles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagResponse"
+        "404":
+          description: Tag not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /tags/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Tag identifier.
+        schema:
+          type: integer
+          format: int64
+    patch:
+      tags:
+        - Tags
+      summary: Updates a tag name
+      operationId: updateTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagRequest"
+      responses:
+        "200":
+          description: Tag name updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagResponse"
+        "400":
+          description: Malformed or missing request body.
+        "404":
+          description: Tag not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Tag changed or was removed by another request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Tag update failed because a database constraint was violated.
 components:
   schemas:
-    TagRequest:
+    ApiErrorResponse:
       type: object
       required:
-        - name
+        - message
+      properties:
+        message:
+          type: string
+          example: "Tag not found: 99"
+    TagRequest:
+      type: object
       properties:
         id:
           type: integer
@@ -48,12 +128,13 @@ components:
           example: 1
         name:
           type: string
-          example: "spring-boot"
+          example: "discussion-0001"
     TagResponse:
       type: object
       required:
         - id
         - name
+        - articlesIds
       properties:
         id:
           type: integer
@@ -61,4 +142,12 @@ components:
           example: 1
         name:
           type: string
-          example: "spring-boot"
+          example: "analysis-0001"
+        articlesIds:
+          type: array
+          uniqueItems: true
+          description: Identifiers of the articles currently linked to the tag.
+          items:
+            type: integer
+            format: int64
+          example: [10, 11]

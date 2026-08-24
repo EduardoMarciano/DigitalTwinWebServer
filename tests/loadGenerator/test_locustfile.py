@@ -14,6 +14,7 @@ from utils.constants import (
     INITIAL_TAG_COUNT,
     LOREM_WORDS,
     PARAGRAPH_SEPARATOR,
+    TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
@@ -66,6 +67,7 @@ BEHAVIOURS = (
     "search_articles",
     "manage_own_article",
     "interact_with_comments",
+    "manage_tag_articles",
 )
 
 
@@ -205,7 +207,7 @@ class TestExperimentMarkers:
 
 
 class TestWorkloadShape:
-    def test_the_five_behaviours_are_the_only_tasks(self) -> None:
+    def test_the_six_behaviours_are_the_only_tasks(self) -> None:
         tasks = {
             name
             for name in dir(locustfile.WebServerUser)
@@ -501,6 +503,47 @@ class TestSearchBehaviour:
         assert published.client.payloads[0]["title"].startswith("Data Structures ")
         assert replaced.client.payloads[0]["title"].startswith("Data Structures ")
         assert updated.client.payloads[0]["title"].startswith("Data Structures ")
+
+
+class TestManageTagArticlesBehaviour:
+    def test_reads_a_user_tag_then_renames_it(self) -> None:
+        responses = {
+            "GET /tags/{id}/articles": {
+                "body": {
+                    "id": 10,
+                    "name": "discussion-0010",
+                    "articlesIds": [21, 22],
+                }
+            }
+        }
+        user = build_user(responses, tag_ids=[10])
+
+        user.manage_tag_articles()
+
+        assert user.client.names() == [
+            "GET /tags/{id}/articles",
+            "PATCH /tags/{id}",
+        ]
+        assert user.client.calls[0][1] == "/tags/10/articles"
+        assert user.client.calls[1][1] == "/tags/10"
+        payload = user.client.payloads[1]
+        assert payload["name"] != "discussion-0010"
+        assert payload["name"].endswith("-0010")
+        assert payload["name"].removesuffix("-0010") in TAG_NAME_FRAGMENTS
+
+    def test_skips_the_patch_when_article_ids_are_missing(self) -> None:
+        user = build_user(
+            {
+                "GET /tags/{id}/articles": {
+                    "body": {"id": 10, "name": "discussion-0010"}
+                }
+            },
+            tag_ids=[10],
+        )
+
+        user.manage_tag_articles()
+
+        assert user.client.names() == ["GET /tags/{id}/articles"]
 
 
 class TestManageArticleBehaviour:

@@ -155,9 +155,9 @@ def run(experiment_id: str) -> Path:
     return results_directory
 
 
-def build_tables_for(experiment_id: str) -> None:
+def build_tables_for(results_directory: Path, experiment_id: str) -> None:
     try:
-        tables_path = build_tables(experiment_id)
+        tables_path = build_tables(results_directory)
     except Exception as error:
         print(
             f"Result tables not generated ({type(error).__name__}): {error}. "
@@ -177,7 +177,7 @@ def main() -> int:
         print(f"Machine learning run failed: {error}", file=sys.stderr)
         return 1
     print(f"Machine learning results generated: {output_directory}")
-    build_tables_for(arguments.experiment_id)
+    build_tables_for(output_directory, arguments.experiment_id)
     return 0
 
 

@@ -40,14 +40,28 @@ def latest_training_directory(results_root: Path, experiment_id: str) -> Path:
 
 
 def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
+    completed = summary[summary["status"] == "completed"]
+    if completed.empty:
+        return pd.DataFrame(
+            columns=[
+                "model",
+                "dataset_group",
+                "lookback_seconds",
+                "sample_count",
+                "target",
+                "mae",
+                "rmse",
+                "r2",
+            ]
+        )
     frames = []
     for target in TARGET_COLUMNS:
-        frame = summary[
+        frame = completed[
             ["model", "dataset_group", "lookback_seconds", "sample_count"]
         ].copy()
         frame["target"] = target
         for metric in ("mae", "rmse", "r2"):
-            frame[metric] = summary[f"{target}_{metric}"]
+            frame[metric] = completed[f"{target}_{metric}"]
         frames.append(frame)
     return pd.concat(frames, ignore_index=True)
 
@@ -94,9 +108,7 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def build_tables(experiment_id: str) -> Path:
-    results_root = Path(__file__).resolve().parents[1] / "results"
-    training_directory = latest_training_directory(results_root, experiment_id)
+def build_tables(training_directory: Path) -> Path:
     summary = pd.read_csv(training_directory / "summary.csv")
     output = training_directory / "tables.txt"
     output.write_text(build(to_long_format(summary)), encoding="utf-8")
@@ -106,7 +118,11 @@ def build_tables(experiment_id: str) -> Path:
 def main() -> int:
     arguments = parse_arguments()
     try:
-        output = build_tables(arguments.experiment_id)
+        results_root = Path(__file__).resolve().parents[1] / "results"
+        training_directory = latest_training_directory(
+            results_root, arguments.experiment_id
+        )
+        output = build_tables(training_directory)
     except (TableError, OSError, ValueError, KeyError) as error:
         print(f"Table generation failed: {error}", file=sys.stderr)
         return 1

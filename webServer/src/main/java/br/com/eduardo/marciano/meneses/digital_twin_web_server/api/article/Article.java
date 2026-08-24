@@ -23,6 +23,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -90,6 +91,7 @@ public class Article {
 	private List<Comment> comments = new ArrayList<>();
 
 	@ManyToMany
+	@BatchSize(size = 100)
 	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "article-tags")
 	@JoinTable(
 			name = "article_tags",

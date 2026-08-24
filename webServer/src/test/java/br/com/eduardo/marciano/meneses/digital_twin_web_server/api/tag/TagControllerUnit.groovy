@@ -16,7 +16,7 @@ class TagControllerUnit extends Specification {
 	def "creates a tag"() {
 		given:
 		TagRequest request = new TagRequest(null, "spring-boot")
-		TagResponse serviceResponse = new TagResponse(1L, "spring-boot")
+		TagResponse serviceResponse = new TagResponse(1L, "spring-boot", Set.of())
 
 		when:
 		ResponseEntity<TagResponse> response = this.controller.create(request)
@@ -35,5 +35,33 @@ class TagControllerUnit extends Specification {
 		1 * this.tagService.create(null) >> null
 		response.statusCode.value() == 200
 		response.body == null
+	}
+
+	def "lists the articles linked to a tag"() {
+		given:
+		TagResponse serviceResponse = new TagResponse(1L, "tag", Set.of(10L))
+
+		when:
+		ResponseEntity<TagResponse> response = this.controller.findArticles(1L)
+
+		then:
+		1 * this.tagService.findArticlesByTagId(1L) >> serviceResponse
+		response.statusCode.value() == 200
+		response.body == serviceResponse
+	}
+
+	def "updates a tag name"() {
+		given:
+		TagRequest request = new TagRequest(null, "analysis-0001")
+		TagResponse serviceResponse = new TagResponse(1L, "analysis-0001", Set.of(10L))
+
+		when:
+		ResponseEntity<TagResponse> response =
+				this.controller.update(1L, request)
+
+		then:
+		1 * this.tagService.update(1L, request) >> serviceResponse
+		response.statusCode.value() == 200
+		response.body == serviceResponse
 	}
 }

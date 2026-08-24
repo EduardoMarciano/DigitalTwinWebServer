@@ -71,7 +71,7 @@ def author_rows():
 
 def tag_rows():
     for tag_id in range(1, INITIAL_TAG_COUNT + 1):
-        yield tag_id, f"tag-{tag_id:04d}"
+        yield tag_id, Utils.initial_tag_name(tag_id)
 
 
 def article_rows():

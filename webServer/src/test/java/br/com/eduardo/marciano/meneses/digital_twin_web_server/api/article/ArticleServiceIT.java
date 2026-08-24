@@ -7,6 +7,8 @@ import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.Tag;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagRepository;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagRequest;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 		"spring.datasource.driver-class-name=org.h2.Driver",
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
+		"spring.jpa.properties.hibernate.generate_statistics=true",
 		"application.cache.enabled=false",
 		"application.cache.implementation=none"
 })
@@ -46,6 +49,9 @@ class ArticleServiceIT {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	private Author author;
 	private Tag tag;
@@ -79,9 +85,11 @@ class ArticleServiceIT {
 		assertThat(created.createdAt()).isNotNull();
 		assertThat(created.authorId()).isEqualTo(this.author.getId());
 		assertThat(created.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
-		assertThat(found).isEqualTo(created);
-		assertThat(listed.getContent()).containsExactly(created);
-		assertThat(searched.getContent()).containsExactly(created);
+		assertThat(found.tags())
+				.flatExtracting(tag -> tag.articlesIds())
+				.containsExactly(created.id());
+		assertThat(listed.getContent()).containsExactly(found);
+		assertThat(searched.getContent()).containsExactly(found);
 	}
 
 	@Test
@@ -157,6 +165,23 @@ class ArticleServiceIT {
 		assertThat(List.of(first.id(), second.id(), third.id())).containsExactly(1L, 2L, 3L);
 		assertThat(fifth.id()).isEqualTo(5L);
 		assertThat(List.of(sixth.id(), seventh.id(), eighth.id())).containsExactly(6L, 7L, 8L);
+	}
+
+	@Test
+	void fetchesArticleTagsAndTagArticlesInOneBatchEach() {
+		this.articleService.create(this.request(null, "first-batched-article"));
+		this.articleService.create(this.request(null, "second-batched-article"));
+		this.articleService.create(this.request(null, "third-batched-article"));
+		var statistics = this.entityManagerFactory
+				.unwrap(SessionFactory.class)
+				.getStatistics();
+		statistics.clear();
+
+		Page<@NonNull ArticleResponse> page =
+				this.articleService.findAll(PageRequest.of(0, 10));
+
+		assertThat(page).hasSize(3);
+		assertThat(statistics.getCollectionFetchCount()).isEqualTo(2);
 	}
 
 	private ArticleRequest request(Long id, String slug) {

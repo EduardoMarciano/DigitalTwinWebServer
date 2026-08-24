@@ -16,6 +16,35 @@ INITIAL_COMMENTS_PER_ARTICLE = 10
 # Number of deterministic tags available to each Locust user and initial author.
 TAGS_PER_USER = 5
 
+# Name fragments used by the Locust workload when renaming existing tags.
+TAG_NAME_FRAGMENTS = (
+    "discussion",
+    "analysis",
+    "help",
+    "question",
+    "tutorial",
+    "guide",
+    "opinion",
+    "review",
+    "research",
+    "news",
+    "update",
+    "troubleshooting",
+    "best-practices",
+    "architecture",
+    "performance",
+    "security",
+    "testing",
+    "deployment",
+    "monitoring",
+    "database",
+    "networking",
+    "backend",
+    "devops",
+    "machine-learning",
+    "digital-twins",
+)
+
 # Computer science themes used in article titles and title search filters.
 TITLE_FRAGMENTS = (
     "Computer Systems",
