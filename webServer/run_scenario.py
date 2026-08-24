@@ -80,7 +80,7 @@ def require_mapping(value: Any, field: str) -> dict[str, Any]:
 
 def load_scenario(
     scenario_file: Path, requested_scenario_id: str
-) -> tuple[float, int, int]:
+) -> tuple[float, int, int, bool]:
     try:
         document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
@@ -124,7 +124,15 @@ def load_scenario(
             "Invalid scenario: deployment.replicas must be a positive integer."
         )
 
-    return float(cpu_limit), memory_limit, replicas
+    application = require_mapping(root.get("application"), "application")
+    cache = require_mapping(application.get("cache"), "application.cache")
+    cache_enabled = cache.get("enabled")
+    if not isinstance(cache_enabled, bool):
+        raise ScenarioError(
+            "Invalid scenario: application.cache.enabled must be a boolean."
+        )
+
+    return float(cpu_limit), memory_limit, replicas, cache_enabled
 
 
 def format_cpu_limit(cpu_limit: float) -> str:
@@ -151,7 +159,9 @@ def run_scenario(
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
     scenario_file = resolve_scenario_file(repository_dir, scenario_id)
-    cpu_limit, memory_limit, replicas = load_scenario(scenario_file, scenario_id)
+    cpu_limit, memory_limit, replicas, cache_enabled = load_scenario(
+        scenario_file, scenario_id
+    )
     cpu_limit_text = format_cpu_limit(cpu_limit)
     memory_limit_text = format_memory_limit(memory_limit)
     if request_log_directory is None:
@@ -173,6 +183,7 @@ def run_scenario(
         print(
             f"Starting {scenario_id}: CPU={cpu_limit_text} cores, "
             f"memory={memory_limit_text}, replicas={replicas}, "
+            f"cache={'on' if cache_enabled else 'off'}, "
             f"Nginx request logs={request_log_directory}.",
             flush=True,
         )

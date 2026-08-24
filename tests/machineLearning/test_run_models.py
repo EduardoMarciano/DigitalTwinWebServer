@@ -285,6 +285,29 @@ class TestRunModels:
             lambda: SimpleNamespace(experiment_id="experiment_1"),
         )
         monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
+        monkeypatch.setattr(run_models, "build_tables_for", lambda experiment_id: None)
 
         assert run_models.main() == 0
         assert str(tmp_path) in capsys.readouterr().out
+
+    def test_failing_tables_do_not_invalidate_the_training(
+        self, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        monkeypatch.setattr(
+            run_models,
+            "parse_arguments",
+            lambda: SimpleNamespace(experiment_id="experiment_1"),
+        )
+        monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
+
+        def explode(experiment_id):
+            raise IndexError("boom")
+
+        monkeypatch.setattr(run_models, "build_tables", explode)
+
+        assert run_models.main() == 0
+
+        captured = capsys.readouterr()
+        assert str(tmp_path) in captured.out
+        assert "Result tables not generated (IndexError)" in captured.err
+        assert "can be rebuilt" in captured.err

@@ -187,13 +187,55 @@ class TestRunScenario:
         with pytest.raises(run_scenario.ScenarioError, match=message):
             run_scenario.load_scenario(scenario, "r_01")
 
+    @pytest.mark.parametrize("cache_enabled", [True, False])
+    def test_reports_the_cache_state_when_starting_a_scenario(
+        self, monkeypatch, capsys, cache_enabled
+    ) -> None:
+        monkeypatch.setattr(
+            run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
+        )
+        monkeypatch.setattr(
+            run_scenario,
+            "load_scenario",
+            lambda *_: (1.5, 536870912, 1, cache_enabled),
+        )
+        compose_process = MagicMock()
+        compose_process.wait.return_value = 0
+        monkeypatch.setattr(run_scenario.subprocess, "run", lambda *a, **k: None)
+        monkeypatch.setattr(
+            run_scenario.subprocess, "Popen", lambda command: compose_process
+        )
+
+        run_scenario.run_scenario("r_21")
+
+        banner = next(
+            line
+            for line in capsys.readouterr().out.splitlines()
+            if line.startswith("Starting r_21:")
+        )
+        assert f"cache={'on' if cache_enabled else 'off'}" in banner
+
+    def test_rejects_a_scenario_without_a_cache_flag(self, tmp_path: Path) -> None:
+        scenario = tmp_path / "scenario.yaml"
+        scenario.write_text(
+            "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1\n"
+            "  memory_limit_bytes: 512\ndeployment:\n  replicas: 1\n"
+            "application:\n  cache:\n    enabled: yes please\n"
+        )
+
+        with pytest.raises(
+            run_scenario.ScenarioError, match="application.cache.enabled"
+        ):
+            run_scenario.load_scenario(scenario, "r_01")
+
     def test_loads_and_formats_valid_resources(self, tmp_path: Path) -> None:
         scenario = tmp_path / "scenario.yaml"
         scenario.write_text(
             "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1.5\n"
             "  memory_limit_bytes: 512\ndeployment:\n  replicas: 2\n"
+            "application:\n  cache:\n    enabled: true\n"
         )
-        assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512, 2)
+        assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512, 2, True)
         assert run_scenario.format_cpu_limit(1.0) == "1"
         assert run_scenario.format_cpu_limit(1.5) == "1.5"
         assert run_scenario.format_memory_limit(536870912) == (
@@ -222,7 +264,7 @@ class TestRunScenario:
         monkeypatch.setattr(
             run_scenario,
             "load_scenario",
-            lambda path, scenario: (1.0, 536870912, 2),
+            lambda path, scenario: (1.0, 536870912, 2, True),
         )
         monkeypatch.setattr(
             run_scenario.subprocess,
@@ -256,7 +298,9 @@ class TestRunScenario:
         monkeypatch.setattr(
             run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
         )
-        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512, 1))
+        monkeypatch.setattr(
+            run_scenario, "load_scenario", lambda *_: (1.0, 512, 1, True)
+        )
         monkeypatch.setattr(
             run_scenario.subprocess,
             "Popen",
@@ -281,7 +325,9 @@ class TestRunScenario:
         monkeypatch.setattr(
             run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
         )
-        monkeypatch.setattr(run_scenario, "load_scenario", lambda *_: (1.0, 512, 1))
+        monkeypatch.setattr(
+            run_scenario, "load_scenario", lambda *_: (1.0, 512, 1, True)
+        )
         monkeypatch.setattr(
             run_scenario.subprocess, "Popen", lambda command: compose_process
         )

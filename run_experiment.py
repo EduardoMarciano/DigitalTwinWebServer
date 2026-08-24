@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from machineLearning.split_protocol import REGULAR_EXECUTION_NUMBERS, regular_split
+from utils.constants import ALL_SCENARIO_ORDER
 
 EVENT_PREFIX = "DIGITAL_TWIN_EVENT "
 
@@ -52,11 +53,6 @@ MEMORY_WORKING_SET_BYTES_QUERY = (
     'container_label_com_docker_compose_service="web-server"}'
 )
 
-# Diagnostic-only selector: every composed container EXCEPT the system under
-# test. These series never feed the dataset; they exist so a run can be audited
-# for CPU contention from the proxy, load generator, database or monitoring.
-# Only CPU is collected: every container is recreated by "down --volumes" on
-# each run, so memory never accumulates across the experiment.
 SUPPORTING_CONTAINERS_SELECTOR = (
     'container_label_com_docker_compose_service!="",'
     'container_label_com_docker_compose_service!="web-server"'
@@ -539,11 +535,7 @@ def build_experiment_plan(scenario_ids: tuple[str, ...]) -> list[tuple[str, int]
 
 def selected_scenario_ids(selection: str) -> tuple[str, ...]:
     if selection == "all":
-        return tuple(
-            f"{group}_{index:02d}"
-            for group, limit in SCENARIO_GROUP_LIMITS.items()
-            for index in range(1, limit + 1)
-        )
+        return ALL_SCENARIO_ORDER
     if selection == "dev":
         return DEV_SCENARIO_IDS
     return (selection,)

@@ -316,7 +316,6 @@ class TestInitialState:
 
     @pytest.mark.parametrize("processes", [None, 1, 2, 4])
     def test_partitions_author_ids_across_processes(self, processes) -> None:
-        """Every process walks a disjoint slice, together covering 1..N."""
         user_count = 512
         observed: list[int] = []
         worker_count = processes or 1

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import random
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -11,6 +12,12 @@ from datetime import datetime, timedelta, timezone
 import urllib.error
 
 import run_experiment
+from utils.constants import (
+    ALL_SCENARIO_ORDER,
+    COMBINED_EXTERNAL_SCENARIO_ORDER,
+    RANDOM_SEED,
+    REGULAR_SCENARIO_ORDER,
+)
 
 
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
@@ -92,6 +99,28 @@ class TestRunExperiment:
     def test_duration_rejects_invalid_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.duration(value)
+
+    def test_all_selects_every_scenario_in_the_shuffled_order(self) -> None:
+        observed = run_experiment.selected_scenario_ids("all")
+
+        assert observed == ALL_SCENARIO_ORDER
+        assert len(observed) == 40
+        assert set(observed) == {
+            f"{group}_{index:02d}"
+            for group, limit in run_experiment.SCENARIO_GROUP_LIMITS.items()
+            for index in range(1, limit + 1)
+        }
+
+        expected = list(REGULAR_SCENARIO_ORDER) + list(COMBINED_EXTERNAL_SCENARIO_ORDER)
+        random.Random(RANDOM_SEED).shuffle(expected)
+        assert list(observed) == expected, (
+            "ALL_SCENARIO_ORDER no longer matches the documented shuffle; "
+            "regenerate it or update the provenance comment"
+        )
+
+        assert not "".join(
+            "r" if s.startswith("r_") else "x" for s in observed
+        ).endswith("x" * 5)
 
     def test_duration_and_timestamp_helpers(self) -> None:
         assert run_experiment.duration("5m") == "5m"
@@ -547,20 +576,14 @@ class TestRunExperiment:
         assert return_code == 0
         assert len(executed) == 100
         assert set(experiment_ids) == {"experiment_1"}
-        assert executed[:3] == ["r_01"] * 3
-        assert executed[87:90] == ["r_30"] * 3
-        assert executed[90:] == [
-            "g_01",
-            "g_02",
-            "g_03",
-            "g_04",
-            "g_05",
-            "g_06",
-            "e_01",
-            "e_02",
-            "e_03",
-            "e_04",
+        expected = [
+            scenario_id
+            for scenario_id in ALL_SCENARIO_ORDER
+            for _ in range(3 if scenario_id.startswith("r_") else 1)
         ]
+        assert executed == expected
+        assert executed[:3] == [ALL_SCENARIO_ORDER[0]] * 3
+        assert len({s[0] for s in executed[:12]}) > 1
         assert waits == []
 
     def test_batch_continues_after_an_experiment_failure(
@@ -584,7 +607,12 @@ class TestRunExperiment:
         return_code = run_experiment.main()
 
         assert return_code == 1
-        assert completed == ["r_01"] * 3 + ["r_03"] * 3
+        assert completed == [
+            scenario_id
+            for scenario_id in ALL_SCENARIO_ORDER
+            if scenario_id != "r_02"
+            for _ in range(3 if scenario_id.startswith("r_") else 1)
+        ]
         error_output = capsys.readouterr().out
         assert "- r_02 execution 1: expected failure" in error_output
         assert "- r_02 execution 2: expected failure" in error_output

@@ -4,61 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-REGULAR_SCENARIO_ORDER = (
-    "r_20",
-    "r_15",
-    "r_11",
-    "r_27",
-    "r_23",
-    "r_07",
-    "r_06",
-    "r_13",
-    "r_12",
-    "r_16",
-    "r_10",
-    "r_26",
-    "r_30",
-    "r_22",
-    "r_17",
-    "r_28",
-    "r_02",
-    "r_14",
-    "r_19",
-    "r_03",
-    "r_18",
-    "r_29",
-    "r_05",
-    "r_25",
-    "r_08",
-    "r_09",
-    "r_24",
-    "r_01",
-    "r_04",
-    "r_21",
-)
-
-GENERALIZATION_SCENARIO_ORDER = (
-    "g_04",
-    "g_02",
-    "g_03",
-    "g_05",
-    "g_01",
-    "g_06",
-)
-
-EXTRAPOLATION_SCENARIO_ORDER = ("e_03", "e_02", "e_04", "e_01")
-
-COMBINED_EXTERNAL_SCENARIO_ORDER = (
-    "e_02",
-    "g_04",
-    "g_03",
-    "e_03",
-    "g_06",
-    "e_01",
-    "e_04",
-    "g_05",
-    "g_01",
-    "g_02",
+from utils.constants import (
+    COMBINED_EXTERNAL_SCENARIO_ORDER,
+    EXTRAPOLATION_SCENARIO_ORDER,
+    GENERALIZATION_SCENARIO_ORDER,
+    REGULAR_SCENARIO_ORDER,
 )
 
 SCENARIO_ORDER_BY_GROUP = {

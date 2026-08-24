@@ -25,6 +25,7 @@ from machineLearning.models.ridge import RidgeModel
 from machineLearning.models.svr import SVRModel
 from machineLearning.models.tcn import TCNModel
 from machineLearning.models.xgboost import XGBoostModel
+from machineLearning.report.table import build_tables
 from machineLearning.results import (
     create_results_directory,
     save_experiment_summary,
@@ -154,6 +155,20 @@ def run(experiment_id: str) -> Path:
     return results_directory
 
 
+def build_tables_for(experiment_id: str) -> None:
+    try:
+        tables_path = build_tables(experiment_id)
+    except Exception as error:
+        print(
+            f"Result tables not generated ({type(error).__name__}): {error}. "
+            "The training results were saved and the tables can be rebuilt with "
+            f"machineLearning/report/table.py {experiment_id}",
+            file=sys.stderr,
+        )
+        return
+    print(f"Result tables generated: {tables_path}")
+
+
 def main() -> int:
     arguments = parse_arguments()
     try:
@@ -162,6 +177,7 @@ def main() -> int:
         print(f"Machine learning run failed: {error}", file=sys.stderr)
         return 1
     print(f"Machine learning results generated: {output_directory}")
+    build_tables_for(arguments.experiment_id)
     return 0
 
 
