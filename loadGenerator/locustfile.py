@@ -142,10 +142,6 @@ class WebServerUser(HttpUser):
         ) = initial_comment_state(self.author_id)
 
     @task(1)
-    def publish_article(self) -> None:
-        self.create_article()
-
-    @task(1)
     def browse_articles(self) -> None:
         page = self.call(
             "GET",
@@ -171,30 +167,10 @@ class WebServerUser(HttpUser):
             self.read_article(article["id"])
 
     @task(1)
-    def manage_own_article(self) -> None:
-        if not self.articles:
-            self.create_article()
+    def read_comments(self) -> None:
+        article_id = self.choose_commentable_article()
+        if article_id is None:
             return
-
-        article = random.choice(self.articles)
-        action = random.choice(("replace", "update", "delete"))
-
-        if action == "replace":
-            self.replace_article(article)
-        elif action == "update":
-            self.update_article(article)
-        else:
-            self.delete_article(article)
-
-    @task(1)
-    def interact_with_comments(self) -> None:
-        if not self.commentable_articles:
-            if not self.articles:
-                self.create_article()
-                return
-            article_id = random.choice(self.articles)["id"]
-        else:
-            article_id = random.choice(self.commentable_articles)
         comments = self.call(
             "GET",
             "/comments",
@@ -203,38 +179,43 @@ class WebServerUser(HttpUser):
         )
         if not isinstance(comments, list):
             return
-        if not comments:
-            if article_id in self.commentable_articles:
-                self.commentable_articles.remove(article_id)
-            self.comments_by_article.pop(article_id, None)
-            return
 
         current_comment_ids = {
             comment.get("id")
             for comment in comments
             if isinstance(comment, dict) and comment.get("id") is not None
         }
-        own_comments = [
+        self.comments_by_article[article_id] = [
             comment_id
             for comment_id in self.comments_by_article.get(article_id, [])
             if comment_id in current_comment_ids
         ]
-        self.comments_by_article[article_id] = own_comments
-        if not own_comments:
-            self.create_comment(article_id)
+
+    @task(1)
+    def create_or_delete_comment(self) -> None:
+        if random.choice(("create", "delete")) == "create":
+            article_id = self.choose_commentable_article()
+            if article_id is None:
+                return
+            self.post_comment(article_id)
             return
 
-        comment_id = random.choice(own_comments)
-        action = random.choice(("create", "replace", "update", "delete"))
+        own_comment = self.choose_own_comment()
+        if own_comment is None:
+            return
+        self.delete_comment(*own_comment)
 
-        if action == "create":
-            self.create_comment(article_id)
-        elif action == "replace":
+    @task(1)
+    def update_own_comment(self) -> None:
+        own_comment = self.choose_own_comment()
+        if own_comment is None:
+            return
+
+        article_id, comment_id = own_comment
+        if random.choice(("replace", "update")) == "replace":
             self.replace_comment(article_id, comment_id)
-        elif action == "update":
-            self.update_comment(comment_id)
         else:
-            self.delete_comment(article_id, comment_id)
+            self.update_comment(comment_id)
 
     @task(1)
     def browse_articles_by_tag(self) -> None:
@@ -262,80 +243,30 @@ class WebServerUser(HttpUser):
             json={"tags": [{"id": tag_id}]},
         )
 
-    def create_article(self) -> None:
-        suffix = unique_suffix()
-        title_fragment = Utils.random_title_fragment()
-        article = self.call(
-            "POST",
-            "/articles",
-            "POST /articles",
-            json={
-                "slug": f"article-{suffix}",
-                "title": f"{title_fragment} article {suffix}",
-                "description": f"Description of article {suffix}",
-                "body": Utils.random_body(),
-                "author": {"id": self.author_id},
-                "tags": self.sample_tags(),
-            },
-        )
-        if article is not None and article.get("id") is not None:
-            self.articles.append({"id": article["id"]})
-
     def read_article(self, article_id: int) -> None:
         """
         :param article_id: Identifier of the article.
         """
         self.call("GET", f"/articles/{article_id}", "GET /articles/{id}")
 
-    def replace_article(self, article: dict) -> None:
-        """
-        :param article: Article payload.
-        """
-        suffix = unique_suffix()
-        title_fragment = Utils.random_title_fragment()
-        self.call(
-            "PUT",
-            "/articles",
-            "PUT /articles",
-            json={
-                "id": article["id"],
-                "slug": f"article-{suffix}",
-                "title": f"{title_fragment} article {suffix}",
-                "description": f"Replaced description {suffix}",
-                "body": Utils.random_body(),
-                "author": {"id": self.author_id},
-                "tags": self.sample_tags(),
-            },
-        )
+    def choose_commentable_article(self) -> int | None:
+        """Choose an immutable initial article for a comment operation."""
+        if not self.commentable_articles:
+            return None
+        return random.choice(self.commentable_articles)
 
-    def update_article(self, article: dict) -> None:
-        """
-        :param article: Article payload.
-        """
-        self.call(
-            "PATCH",
-            "/articles",
-            "PATCH /articles",
-            json={
-                "id": article["id"],
-                "title": (f"{Utils.random_title_fragment()} article {unique_suffix()}"),
-            },
-        )
+    def choose_own_comment(self) -> tuple[int, int] | None:
+        """Choose one comment owned by the user, with the article holding it."""
+        own_comments = [
+            (article_id, comment_id)
+            for article_id, comment_ids in self.comments_by_article.items()
+            for comment_id in comment_ids
+        ]
+        if not own_comments:
+            return None
+        return random.choice(own_comments)
 
-    def delete_article(self, article: dict) -> None:
-        """
-        :param article: Article payload.
-        """
-        deleted = self.call_without_content(
-            "DELETE", f"/articles/{article['id']}", "DELETE /articles/{id}"
-        )
-        if deleted:
-            self.articles.remove(article)
-            if article["id"] in self.commentable_articles:
-                self.commentable_articles.remove(article["id"])
-            self.comments_by_article.pop(article["id"], None)
-
-    def create_comment(self, article_id: int) -> None:
+    def post_comment(self, article_id: int) -> None:
         """
         :param article_id: Identifier of the article.
         """
@@ -420,13 +351,6 @@ class WebServerUser(HttpUser):
         :return: Failure explanation associated with the latest response.
         """
         return self.last_failure or "The response did not carry an id"
-
-    def sample_tags(self) -> list:
-        """
-        :return: List of sampled tag request objects.
-        """
-        size = random.randint(1, len(self.tag_ids))
-        return [{"id": tag_id} for tag_id in random.sample(self.tag_ids, size)]
 
     def search_filter(self) -> dict:
         """Build an article search filter.

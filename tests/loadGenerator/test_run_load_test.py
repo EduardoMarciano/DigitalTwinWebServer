@@ -33,7 +33,9 @@ class TestRunLoadTest:
         assert "--rm" in command
         assert command[command.index("--host") + 1] == "http://nginx:80"
         assert command[command.index("--users") + 1] == "10"
-        assert command[command.index("--spawn-rate") + 1] == "2.5"
+        assert command[
+            command.index("--spawn-rate") + 1
+        ] == run_load_test.format_number(run_load_test.locust_spawn_rate(10))
         assert command[command.index("--run-time") + 1] == "30s"
         assert command[command.index("--exit-code-on-error") + 1] == "0"
         assert command[command.index("--request-period-seconds") + 1] == "0.5"

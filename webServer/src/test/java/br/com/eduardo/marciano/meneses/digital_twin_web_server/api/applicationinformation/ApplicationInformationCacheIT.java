@@ -32,7 +32,7 @@ class ApplicationInformationCacheIT {
 	private PlatformTransactionManager transactionManager;
 
 	@Test
-	void loadsLiquibaseSeedFromQueryAndEntityCachesAcrossTransactions() {
+	void bypassesQueryAndEntityCachesWhenTheApplicationCacheIsEnabled() {
 		SessionFactory sessionFactory = this.entityManagerFactory.unwrap(SessionFactory.class);
 		Statistics statistics = sessionFactory.getStatistics();
 		sessionFactory.getCache().evictAllRegions();
@@ -42,13 +42,14 @@ class ApplicationInformationCacheIT {
 		assertThat(this.loadApplicationName()).isEqualTo("digital-twin-web-server");
 		assertThat(this.loadApplicationNameById()).isEqualTo("digital-twin-web-server");
 
-		assertThat(statistics.getEntityLoadCount()).isEqualTo(1);
+		assertThat(statistics.getQueryExecutionCount()).isEqualTo(2);
+		assertThat(statistics.getEntityLoadCount()).isEqualTo(3);
 		assertThat(statistics.getSecondLevelCacheMissCount()).isZero();
-		assertThat(statistics.getSecondLevelCachePutCount()).isEqualTo(1);
-		assertThat(statistics.getSecondLevelCacheHitCount()).isEqualTo(1);
-		assertThat(statistics.getQueryCacheMissCount()).isEqualTo(1);
-		assertThat(statistics.getQueryCachePutCount()).isEqualTo(1);
-		assertThat(statistics.getQueryCacheHitCount()).isEqualTo(1);
+		assertThat(statistics.getSecondLevelCachePutCount()).isZero();
+		assertThat(statistics.getSecondLevelCacheHitCount()).isZero();
+		assertThat(statistics.getQueryCacheMissCount()).isZero();
+		assertThat(statistics.getQueryCachePutCount()).isZero();
+		assertThat(statistics.getQueryCacheHitCount()).isZero();
 	}
 
 	private String loadApplicationName() {

@@ -1,11 +1,11 @@
 x-cache-java-options: &cache-java-options >-
-  -Ddigital.twin.cache.author.entries=${SCENARIO_CACHE_AUTHOR_ENTRIES:-700}
-  -Ddigital.twin.cache.article.entries=${SCENARIO_CACHE_ARTICLE_ENTRIES:-2800}
-  -Ddigital.twin.cache.comment.entries=${SCENARIO_CACHE_COMMENT_ENTRIES:-1400}
-  -Ddigital.twin.cache.tag.entries=${SCENARIO_CACHE_TAG_ENTRIES:-700}
-  -Ddigital.twin.cache.article-comments.entries=${SCENARIO_CACHE_ARTICLE_COMMENTS_ENTRIES:-700}
-  -Ddigital.twin.cache.article-tags.entries=${SCENARIO_CACHE_ARTICLE_TAGS_ENTRIES:-1400}
-  -Ddigital.twin.cache.default-query-results-region.entries=${SCENARIO_CACHE_DEFAULT_QUERY_RESULTS_REGION_ENTRIES:-700}
+  -XX:TieredStopAtLevel=1
+  -Ddigital.twin.cache.author.entries=${SCENARIO_CACHE_AUTHOR_ENTRIES:-1000}
+  -Ddigital.twin.cache.article.entries=${SCENARIO_CACHE_ARTICLE_ENTRIES:-3200}
+  -Ddigital.twin.cache.tag.entries=${SCENARIO_CACHE_TAG_ENTRIES:-1600}
+  -Ddigital.twin.cache.article-tags.entries=${SCENARIO_CACHE_ARTICLE_TAGS_ENTRIES:-1600}
+  -Ddigital.twin.cache.default-query-results-region.entries=${SCENARIO_CACHE_DEFAULT_QUERY_RESULTS_REGION_ENTRIES:-800}
+  -Ddigital.twin.cache.default-update-timestamps-region.entries=${SCENARIO_CACHE_DEFAULT_UPDATE_TIMESTAMPS_REGION_ENTRIES:-1000}
 
 services:
   mariadb:

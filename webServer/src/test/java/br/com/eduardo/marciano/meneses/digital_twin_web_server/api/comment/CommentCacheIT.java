@@ -8,7 +8,6 @@ import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
-import org.hibernate.stat.CacheRegionStatistics;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,60 +77,49 @@ class CommentCacheIT {
 	}
 
 	@Test
-	void servesCommentFromTheCommentRegionAcrossTransactions() {
+	void loadsCommentFromTheDatabaseAcrossTransactions() {
 		Comment first = this.findEntityById();
 		Comment second = this.findEntityById();
 
 		assertThat(first.getBody()).isEqualTo("First body");
 		assertThat(second.getBody()).isEqualTo("First body");
-		assertThat(this.statistics.getEntityLoadCount()).isEqualTo(1);
-		assertThat(this.commentRegion().getMissCount()).isEqualTo(1);
-		assertThat(this.commentRegion().getPutCount()).isEqualTo(1);
-		assertThat(this.commentRegion().getHitCount()).isEqualTo(1);
+		assertThat(this.statistics.getEntityLoadCount()).isEqualTo(2);
+		assertThat(this.statistics.getSecondLevelCacheMissCount()).isZero();
+		assertThat(this.statistics.getSecondLevelCachePutCount()).isZero();
+		assertThat(this.statistics.getSecondLevelCacheHitCount()).isZero();
 	}
 
 	@Test
-	void servesTheArticleCommentsFromTheQueryCacheWithoutTouchingTheDatabase() {
+	void executesTheArticleCommentsQueryAcrossTransactions() {
 		this.findByArticleId();
-		this.statistics.clear();
-
-		List<CommentResponse> cached = this.findByArticleId();
-
-		assertThat(cached).extracting(CommentResponse::id).containsExactly(this.commentId);
-		assertThat(this.statistics.getQueryCacheMissCount()).isZero();
-		assertThat(this.statistics.getQueryCacheHitCount()).isPositive();
-		assertThat(this.statistics.getPrepareStatementCount()).isZero();
-	}
-
-	@Test
-	void invalidatesTheCachedArticleCommentsWhenAnotherCommentIsCreated() {
-		this.findByArticleId();
-		this.commentService.create(this.request(null, "Second body"));
-		this.statistics.clear();
-
 		List<CommentResponse> reloaded = this.findByArticleId();
 
-		assertThat(reloaded).extracting(CommentResponse::body).containsExactly("First body", "Second body");
+		assertThat(reloaded).extracting(CommentResponse::id).containsExactly(this.commentId);
+		assertThat(this.statistics.getQueryExecutionCount()).isEqualTo(2);
+		assertThat(this.statistics.getQueryCacheMissCount()).isZero();
+		assertThat(this.statistics.getQueryCachePutCount()).isZero();
 		assertThat(this.statistics.getQueryCacheHitCount()).isZero();
-		assertThat(this.statistics.getQueryCacheMissCount()).isPositive();
 	}
 
 	@Test
-	void refreshesTheCachedCommentAfterItIsUpdated() {
-		this.findByArticleId();
+	void readsFreshCommentsAfterCreateUpdateAndDelete() {
+		this.commentService.create(this.request(null, "Second body"));
+		assertThat(this.findByArticleId())
+				.extracting(CommentResponse::body)
+				.containsExactly("First body", "Second body");
+
 		this.commentService.update(new CommentRequest(this.commentId, "Updated body", null, null));
-		this.statistics.clear();
+		assertThat(this.findByArticleId())
+				.extracting(CommentResponse::body)
+				.containsExactly("Updated body", "Second body");
 
-		Comment reloaded = this.findEntityById();
-
-		assertThat(reloaded.getBody()).isEqualTo("Updated body");
-		assertThat(this.statistics.getEntityLoadCount()).isZero();
-		assertThat(this.commentRegion().getHitCount()).isEqualTo(1);
-		assertThat(this.commentRegion().getMissCount()).isZero();
-	}
-
-	private CacheRegionStatistics commentRegion() {
-		return this.statistics.getDomainDataRegionStatistics("comment");
+		this.commentService.delete(this.commentId);
+		assertThat(this.findByArticleId())
+				.extracting(CommentResponse::body)
+				.containsExactly("Second body");
+		assertThat(this.statistics.getQueryCacheMissCount()).isZero();
+		assertThat(this.statistics.getQueryCachePutCount()).isZero();
+		assertThat(this.statistics.getQueryCacheHitCount()).isZero();
 	}
 
 	private Comment findEntityById() {

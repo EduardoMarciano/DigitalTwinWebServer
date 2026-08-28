@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from utils.constants import (
+    LOCUST_SPAWN_DURATION_SECONDS,
     DURATION_SECONDS_BY_SUFFIX,
     EVENT_PREFIX,
     INITIAL_ARTICLES_PER_AUTHOR,
@@ -59,7 +60,7 @@ class TestSharedRuntimeUtilities:
     def test_formats_numbers_and_experiment_identifiers(self) -> None:
         assert Utils.format_number(2.0) == "2"
         assert Utils.format_number(2.5) == "2.5"
-        assert Utils.locust_spawn_rate(768) == 192
+        assert Utils.locust_spawn_rate(768) * LOCUST_SPAWN_DURATION_SECONDS == 768
         assert Utils.parse_experiment_id("experiment_12") == "experiment_12"
         with pytest.raises(argparse.ArgumentTypeError):
             Utils.parse_experiment_id("experiment_0")

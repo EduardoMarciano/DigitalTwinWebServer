@@ -69,6 +69,30 @@ class TestRunExperiment:
             ("e_01", 1),
         ]
 
+    def test_dev_all_covers_every_scenario_with_the_reduced_execution_plan(
+        self,
+    ) -> None:
+        assert run_experiment.selected_scenario_ids(
+            "dev_all"
+        ) == run_experiment.selected_scenario_ids("all")
+
+        plan = run_experiment.build_experiment_plan("dev_all")
+
+        assert len(plan) == 100
+        assert {
+            execution_number
+            for scenario_id, execution_number in plan
+            if scenario_id.startswith("r_")
+        } == set(run_experiment.DEV_REGULAR_EXECUTION_NUMBERS)
+        assert {
+            execution_number
+            for scenario_id, execution_number in plan
+            if not scenario_id.startswith("r_")
+        } == {1}
+
+    def test_dev_all_is_an_accepted_selection_mode(self) -> None:
+        assert run_experiment.scenario_id("dev_all") == "dev_all"
+
     def test_regular_scenarios_run_eight_times_outside_dev(self) -> None:
         assert run_experiment.build_experiment_plan("r_01") == [
             ("r_01", execution_number) for execution_number in range(1, 9)
@@ -98,7 +122,7 @@ class TestRunExperiment:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.positive_float(value)
 
-    @pytest.mark.parametrize("value", ["all", "dev", "r_01", "g_02", "e_01"])
+    @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "r_01", "g_02", "e_01"])
     def test_scenario_id_accepts_known_values(self, value: str) -> None:
         assert run_experiment.scenario_id(value) == value
 
@@ -448,7 +472,7 @@ class TestRunExperiment:
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
         assert metadata["warmup_seconds"] == run_experiment.WARMUP_TIME
-        assert metadata["load"]["spawn_rate"] == 2.5
+        assert metadata["load"]["spawn_rate"] == run_experiment.locust_spawn_rate(10)
         assert metadata["supporting_containers"] == {
             "purpose": "diagnostics_only_not_for_modeling",
             "directory": "prometheus/diagnostics",

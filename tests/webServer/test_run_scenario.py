@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import xml.etree.ElementTree as ET
 from itertools import product
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -8,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 import yaml
 
+from utils.constants import INITIAL_AUTHOR_COUNT
 from webServer import run_scenario
 
 
@@ -130,26 +132,62 @@ class TestRunScenario:
             == expected_options
         )
 
+    def test_declares_only_the_required_cache_regions(self) -> None:
+        repository_path = Path(__file__).parents[2]
+        cache_configuration = (
+            repository_path / "webServer" / "src" / "main" / "resources" / "ehcache.xml"
+        )
+        root = ET.parse(cache_configuration).getroot()
+        namespace = {"ehcache": "http://www.ehcache.org/v3"}
+        aliases = {
+            cache.attrib["alias"] for cache in root.findall("ehcache:cache", namespace)
+        }
+
+        assert aliases == {
+            "author",
+            "article",
+            "tag",
+            "article-tags",
+            "default-query-results-region",
+            "default-update-timestamps-region",
+        }
+
+    def test_sizes_every_declared_region_from_the_shared_constants(self) -> None:
+        repository_path = Path(__file__).parents[2]
+        cache_configuration = (
+            repository_path / "webServer" / "src" / "main" / "resources" / "ehcache.xml"
+        )
+        root = ET.parse(cache_configuration).getroot()
+        namespace = {"ehcache": "http://www.ehcache.org/v3"}
+        heaps = {
+            cache.attrib["alias"]: cache.find(
+                "ehcache:resources/ehcache:heap", namespace
+            ).text
+            for cache in root.findall("ehcache:cache", namespace)
+        }
+        entries = run_scenario.cache_entries_for_memory(512 * 1024 * 1024)
+
+        assert set(heaps) == set(entries)
+        for alias, heap in heaps.items():
+            assert heap == f"${{digital.twin.cache.{alias}.entries}}"
+
     @pytest.mark.parametrize(
         ("memory_limit", "base_entries"),
         [
-            (512 * 1024 * 1024, 700),
-            (1024 * 1024 * 1024, 1_400),
-            (1536 * 1024 * 1024, 2_200),
-            (2048 * 1024 * 1024, 2_900),
+            (512 * 1024 * 1024, 800),
+            (1024 * 1024 * 1024, 1_600),
+            (1536 * 1024 * 1024, 2_400),
+            (2048 * 1024 * 1024, 3_200),
         ],
     )
     def test_sizes_cache_regions_by_scenario_memory(
         self, memory_limit: int, base_entries: int
     ) -> None:
         assert run_scenario.cache_entries_for_memory(memory_limit) == {
-            "application-information": 1,
             "default-update-timestamps-region": 1_000,
-            "author": base_entries,
+            "author": max(base_entries, INITIAL_AUTHOR_COUNT),
             "article": 4 * base_entries,
-            "comment": 2 * base_entries,
-            "tag": base_entries,
-            "article-comments": base_entries,
+            "tag": 2 * base_entries,
             "article-tags": 2 * base_entries,
             "default-query-results-region": base_entries,
         }

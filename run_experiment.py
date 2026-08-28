@@ -38,7 +38,8 @@ timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
 
 DEV_SCENARIO_IDS = ("r_01", "r_16", "r_28", "g_01", "e_01")
-SCENARIO_SELECTION_MODES = ("all", "dev")
+SCENARIO_SELECTION_MODES = ("all", "dev", "dev_all")
+REDUCED_EXECUTION_MODES = ("dev", "dev_all")
 
 PROMETHEUS_URL = "http://localhost:9090"
 API_HEALTH_URL = "http://localhost:8080/api/health"
@@ -48,8 +49,7 @@ EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 READINESS_TIMEOUT_SECONDS = 300
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
-SLEEP_TIME = 15
-WARMUP_TIME = 285
+WARMUP_TIME = 60
 PROMETHEUS_STEP_SECONDS = 1
 MAX_SERVER_ERROR_RATIO = 0.25
 
@@ -119,7 +119,8 @@ def scenario_id(value: str) -> str:
         ):
             return value
     raise argparse.ArgumentTypeError(
-        "must be all, dev, or a known scenario ID such as r_01, g_02, or e_01"
+        "must be all, dev, dev_all, or a known scenario ID such as r_01, g_02, "
+        "or e_01"
     )
 
 
@@ -143,7 +144,8 @@ def parse_arguments() -> argparse.Namespace:
         type=scenario_id,
         help=(
             "Scenario ID, such as r_01, g_02, or e_01; use dev for "
-            f"{', '.join(DEV_SCENARIO_IDS)}, or all for every scenario."
+            f"{', '.join(DEV_SCENARIO_IDS)}, dev_all for every scenario with "
+            "the reduced execution plan, or all for every scenario."
         ),
     )
     parser.add_argument(
@@ -587,7 +589,7 @@ def build_experiment_plan(selection: str) -> list[tuple[str, int]]:
     scenario_ids = selected_scenario_ids(selection)
     regular_execution_numbers = (
         DEV_REGULAR_EXECUTION_NUMBERS
-        if selection == "dev"
+        if selection in REDUCED_EXECUTION_MODES
         else REGULAR_EXECUTION_NUMBERS
     )
     return [
@@ -604,22 +606,11 @@ def selected_scenario_ids(selection: str) -> tuple[str, ...]:
     :param selection: Selection used by the operation.
     :return: tuple[str, ...] produced by the operation.
     """
-    if selection == "all":
+    if selection in ("all", "dev_all"):
         return ALL_SCENARIO_ORDER
     if selection == "dev":
         return DEV_SCENARIO_IDS
     return (selection,)
-
-
-def execute_sleep_time(sleep_time: int) -> None:
-    """
-    :param sleep_time: Sleep time used by the operation.
-    """
-    print(
-        f"Waiting {sleep_time} seconds for environment stabilization.",
-        flush=True,
-    )
-    time.sleep(sleep_time)
 
 
 def run_experiment(arguments: argparse.Namespace) -> Path:
@@ -670,7 +661,6 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             READINESS_TIMEOUT_SECONDS,
             PROMETHEUS_READINESS_SUCCESSFUL_CHECKS,
         )
-        execute_sleep_time(SLEEP_TIME)
 
         started_event, finished_event = run_load_generator(repository_dir, arguments)
         series_counts, supporting_series_counts = collect_prometheus_data(

@@ -13,7 +13,6 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     LOREM_WORDS,
     PARAGRAPH_SEPARATOR,
-    TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
 
@@ -60,12 +59,12 @@ del sys.modules["gevent"]
 
 
 BEHAVIOURS = (
-    "publish_article",
     "browse_articles",
     "search_articles",
-    "manage_own_article",
-    "interact_with_comments",
     "browse_articles_by_tag",
+    "read_comments",
+    "create_or_delete_comment",
+    "update_own_comment",
 )
 
 
@@ -221,6 +220,16 @@ class TestWorkloadShape:
         }
 
         assert set(weights.values()) == {1}
+
+    def test_reference_data_mutations_are_not_part_of_the_workload(self) -> None:
+        forbidden_helpers = {
+            "create_article",
+            "replace_article",
+            "update_article",
+            "delete_article",
+        }
+
+        assert forbidden_helpers.isdisjoint(dir(locustfile.WebServerUser))
 
     def test_page_size_is_drawn_from_the_configured_range(self) -> None:
         sizes = {locustfile.random_page_size() for _ in range(2000)}
@@ -382,33 +391,6 @@ class TestArticleBody:
 
         assert len(bodies) == 100
 
-    def test_publish_and_replace_send_a_generated_body(self) -> None:
-        published = build_user({"POST /articles": {"body": {"id": 1}}})
-        published.publish_article()
-
-        replaced = build_user(articles=[{"id": 4}])
-        replaced.replace_article({"id": 4})
-
-        for payload in (published.client.payloads[0], replaced.client.payloads[0]):
-            paragraphs = payload["body"].split(PARAGRAPH_SEPARATOR)
-            assert 1 <= len(paragraphs) <= 3
-            assert all(paragraph.endswith(".") for paragraph in paragraphs)
-
-
-class TestPublishBehaviour:
-    def test_publishes_an_article_owned_by_the_user(self) -> None:
-        user = build_user({"POST /articles": {"body": {"id": 99}}})
-
-        user.publish_article()
-
-        assert user.client.names() == ["POST /articles"]
-        payload = user.client.payloads[0]
-        assert payload["author"] == {"id": 1}
-        assert 1 <= len(payload["tags"]) <= TAGS_PER_USER
-        assert {tag["id"] for tag in payload["tags"]} <= set(user.tag_ids)
-        assert "id" not in payload
-        assert user.articles == [{"id": 99}]
-
 
 class TestBrowseBehaviour:
     def test_lists_then_reads_one_of_the_returned_articles(self) -> None:
@@ -473,24 +455,6 @@ class TestSearchBehaviour:
 
         assert observed == list(TITLE_FRAGMENTS)
 
-    def test_uses_title_themes_in_post_put_and_patch(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            locustfile.Utils,
-            "random_title_fragment",
-            staticmethod(lambda: "Data Structures"),
-        )
-        published = build_user({"POST /articles": {"body": {"id": 11}}})
-        replaced = build_user(articles=[{"id": 12}])
-        updated = build_user(articles=[{"id": 13}])
-
-        published.publish_article()
-        replaced.replace_article({"id": 12})
-        updated.update_article({"id": 13})
-
-        assert published.client.payloads[0]["title"].startswith("Data Structures ")
-        assert replaced.client.payloads[0]["title"].startswith("Data Structures ")
-        assert updated.client.payloads[0]["title"].startswith("Data Structures ")
-
 
 class TestBrowseArticlesByTagBehaviour:
     def test_lists_tags_then_searches_articles_by_the_selected_tag(
@@ -540,111 +504,89 @@ class TestBrowseArticlesByTagBehaviour:
         assert user.client.names() == ["GET /tags"]
 
 
-class TestManageArticleBehaviour:
-    def test_publishes_an_article_when_the_user_owns_none(self) -> None:
-        user = build_user({"POST /articles": {"body": {"id": 3}}}, articles=[])
-
-        user.manage_own_article()
-
-        assert user.client.names() == ["POST /articles"]
-
-    def test_chooses_exactly_one_management_action(self) -> None:
-        observed: set[str] = set()
-        for _ in range(200):
-            user = build_user(
-                {"DELETE /articles/{id}": {"status": 204, "content": b""}},
-                articles=[{"id": 4}],
-            )
-            user.manage_own_article()
-            assert len(user.client.names()) == 1
-            observed.add(user.client.names()[0])
-
-        assert observed == {
-            "PUT /articles",
-            "PATCH /articles",
-            "DELETE /articles/{id}",
-        }
-
-    def test_forgets_a_deleted_article_and_its_comments(self) -> None:
-        user = build_user(
-            {"DELETE /articles/{id}": {"status": 204, "content": b""}},
-            articles=[{"id": 4}],
-            comments_by_article={4: [40]},
-        )
-
-        user.delete_article({"id": 4})
-
-        assert user.articles == []
-        assert user.comments_by_article == {}
-
-    def test_keeps_the_article_when_the_delete_fails(self) -> None:
-        user = build_user(
-            {"DELETE /articles/{id}": {"status": 500}}, articles=[{"id": 4}]
-        )
-
-        user.delete_article({"id": 4})
-
-        assert user.articles == [{"id": 4}]
-
-
 class TestCommentBehaviour:
-    def test_reads_the_thread_then_creates_the_first_comment(self) -> None:
-        responses = {
-            "GET /comments": {"body": [{"id": 40}]},
-            "POST /comments": {"body": {"id": 50}},
-        }
+    def test_reads_comments_without_mutating_them(self) -> None:
         user = build_user(
-            responses,
-            articles=[{"id": 4}],
+            {"GET /comments": {"body": [{"id": 40}]}},
             commentable_articles=[4],
+            comments_by_article={4: [40, 50]},
         )
 
-        user.interact_with_comments()
+        user.read_comments()
 
-        assert user.client.names() == ["GET /comments", "POST /comments"]
-        assert user.comments_by_article == {4: [50]}
+        assert user.client.names() == ["GET /comments"]
+        assert user.client.query[0] == {"articleId": 4}
+        assert user.comments_by_article == {4: [40]}
 
-    def test_reads_the_thread_then_chooses_exactly_one_operation(self) -> None:
-        observed: set[str] = set()
-        for _ in range(200):
+    def test_creates_or_deletes_one_comment_with_the_same_probability(self) -> None:
+        observed: list[str] = []
+        for _ in range(400):
             user = build_user(
                 {
-                    "GET /comments": {"body": [{"id": 50}, {"id": 60}]},
-                    "POST /comments": {"body": {"id": 51}},
+                    "POST /comments": {"body": {"id": 52}},
                     "DELETE /comments/{id}": {"status": 204, "content": b""},
                 },
-                articles=[{"id": 4}],
+                author_id=1,
                 commentable_articles=[4],
                 comments_by_article={4: [50]},
             )
-            user.interact_with_comments()
+            user.create_or_delete_comment()
             names = user.client.names()
-            assert names[0] == "GET /comments"
-            assert len(names) == 2
-            observed.add(names[1])
+            assert len(names) == 1
+            observed.append(names[0])
 
-        assert observed == {
-            "POST /comments",
-            "PUT /comments",
-            "PATCH /comments",
-            "DELETE /comments/{id}",
-        }
+        creations = observed.count("POST /comments")
+        assert set(observed) == {"POST /comments", "DELETE /comments/{id}"}
+        assert 0.4 < creations / len(observed) < 0.6
 
-    def test_comments_only_on_the_article_that_was_read(self) -> None:
+    def test_creates_a_comment_on_an_initial_article(self, monkeypatch) -> None:
         user = build_user(
-            {
-                "GET /comments": {"body": [{"id": 40}]},
-                "POST /comments": {"body": {"id": 52}},
-            },
-            articles=[{"id": 4}],
+            {"POST /comments": {"body": {"id": 52}}},
+            author_id=1,
             commentable_articles=[4],
+            comments_by_article={},
         )
+        monkeypatch.setattr(locustfile.random, "choice", lambda options: options[0])
 
-        user.interact_with_comments()
+        user.create_or_delete_comment()
 
-        assert user.client.calls[0][2] == "GET /comments"
-        assert user.client.payloads[1]["article"] == {"id": 4}
-        assert user.client.payloads[1]["author"] == {"id": 1}
+        assert user.client.names() == ["POST /comments"]
+        assert user.client.payloads[0]["article"] == {"id": 4}
+        assert user.client.payloads[0]["author"] == {"id": 1}
+        assert user.comments_by_article == {4: [52]}
+
+    def test_only_creates_when_the_user_owns_no_comment(self) -> None:
+        for _ in range(50):
+            user = build_user(
+                {"POST /comments": {"body": {"id": 52}}},
+                commentable_articles=[4],
+                comments_by_article={},
+            )
+            user.create_or_delete_comment()
+
+            assert user.client.names() in ([], ["POST /comments"])
+            assert "DELETE /comments/{id}" not in user.client.names()
+
+    def test_updates_one_owned_comment_without_deleting_it(self) -> None:
+        observed: set[str] = set()
+        for _ in range(200):
+            user = build_user(
+                commentable_articles=[4],
+                comments_by_article={4: [50]},
+            )
+            user.update_own_comment()
+            names = user.client.names()
+            assert len(names) == 1
+            observed.add(names[0])
+
+        assert observed == {"PUT /comments", "PATCH /comments"}
+
+    def test_skips_the_update_when_no_owned_comment_is_available(self) -> None:
+        user = build_user(comments_by_article={4: []})
+
+        user.update_own_comment()
+
+        assert user.client.names() == []
 
     def test_forgets_a_deleted_comment(self) -> None:
         user = build_user(
@@ -678,12 +620,12 @@ class TestRequestHandling:
 
     def test_groups_identifier_routes_under_a_single_statistics_name(self) -> None:
         user = build_user(
-            {"DELETE /articles/{id}": {"status": 204, "content": b""}},
-            articles=[{"id": 4}],
+            {"DELETE /comments/{id}": {"status": 204, "content": b""}},
+            comments_by_article={4: [50]},
         )
 
-        user.delete_article({"id": 4})
+        user.delete_comment(4, 50)
 
         method, url, name = user.client.calls[0]
-        assert url == "/articles/4"
-        assert name == "DELETE /articles/{id}"
+        assert url == "/comments/50"
+        assert name == "DELETE /comments/{id}"

@@ -10,7 +10,7 @@ DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
 DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 
 # Number of seconds used to spawn the complete Locust user population.
-LOCUST_SPAWN_DURATION_SECONDS = 4
+LOCUST_SPAWN_DURATION_SECONDS = 10
 
 # Accepted syntax for incremental experiment identifiers.
 EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
@@ -30,25 +30,20 @@ SCENARIO_GROUP_LIMITS = {"r": 30, "g": 6, "e": 4}
 
 # Base entries assigned to one-weight cache regions by per-replica memory limit.
 CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES = {
-    512 * 1024 * 1024: 700,
-    1024 * 1024 * 1024: 1_400,
-    1536 * 1024 * 1024: 2_200,
-    2048 * 1024 * 1024: 2_900,
+    512 * 1024 * 1024: 800,
+    1024 * 1024 * 1024: 1_600,
+    1536 * 1024 * 1024: 2_400,
+    2048 * 1024 * 1024: 3_200,
 }
 
 # Multipliers used to distribute the dynamic cache capacity among regions.
 CACHE_REGION_ENTRY_MULTIPLIERS = {
     "author": 1,
     "article": 4,
-    "comment": 2,
-    "tag": 1,
-    "article-comments": 1,
+    "tag": 2,
     "article-tags": 2,
     "default-query-results-region": 1,
 }
-
-# Fixed entry capacity of the singleton application information region.
-CACHE_APPLICATION_INFORMATION_ENTRIES = 1
 
 # Fixed entry capacity reserved for query cache invalidation timestamps.
 CACHE_UPDATE_TIMESTAMPS_ENTRIES = 1_000

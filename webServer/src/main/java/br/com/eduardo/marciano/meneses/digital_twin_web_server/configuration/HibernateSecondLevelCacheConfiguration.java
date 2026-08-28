@@ -16,13 +16,12 @@ public class HibernateSecondLevelCacheConfiguration {
 	private static final String JCACHE_URI = "hibernate.javax.cache.uri";
 	private static final String MISSING_CACHE_STRATEGY = "hibernate.javax.cache.missing_cache_strategy";
 	private static final Map<String, String> DEFAULT_CACHE_ENTRY_LIMITS = Map.of(
-			"digital.twin.cache.author.entries", "700",
-			"digital.twin.cache.article.entries", "2800",
-			"digital.twin.cache.comment.entries", "1400",
-			"digital.twin.cache.tag.entries", "700",
-			"digital.twin.cache.article-comments.entries", "700",
-			"digital.twin.cache.article-tags.entries", "1400",
-			"digital.twin.cache.default-query-results-region.entries", "700"
+			"digital.twin.cache.author.entries", "1000",
+			"digital.twin.cache.article.entries", "3200",
+			"digital.twin.cache.tag.entries", "1600",
+			"digital.twin.cache.article-tags.entries", "1600",
+			"digital.twin.cache.default-query-results-region.entries", "800",
+			"digital.twin.cache.default-update-timestamps-region.entries", "1000"
 	);
 
 	@Bean

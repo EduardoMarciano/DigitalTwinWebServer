@@ -17,10 +17,10 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils.constants import (
-    CACHE_APPLICATION_INFORMATION_ENTRIES,
     CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES,
     CACHE_REGION_ENTRY_MULTIPLIERS,
     CACHE_UPDATE_TIMESTAMPS_ENTRIES,
+    INITIAL_AUTHOR_COUNT,
     SCENARIO_GROUPS,
     SCENARIO_ID_PATTERN,
 )
@@ -198,7 +198,6 @@ def cache_entries_for_memory(memory_limit: int) -> dict[str, int]:
         ) from error
 
     entries = {
-        "application-information": CACHE_APPLICATION_INFORMATION_ENTRIES,
         "default-update-timestamps-region": CACHE_UPDATE_TIMESTAMPS_ENTRIES,
     }
     entries.update(
@@ -207,6 +206,7 @@ def cache_entries_for_memory(memory_limit: int) -> dict[str, int]:
             for region, multiplier in CACHE_REGION_ENTRY_MULTIPLIERS.items()
         }
     )
+    entries["author"] = max(entries["author"], INITIAL_AUTHOR_COUNT)
     return entries
 
 
@@ -253,7 +253,7 @@ def run_scenario(
         env_file.write(f"SCENARIO_CPU_LIMIT_CORES={cpu_limit_text}\n")
         env_file.write(f"SCENARIO_MEMORY_LIMIT_BYTES={memory_limit}\n")
         env_file.write(f"SCENARIO_REQUEST_LOG_DIRECTORY={request_log_directory}\n")
-        for region in CACHE_REGION_ENTRY_MULTIPLIERS:
+        for region in cache_entries:
             environment_variable = cache_environment_variable(region)
             env_file.write(f"{environment_variable}={cache_entries[region]}\n")
         env_file.flush()

@@ -87,7 +87,6 @@ public class Article {
 	private LocalDateTime updatedAt;
 
 	@OneToMany(mappedBy = "article", cascade = CascadeType.ALL, orphanRemoval = true)
-	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE, region = "article-comments")
 	private List<Comment> comments = new ArrayList<>();
 
 	@ManyToMany

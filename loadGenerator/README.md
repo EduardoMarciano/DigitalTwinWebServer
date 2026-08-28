@@ -17,47 +17,54 @@ Em outro terminal:
 
 ```bash
 cd ../loadGenerator
-../.venv/bin/python run_load_test.py 10 2 5m 1
+../.venv/bin/python run_load_test.py 10 5m 1
 ```
 
 Os argumentos obrigatórios são:
 
 1. quantidade de usuários simultâneos;
-2. taxa de subida em usuários por segundo;
-3. duração, com sufixo `s`, `m` ou `h`;
-4. período desejado entre o início das ações de cada usuário, em segundos.
+2. duração, com sufixo `s`, `m` ou `h`;
+3. período desejado entre o início das ações de cada usuário, em segundos.
 
-O exemplo executa 10 usuários, adiciona 2 usuários por segundo, mantém a carga por 5 minutos e tenta iniciar uma ação por segundo para cada usuário. O teste é executado em modo headless e termina automaticamente.
+O exemplo executa 10 usuários, mantém a carga por 5 minutos e tenta iniciar uma ação por segundo para cada usuário. A taxa de subida não é informada: ela é sempre `usuários / 4`, de modo que a população completa seja criada em cerca de quatro segundos. O teste é executado em modo headless e termina automaticamente.
 
 ## Workload
 
-Cada usuário cria 1 autor e 5 tags próprios no início, por `SETUP POST /authors` e `SETUP POST /tags`, e usa apenas esses identificadores durante toda a execução. Essa preparação não entra no sorteio.
+Cada usuário assume um autor do dataset inicial carregado pelo Liquibase e reutiliza os artigos, as tags e os comentários já existentes desse autor. Não há requisições de preparação: nenhum autor, artigo, tag ou associação `article_tags` é criado, alterado ou removido durante a execução.
 
-Depois, a cada ação, sorteia um dos cinco comportamentos com 20% de chance cada:
+A cada ação, sorteia um dos seis comportamentos com 16,67% de chance cada:
 
-**1. Publicar artigo** — cria um artigo do próprio autor, com 1 a 5 das suas tags e corpo Lorem Ipsum de 1 a 3 parágrafos.
-
-- `POST /articles`
-
-**2. Navegar por artigos** — lista uma página de artigos e abre um dos retornados.
+**1. Navegar por artigos** — lista uma página de artigos e abre um dos retornados.
 
 - `GET /articles`
 - `GET /articles/{id}`
 
-**3. Pesquisar artigos** — busca por autor, por tag ou por fragmento de título e abre um dos resultados.
+**2. Pesquisar artigos** — busca por autor do dataset inicial ou por fragmento de título e abre um dos resultados.
 
 - `POST /articles/search`
 - `GET /articles/{id}`
 
-**4. Gerenciar artigo próprio** — escolhe um artigo seu e executa uma única ação de manutenção.
+**3. Consultar artigos por tag** — usa uma das cinco tags do usuário para escolher a página de `GET /tags`, seleciona uma tag do resultado e busca artigos pelo ID dela.
 
-- `PUT /articles` ou `PATCH /articles` ou `DELETE /articles/{id}`
+- `GET /tags`
+- `POST /articles/search`
 
-**5. Interagir por comentários** — lê os comentários de um artigo seu e faz uma única operação sobre eles.
+**4. Ler comentários** — lê os comentários de um dos artigos iniciais associados ao usuário.
 
 - `GET /comments?articleId={id}`
-- seguido de `POST /comments` ou `PUT /comments` ou `PATCH /comments` ou `DELETE /comments/{id}`
 
-Nos comportamentos 2 e 3, se a página vier vazia a ação termina na primeira chamada. Nos comportamentos 4 e 5, se o usuário ainda não tiver artigos a ação recai em `POST /articles`.
+**5. Criar ou deletar comentário** — com 50% de chance cada, publica um comentário do próprio autor em um dos artigos iniciais ou remove um comentário seu.
 
-O sorteio é por ação, não por requisição HTTP, e cada ação faz de uma a duas chamadas.
+- `POST /comments` ou `DELETE /comments/{id}`
+
+**6. Alterar comentário próprio** — escolhe um comentário seu e executa uma única ação de manutenção.
+
+- `PUT /comments` ou `PATCH /comments`
+
+Nos comportamentos 1, 2 e 3, se a página vier vazia a ação termina na primeira chamada. Nos comportamentos 4, 5 e 6, se o usuário não tiver artigo ou comentário disponível a ação termina sem requisição.
+
+Criação e remoção têm a mesma probabilidade e ficam concentradas no comportamento 5, de modo que a quantidade de comentários permanece estável ao longo da execução. Quando o usuário fica sem comentários próprios, a remoção não produz requisição e apenas a criação ocorre, o que devolve o conjunto ao equilíbrio.
+
+A paginação de `GET /articles`, `GET /tags` e `POST /articles/search` sorteia `size` entre 10 e 100 a cada requisição. Comentários são o único domínio mutável: apenas `POST`, `PUT`, `PATCH` e `DELETE` de comentário alteram o estado do servidor durante a carga.
+
+O sorteio é por ação, não por requisição HTTP, e cada ação faz de zero a duas chamadas.
