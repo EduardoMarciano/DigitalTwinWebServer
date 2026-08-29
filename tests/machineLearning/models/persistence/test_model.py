@@ -24,7 +24,7 @@ def window_dataset() -> WindowDataset:
                 ]
             ]
         ),
-        targets=np.asarray([[7.0, 9.0, 11.0, 13.0]]),
+        targets=np.asarray([[7.0, 9.0, 11.0, 12.0, 13.0]]),
     )
 
 
@@ -36,7 +36,7 @@ class TestPersistenceModel:
 
         predictions = model.predict(dataset.prediction_input())
 
-        np.testing.assert_array_equal(predictions, [[4.0, 6.0, 10.0, 12.0]])
+        np.testing.assert_array_equal(predictions, [[4.0, 6.0, 9.0, 11.0, 12.0]])
 
     def test_prediction_requires_training(self) -> None:
         with pytest.raises(RuntimeError):

@@ -18,9 +18,10 @@ class TestFeatures:
             dataset.sample_count,
             len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS),
         )
-        assert temporal_feature_names(dataset)[-3:] == [
+        assert temporal_feature_names(dataset)[-4:] == [
             "response_time_avg_ms_t_t",
             "response_time_std_ms_t_t",
+            "response_time_p95_ms_t_t",
             "throughput_rps_t_t",
         ]
 

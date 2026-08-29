@@ -630,12 +630,15 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
     nginx_log_directory = output_dir / "nginx"
     nginx_log_directory.mkdir()
+    application_log_directory = output_dir / "application"
     scenario_command = [
         sys.executable,
         str(repository_dir / "webServer" / "run_scenario.py"),
         arguments.scenario_id,
         "--request-log-directory",
         str(nginx_log_directory),
+        "--application-log-directory",
+        str(application_log_directory),
     ]
     if arguments.grafana == "grafana":
         scenario_command.append("--grafana")

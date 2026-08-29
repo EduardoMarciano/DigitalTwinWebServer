@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class CapacityConfigurationIT {
 
-	private static final int MAXIMUM_POOL_SIZE = 25;
+	private static final int MAXIMUM_POOL_SIZE = 2;
 	private static final int MARIADB_MAX_CONNECTIONS = 151;
 	private static final int MAXIMUM_REPLICAS = 3;
 

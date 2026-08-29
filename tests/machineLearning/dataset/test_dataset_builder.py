@@ -8,7 +8,10 @@ import pandas as pd
 import pytest
 import yaml
 
-from machineLearning.configuration import REQUEST_FEATURE_COLUMNS
+from machineLearning.configuration import (
+    DATASET_SCHEMA_VERSION,
+    REQUEST_FEATURE_COLUMNS,
+)
 from machineLearning.dataset import dataset_builder
 from machineLearning.dataset.dataset_builder import DatasetError, build_dataset
 from machineLearning.dataset.seed import (
@@ -184,7 +187,7 @@ class TestDatasetBuilder:
         assert not (output_directory / "generalization.csv").exists()
         assert not (output_directory / "extrapolation.csv").exists()
         assert list(manifest["datasets"]) == ["regular_train"]
-        assert manifest["schema_version"] == 10
+        assert manifest["schema_version"] == DATASET_SCHEMA_VERSION
         assert manifest["experiment_id"] == "experiment_1"
         assert manifest["features"][:4] == [
             "cpu_limit_cores",
@@ -192,6 +195,9 @@ class TestDatasetBuilder:
             "replicas",
             "cache_enabled",
         ]
+        assert "std_request_size_bytes_t" not in manifest["features"]
+        assert "response_time_p95_ms_t" in manifest["features"]
+        assert "response_time_p95_ms_t_plus_1" in manifest["targets"]
         assert manifest["replica_aggregation"] == {
             "replica_label": dataset_builder.REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
@@ -209,6 +215,8 @@ class TestDatasetBuilder:
             "service_output_window_assignment": "request_completion",
             "duration_conversion": "request_time_seconds * 1000",
             "standard_deviation": "population",
+            "response_time_percentile": 95,
+            "response_time_percentile_method": "linear",
             "empty_window_values": 0,
         }
         assert manifest["regular_split"] == {
@@ -350,16 +358,37 @@ class TestDatasetBuilder:
         assert first["request_arrival_rps_t"] == pytest.approx(0.4)
         assert first["throughput_rps_t"] == pytest.approx(0.4)
         assert first["avg_request_size_bytes_t"] == 200
-        assert first["std_request_size_bytes_t"] == 100
+        assert "std_request_size_bytes_t" not in regular.columns
         assert first["response_time_avg_ms_t"] == pytest.approx(20)
         assert first["response_time_std_ms_t"] == pytest.approx(10)
+        assert first["response_time_p95_ms_t"] == pytest.approx(29)
         assert first["response_time_avg_ms_t_plus_1"] == pytest.approx(20)
+        assert first["response_time_p95_ms_t_plus_1"] == pytest.approx(20)
         assert first["throughput_rps_t_plus_1"] == pytest.approx(0.2)
 
         second = regular.loc[regular["window_index"] == 1].iloc[0]
         assert second["request_arrival_rps_t"] == pytest.approx(0.4)
         assert second["throughput_rps_t"] == pytest.approx(0.2)
         assert second["response_time_avg_ms_t"] == pytest.approx(20)
+        assert second["response_time_p95_ms_t"] == pytest.approx(20)
+        assert second["response_time_p95_ms_t_plus_1"] == 0
+
+    @pytest.mark.parametrize(
+        ("durations", "expected_p95"),
+        [
+            ([], 0.0),
+            ([42.0], 42.0),
+            ([10.0, 20.0, 30.0], 29.0),
+        ],
+    )
+    def test_calculates_response_time_p95_with_the_linear_method(
+        self, durations: list[float], expected_p95: float
+    ) -> None:
+        completions = [{"duration_ms": duration} for duration in durations]
+
+        aggregated = dataset_builder.aggregate_request_window([], completions)
+
+        assert aggregated["response_time_p95_ms_t"] == pytest.approx(expected_p95)
 
     def test_averages_cpu_and_memory_between_replicas_and_exposes_configuration(
         self, tmp_path: Path
@@ -452,6 +481,29 @@ class TestDatasetBuilder:
 
         with pytest.raises(DatasetError, match="No valid dataset rows"):
             build_dataset("experiment_1", tmp_path)
+
+    def test_records_skipped_execution_paths_relative_to_the_repository(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+        create_raw_execution(tmp_path, "regular", "r_02")
+        request_log = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_02").glob(
+                "*/nginx/requests.jsonl"
+            )
+        )
+        request_log.write_text("{\n", encoding="utf-8")
+
+        output_directory = build_dataset("experiment_1", tmp_path)
+        manifest = json.loads(
+            (output_directory / "manifest.json").read_text(encoding="utf-8")
+        )
+        skipped = manifest["skipped_executions"]
+
+        assert len(skipped) == 1
+        assert skipped[0]["run_id"] == "experiment_1_r_02_exec1"
+        assert "data/raw/experiment_1/r_02/" in skipped[0]["reason"]
+        assert str(tmp_path) not in skipped[0]["reason"]
 
     def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
         for scenario_id in ("r_01", "r_20", "r_15"):

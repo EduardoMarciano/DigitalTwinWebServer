@@ -23,6 +23,7 @@ LABELS = {
     "cpu_usage_percent_avg_t_plus_1": "CPU",
     "memory_usage_bytes_avg_t_plus_1": "Memory",
     "response_time_avg_ms_t_plus_1": "Response",
+    "response_time_p95_ms_t_plus_1": "Response P95",
     "throughput_rps_t_plus_1": "Throughput",
 }
 SORT_COLUMNS = ["mae", "rmse", "r2", "model", "lookback_seconds"]

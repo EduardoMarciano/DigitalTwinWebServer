@@ -24,7 +24,7 @@ def window_dataset() -> WindowDataset:
                 ]
             ]
         ),
-        targets=np.asarray([[4.0, 8.0, 16.0, 20.0]]),
+        targets=np.asarray([[4.0, 8.0, 12.0, 16.0, 20.0]]),
     )
 
 
@@ -36,7 +36,7 @@ class TestMovingAverageModel:
 
         predictions = model.predict(dataset.prediction_input())
 
-        np.testing.assert_array_equal(predictions, [[2.0, 6.0, 14.0, 18.0]])
+        np.testing.assert_array_equal(predictions, [[2.0, 6.0, 12.0, 16.0, 18.0]])
 
     def test_prediction_requires_training(self) -> None:
         with pytest.raises(RuntimeError):

@@ -59,6 +59,11 @@ def parse_arguments() -> argparse.Namespace:
         help="Directory where Nginx writes the raw per-request JSON Lines log.",
     )
     parser.add_argument(
+        "--application-log-directory",
+        type=Path,
+        help="Directory where the container logs are stored before teardown.",
+    )
+    parser.add_argument(
         "--grafana",
         action="store_true",
         help="Start the optional Grafana visualization service.",
@@ -220,15 +225,43 @@ def cache_environment_variable(region: str) -> str:
     return f"SCENARIO_CACHE_{normalized_region}_ENTRIES"
 
 
+def store_container_logs(compose_prefix: list[str], destination: Path) -> None:
+    """Store the container logs, which teardown would otherwise discard.
+
+    Docker already wrote them through its logging driver, so reading them back
+    costs nothing while the workload is running.
+
+    :param compose_prefix: Compose command prefix identifying the project.
+    :param destination: File receiving the collected logs.
+    """
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    completed = subprocess.run(
+        [*compose_prefix, "logs", "--no-color", "--timestamps"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        print(
+            f"Unable to store the container logs: {completed.stderr.strip()}",
+            flush=True,
+        )
+        return
+    destination.write_text(completed.stdout, encoding="utf-8")
+    print(f"Container logs stored in {destination}.", flush=True)
+
+
 def run_scenario(
     scenario_id: str,
     enable_grafana: bool = False,
     request_log_directory: Path | None = None,
+    application_log_directory: Path | None = None,
 ) -> None:
     """
     :param scenario_id: Scenario identifier.
     :param enable_grafana: Enable grafana used by the operation.
     :param request_log_directory: Directory containing the request log.
+    :param application_log_directory: Directory receiving the container logs.
     """
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
@@ -245,6 +278,11 @@ def run_scenario(
         )
     request_log_directory = request_log_directory.resolve()
     request_log_directory.mkdir(parents=True, exist_ok=True)
+    if application_log_directory is None:
+        application_log_directory = (
+            Path(tempfile.gettempdir()) / "digital-twin-application-logs"
+        )
+    application_log_directory = application_log_directory.resolve()
 
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", prefix="scenario-", suffix=".env"
@@ -303,6 +341,9 @@ def run_scenario(
             return_code = compose_process.wait()
         finally:
             signal.signal(signal.SIGINT, previous_sigint_handler)
+            store_container_logs(
+                compose_prefix, application_log_directory / "containers.log"
+            )
             print(
                 f"Destroying the isolated environment for {scenario_id}.",
                 flush=True,
@@ -324,6 +365,7 @@ def main() -> int:
             arguments.scenario_id,
             arguments.grafana,
             arguments.request_log_directory,
+            arguments.application_log_directory,
         )
     except ScenarioError as error:
         print(error, file=sys.stderr)

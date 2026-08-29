@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -20,6 +21,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from machineLearning.configuration import (
+    DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
     IDENTIFIER_COLUMNS,
     RAW_DATASET_GROUPS,
@@ -51,6 +53,10 @@ REPLICA_LABEL = "container_label_com_docker_compose_container_number"
 HIBERNATE_SECOND_LEVEL_CACHE = "hibernate_second_level_cache"
 
 NO_CACHE = "none"
+
+RESPONSE_TIME_PERCENTILE = 95
+
+RESPONSE_TIME_PERCENTILE_METHOD = "linear"
 
 FIELD_NAMES = (
     IDENTIFIER_COLUMNS + STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS + TARGET_COLUMNS
@@ -453,9 +459,19 @@ def aggregate_request_window(
     return {
         "request_arrival_rps_t": len(arrivals) / WINDOW_SECONDS,
         "avg_request_size_bytes_t": average(request_sizes) if request_sizes else 0.0,
-        "std_request_size_bytes_t": standard_deviation(request_sizes),
         "response_time_avg_ms_t": average(durations) if durations else 0.0,
         "response_time_std_ms_t": standard_deviation(durations),
+        "response_time_p95_ms_t": (
+            float(
+                np.percentile(
+                    durations,
+                    RESPONSE_TIME_PERCENTILE,
+                    method=RESPONSE_TIME_PERCENTILE_METHOD,
+                )
+            )
+            if durations
+            else 0.0
+        ),
         "throughput_rps_t": len(completions) / WINDOW_SECONDS,
     }
 
@@ -625,6 +641,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "cpu_usage_percent_avg_t_plus_1": target["cpu_usage_percent_avg_t"],
                 "memory_usage_bytes_avg_t_plus_1": target["memory_usage_bytes_avg_t"],
                 "response_time_avg_ms_t_plus_1": target["response_time_avg_ms_t"],
+                "response_time_p95_ms_t_plus_1": target["response_time_p95_ms_t"],
                 "throughput_rps_t_plus_1": target["throughput_rps_t"],
             }
         )
@@ -729,7 +746,9 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
         try:
             execution_rows = build_execution_rows(run_directory)
         except (DatasetError, KeyError, TypeError, ValueError) as error:
-            skipped.append({"run_id": run_directory.name, "reason": str(error)})
+            repository_prefix = f"{repository_directory.resolve()}/"
+            reason = str(error).replace(repository_prefix, "")
+            skipped.append({"run_id": run_directory.name, "reason": reason})
             continue
         directory_match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
         assert directory_match is not None
@@ -770,7 +789,7 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     if legacy_regular_path.exists():
         legacy_regular_path.unlink()
     manifest = {
-        "schema_version": 10,
+        "schema_version": DATASET_SCHEMA_VERSION,
         "experiment_id": experiment_id,
         "window_seconds": WINDOW_SECONDS,
         "scenario_order": {
@@ -802,6 +821,8 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
             "service_output_window_assignment": "request_completion",
             "duration_conversion": "request_time_seconds * 1000",
             "standard_deviation": "population",
+            "response_time_percentile": RESPONSE_TIME_PERCENTILE,
+            "response_time_percentile_method": RESPONSE_TIME_PERCENTILE_METHOD,
             "empty_window_values": 0,
         },
         "skipped_executions": skipped,

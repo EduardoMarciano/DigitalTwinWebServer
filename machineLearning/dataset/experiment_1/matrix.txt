@@ -1,0 +1,25 @@
+Factor space characterisation of the collected system.
+Aggregated from 5s windows, median within each execution and then across the executions of a configuration.
+Covers every split (regular_test, regular_train, regular_validation) because pairs that isolate a factor may fall on opposite sides of the split protocol.
+3 executions over 1 configurations.
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario              configuration  runs  Throughput (req/s)  Response avg (ms)  CPU per request (ms)
+    1     r_01 0.5cpu 512MB 1rep cache_on     3                10.0               1.62                  2.41
+
+Factor impact - pairs differing in a single factor
+Empty DataFrame
+Columns: []
+Index: []
+
+Cache comparison - identical configurations
+No configuration pair differs only in the cache.
+
+Reproducibility - spread between executions of the same configuration
+scenario              configuration  runs Throughput (req/s) CV Response avg (ms) CV CPU per request (ms) CV
+    r_01 0.5cpu 512MB 1rep cache_on     3                    0%                   6%                      2%
+
+Saturation
+Highest observed throughput: 10 req/s
+Configurations within 95% of it: 1 of 1
+Lowest observed throughput: 10 req/s (100% of the highest)

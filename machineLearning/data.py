@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from machineLearning.configuration import (
+    DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
     IDENTIFIER_COLUMNS,
     LOOKBACK_WINDOWS,
@@ -159,6 +160,8 @@ def _read_source_dataset(
         raise DatasetError(
             "Dataset experiment_id does not match the requested experiment"
         )
+    if manifest.get("schema_version") != DATASET_SCHEMA_VERSION:
+        raise DatasetError(f"Dataset must use schema version {DATASET_SCHEMA_VERSION}")
     if manifest.get("window_seconds") != WINDOW_SECONDS:
         raise DatasetError(f"Dataset must use {WINDOW_SECONDS}-second windows")
     datasets = manifest.get("datasets")

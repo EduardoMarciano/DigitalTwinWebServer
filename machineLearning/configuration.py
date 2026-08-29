@@ -8,6 +8,9 @@ from utils.constants import RANDOM_SEED as RANDOM_SEED
 # Number of seconds represented by each aggregated dataset window.
 WINDOW_SECONDS = 5
 
+# Version of the materialized dataset and manifest contract.
+DATASET_SCHEMA_VERSION = 11
+
 # Numbers of consecutive windows available as model lookbacks.
 LOOKBACK_WINDOWS = [1, 2, 4, 8, 16]
 
@@ -52,9 +55,9 @@ SYSTEM_STATE_FEATURE_COLUMNS = [
 REQUEST_FEATURE_COLUMNS = [
     "request_arrival_rps_t",
     "avg_request_size_bytes_t",
-    "std_request_size_bytes_t",
     "response_time_avg_ms_t",
     "response_time_std_ms_t",
+    "response_time_p95_ms_t",
     "throughput_rps_t",
 ]
 
@@ -66,6 +69,7 @@ TARGET_COLUMNS = [
     "cpu_usage_percent_avg_t_plus_1",
     "memory_usage_bytes_avg_t_plus_1",
     "response_time_avg_ms_t_plus_1",
+    "response_time_p95_ms_t_plus_1",
     "throughput_rps_t_plus_1",
 ]
 
@@ -74,5 +78,6 @@ TARGET_STATE_FEATURE_COLUMNS = [
     "cpu_usage_percent_avg_t",
     "memory_usage_bytes_avg_t",
     "response_time_avg_ms_t",
+    "response_time_p95_ms_t",
     "throughput_rps_t",
 ]

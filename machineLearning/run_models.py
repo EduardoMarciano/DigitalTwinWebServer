@@ -24,6 +24,7 @@ from machineLearning.models.ridge import RidgeModel
 from machineLearning.models.svr import SVRModel
 from machineLearning.models.tcn import TCNModel
 from machineLearning.models.xgboost import XGBoostModel
+from machineLearning.report.matrix import build_matrix
 from machineLearning.report.table import build_tables
 from machineLearning.results import (
     create_results_directory,
@@ -175,6 +176,25 @@ def build_tables_for(results_directory: Path, experiment_id: str) -> None:
     print(f"Result tables generated: {tables_path}")
 
 
+def build_matrix_for(experiment_id: str) -> None:
+    """Characterise the factor space of the dataset the models consumed.
+
+    :param experiment_id: Experiment identifier.
+    """
+    dataset_directory = Path(__file__).resolve().parent / "dataset" / experiment_id
+    try:
+        matrix_path = build_matrix(dataset_directory)
+    except Exception as error:
+        print(
+            f"Matrix report not generated ({type(error).__name__}): {error}. "
+            "The training results were saved and the report can be rebuilt with "
+            f"machineLearning/report/matrix.py {experiment_id}",
+            file=sys.stderr,
+        )
+        return
+    print(f"Matrix report generated: {matrix_path}")
+
+
 def main() -> int:
     """Run the command-line entry point.
 
@@ -188,6 +208,7 @@ def main() -> int:
         return 1
     print(f"Machine learning results generated: {output_directory}")
     build_tables_for(output_directory, arguments.experiment_id)
+    build_matrix_for(arguments.experiment_id)
     return 0
 
 

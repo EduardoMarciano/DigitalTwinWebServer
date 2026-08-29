@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from machineLearning.configuration import DATASET_SCHEMA_VERSION
 from machineLearning.data import (
     DatasetError,
     create_window_datasets,
@@ -34,13 +35,14 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
             "memory_usage_bytes_avg_t": values,
             "request_arrival_rps_t": values,
             "avg_request_size_bytes_t": values,
-            "std_request_size_bytes_t": values,
             "response_time_avg_ms_t": values,
             "response_time_std_ms_t": values,
+            "response_time_p95_ms_t": values,
             "throughput_rps_t": values,
             "cpu_usage_percent_avg_t_plus_1": values,
             "memory_usage_bytes_avg_t_plus_1": values,
             "response_time_avg_ms_t_plus_1": values,
+            "response_time_p95_ms_t_plus_1": values,
             "throughput_rps_t_plus_1": values,
         }
     )
@@ -79,6 +81,7 @@ class TestDataset:
                         "missing_cpu",
                         "missing_memory",
                         "missing_response_time",
+                        "missing_response_time_p95",
                         "missing_throughput",
                     )
                 },
@@ -105,6 +108,7 @@ class TestDataset:
                         "missing_cpu",
                         "missing_memory",
                         "missing_response_time",
+                        "missing_response_time_p95",
                         "missing_throughput",
                     )
                 },
@@ -188,6 +192,7 @@ class TestDataset:
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
+                    "schema_version": DATASET_SCHEMA_VERSION,
                     "experiment_id": "experiment_1",
                     "window_seconds": 5,
                     "datasets": {
@@ -220,6 +225,7 @@ class TestDataset:
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
+                    "schema_version": DATASET_SCHEMA_VERSION,
                     "experiment_id": "experiment_1",
                     "window_seconds": 5,
                     "datasets": {
@@ -237,6 +243,31 @@ class TestDataset:
 
         assert list(datasets) == ["generalization"]
 
+    def test_rejects_a_dataset_from_an_older_schema(self, tmp_path: Path) -> None:
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory.mkdir(parents=True)
+        frame = source_frame([0, 1])
+        frame.to_csv(dataset_directory / "generalization.csv", index=False)
+        (dataset_directory / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": DATASET_SCHEMA_VERSION - 1,
+                    "experiment_id": "experiment_1",
+                    "window_seconds": 5,
+                    "datasets": {
+                        "generalization": {
+                            "dataset_file": "generalization.csv",
+                            "row_count": len(frame),
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        with pytest.raises(DatasetError, match="schema version 11"):
+            load_window_datasets(tmp_path, "experiment_1")
+
     def test_rejects_missing_materialized_regular_splits(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
@@ -245,6 +276,7 @@ class TestDataset:
         (dataset_directory / "manifest.json").write_text(
             json.dumps(
                 {
+                    "schema_version": DATASET_SCHEMA_VERSION,
                     "experiment_id": "experiment_1",
                     "window_seconds": 5,
                     "datasets": {

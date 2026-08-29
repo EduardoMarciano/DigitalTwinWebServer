@@ -11,6 +11,7 @@ services:
   mariadb:
     image: mariadb:11.8
     container_name: digital-twin-mariadb
+    cpus: 1.0
     env_file:
       - .env
     environment:
@@ -57,6 +58,7 @@ services:
       SPRING_CONFIG_IMPORT: optional:file:/config/scenario.yaml
       SPRING_LIQUIBASE_ENABLED: "false"
       JAVA_TOOL_OPTIONS: *cache-java-options
+      #LOGGING_LEVEL_COM_ZAXXER_HIKARI: DEBUG
     volumes:
       - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
     expose:
@@ -72,8 +74,8 @@ services:
     container_name: digital-twin-nginx
     ulimits:
       nofile:
-        soft: 4096
-        hard: 4096
+        soft: 8192
+        hard: 8192
     ports:
       - "8080:80"
     volumes:

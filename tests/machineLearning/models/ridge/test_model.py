@@ -37,10 +37,10 @@ def window_dataset(group: str = "regular") -> WindowDataset:
     )
     targets = np.asarray(
         [
-            [3.0, 120.0, 10.0, 2.0],
-            [4.0, 220.0, 20.0, 3.0],
-            [5.0, 320.0, 30.0, 4.0],
-            [6.0, 420.0, 40.0, 5.0],
+            [3.0, 120.0, 10.0, 15.0, 2.0],
+            [4.0, 220.0, 20.0, 25.0, 3.0],
+            [5.0, 320.0, 30.0, 35.0, 4.0],
+            [6.0, 420.0, 40.0, 45.0, 5.0],
         ]
     )
     return WindowDataset(
@@ -73,13 +73,13 @@ class TestRidgeModel:
         assert predictions[:, 1].mean() > 100.0
         feature_count = len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
         assert len(parameters["feature_names"]) == feature_count
-        assert np.asarray(parameters["coefficients"]).shape == (4, feature_count)
+        assert np.asarray(parameters["coefficients"]).shape == (5, feature_count)
 
     def test_uses_a_trained_model_on_another_scenario_group(self) -> None:
         model = RidgeModel()
         model.train(window_dataset("regular"))
         predictions = model.predict(window_dataset("generalization").prediction_input())
-        assert predictions.shape == (4, 4)
+        assert predictions.shape == (4, 5)
 
     def test_prediction_requires_training(self) -> None:
         with pytest.raises(RuntimeError):

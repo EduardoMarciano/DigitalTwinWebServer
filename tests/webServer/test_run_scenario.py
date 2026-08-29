@@ -25,10 +25,13 @@ class TestRunScenario:
             )
         )
 
-        assert "worker_connections 2048;" in nginx_configuration
+        assert "least_conn;" in nginx_configuration
+        assert "worker_processes 1;" in nginx_configuration
+        assert "worker_connections 4096;" in nginx_configuration
+        assert "worker_rlimit_nofile 8192;" in nginx_configuration
         assert compose["services"]["nginx"]["ulimits"]["nofile"] == {
-            "soft": 4096,
-            "hard": 4096,
+            "soft": 8192,
+            "hard": 8192,
         }
 
     def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
@@ -100,6 +103,8 @@ class TestRunScenario:
         services = compose["services"]
 
         mariadb = services["mariadb"]
+
+        assert mariadb["cpus"] == 1.0
         migration = services["database-migration"]
         web_server = services["web-server"]
 
@@ -192,6 +197,39 @@ class TestRunScenario:
             "default-query-results-region": base_entries,
         }
 
+    def test_stores_the_container_logs_before_teardown(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        destination = tmp_path / "application" / "containers.log"
+        observed: dict[str, object] = {}
+
+        def capture(command, capture_output, text, check):
+            observed["command"] = command
+            return subprocess.CompletedProcess(command, 0, "container output", "")
+
+        monkeypatch.setattr(run_scenario.subprocess, "run", capture)
+        run_scenario.store_container_logs(["docker", "compose"], destination)
+
+        assert observed["command"][-3:] == ["logs", "--no-color", "--timestamps"]
+        assert destination.read_text(encoding="utf-8") == "container output"
+
+    def test_reports_a_failure_to_store_the_container_logs(
+        self, tmp_path: Path, monkeypatch, capsys
+    ) -> None:
+        destination = tmp_path / "application" / "containers.log"
+        monkeypatch.setattr(
+            run_scenario.subprocess,
+            "run",
+            lambda command, capture_output, text, check: subprocess.CompletedProcess(
+                command, 1, "", "no such project"
+            ),
+        )
+
+        run_scenario.store_container_logs(["docker", "compose"], destination)
+
+        assert "no such project" in capsys.readouterr().out
+        assert not destination.exists()
+
     def test_rejects_an_unsupported_memory_limit_for_cache_sizing(self) -> None:
         with pytest.raises(run_scenario.ScenarioError, match="cache sizing"):
             run_scenario.cache_entries_for_memory(768 * 1024 * 1024)
@@ -283,7 +321,11 @@ class TestRunScenario:
         )
         compose_process = MagicMock()
         compose_process.wait.return_value = 0
-        monkeypatch.setattr(run_scenario.subprocess, "run", lambda *a, **k: None)
+        monkeypatch.setattr(
+            run_scenario.subprocess,
+            "run",
+            lambda command, **_: subprocess.CompletedProcess(command, 0, "", ""),
+        )
         monkeypatch.setattr(
             run_scenario.subprocess, "Popen", lambda command: compose_process
         )
@@ -331,7 +373,7 @@ class TestRunScenario:
         )
 
     def test_removes_containers_and_volumes_before_and_after_the_scenario(
-        self, monkeypatch
+        self, monkeypatch, tmp_path: Path
     ) -> None:
         compose_process = MagicMock()
         compose_process.wait.return_value = 0
@@ -356,18 +398,24 @@ class TestRunScenario:
         monkeypatch.setattr(
             run_scenario.subprocess,
             "run",
-            lambda command, check: compose_calls.append((command, check)),
+            lambda command, **kwargs: compose_calls.append(
+                (command, kwargs.get("check"))
+            )
+            or subprocess.CompletedProcess(command, 0, "", ""),
         )
         run_scenario.run_scenario(
-            "r_01", request_log_directory=Path("/tmp/test-nginx-logs")
+            "r_01",
+            request_log_directory=Path("/tmp/test-nginx-logs"),
+            application_log_directory=tmp_path,
         )
 
-        assert len(compose_calls) == 2
-        for command, check in compose_calls:
-            assert "down" in command
+        destroy_calls = [call for call in compose_calls if "down" in call[0]]
+        assert len(destroy_calls) == 2
+        for command, check in destroy_calls:
             assert "--volumes" in command
             assert "--remove-orphans" in command
             assert check is True
+        assert [call for call in compose_calls if "logs" in call[0]]
         assert "--profile" not in up_commands[0]
         assert up_commands[0][-2:] == ["--scale", "web-server=2"]
 
@@ -391,7 +439,9 @@ class TestRunScenario:
             lambda command: up_commands.append(command) or compose_process,
         )
         monkeypatch.setattr(
-            run_scenario.subprocess, "run", lambda *args, **kwargs: None
+            run_scenario.subprocess,
+            "run",
+            lambda command, **_: subprocess.CompletedProcess(command, 0, "", ""),
         )
 
         run_scenario.run_scenario(
@@ -418,7 +468,9 @@ class TestRunScenario:
             run_scenario.subprocess, "Popen", lambda command: compose_process
         )
         monkeypatch.setattr(
-            run_scenario.subprocess, "run", lambda *args, **kwargs: None
+            run_scenario.subprocess,
+            "run",
+            lambda command, **_: subprocess.CompletedProcess(command, 0, "", ""),
         )
 
         with pytest.raises(subprocess.CalledProcessError) as error:
@@ -446,6 +498,7 @@ class TestRunScenario:
                     "scenario_id": "r_01",
                     "grafana": False,
                     "request_log_directory": None,
+                    "application_log_directory": None,
                 },
             )(),
         )
@@ -465,6 +518,7 @@ class TestRunScenario:
                     "scenario_id": "r_01",
                     "grafana": False,
                     "request_log_directory": None,
+                    "application_log_directory": None,
                 },
             )(),
         )
