@@ -12,7 +12,7 @@ WINDOW_SECONDS = 5
 DATASET_SCHEMA_VERSION = 11
 
 # Numbers of consecutive windows available as model lookbacks.
-LOOKBACK_WINDOWS = [1, 2, 4, 8, 16]
+LOOKBACK_WINDOWS = [1, 4, 16]
 
 # Scenario groups present before regular runs are partitioned.
 RAW_DATASET_GROUPS = ["regular", "generalization", "extrapolation"]

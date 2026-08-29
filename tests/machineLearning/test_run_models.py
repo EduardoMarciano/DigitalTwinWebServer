@@ -137,7 +137,6 @@ class TestRunModels:
     def test_registers_all_implemented_models(self) -> None:
         assert [model.name for model in run_models.MODEL_CLASSES] == [
             "persistence",
-            "moving_average",
             "ridge",
             "svr",
             "mlp",

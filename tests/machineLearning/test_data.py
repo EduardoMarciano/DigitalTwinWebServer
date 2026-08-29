@@ -126,11 +126,11 @@ class TestDataset:
         with pytest.raises(ValueError, match=message):
             replace(prediction_input, **changes)
 
-    def test_creates_the_five_lookback_datasets(self) -> None:
+    def test_creates_the_three_lookback_datasets(self) -> None:
         datasets = create_window_datasets(source_frame(list(range(20))))
 
-        assert [dataset.lookback_windows for dataset in datasets] == [1, 2, 4, 8, 16]
-        assert [dataset.sample_count for dataset in datasets] == [20, 19, 17, 13, 5]
+        assert [dataset.lookback_windows for dataset in datasets] == [1, 4, 16]
+        assert [dataset.sample_count for dataset in datasets] == [20, 17, 5]
 
     def test_prediction_input_does_not_expose_targets(self) -> None:
         dataset = create_window_datasets(source_frame([0, 1]))[0]
@@ -143,10 +143,10 @@ class TestDataset:
     @pytest.mark.parametrize(
         ("row_count", "expected_sample_counts"),
         [
-            (3, [3, 2, 0, 0, 0]),
-            (6, [6, 5, 3, 0, 0]),
-            (10, [10, 9, 7, 3, 0]),
-            (13, [13, 12, 10, 6, 0]),
+            (3, [3, 0, 0]),
+            (6, [6, 3, 0]),
+            (10, [10, 7, 0]),
+            (13, [13, 10, 0]),
         ],
     )
     def test_short_execution_keeps_only_feasible_lookbacks_non_empty(
@@ -157,10 +157,10 @@ class TestDataset:
         assert [dataset.sample_count for dataset in datasets] == expected_sample_counts
 
     def test_does_not_create_sequences_across_a_gap(self) -> None:
-        datasets = create_window_datasets(source_frame([0, 1, 3, 4]))
+        datasets = create_window_datasets(source_frame([0, 1, 2, 3, 5, 6, 7, 8]))
 
         assert datasets[1].sample_count == 2
-        assert datasets[1].identifiers["window_index"].tolist() == [1, 4]
+        assert datasets[1].identifiers["window_index"].tolist() == [3, 8]
 
     def test_preserves_the_dataset_group(self) -> None:
         datasets = create_window_datasets(source_frame([0, 1]), "generalization")

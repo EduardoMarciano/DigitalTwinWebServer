@@ -17,7 +17,6 @@ from machineLearning.dataset import build_dataset
 from machineLearning.models.gru import GRUModel
 from machineLearning.models.lstm import LSTMModel
 from machineLearning.models.mlp import MLPModel
-from machineLearning.models.moving_average import MovingAverageModel
 from machineLearning.models.persistence import PersistenceModel
 from machineLearning.models.random_forest import RandomForestModel
 from machineLearning.models.ridge import RidgeModel
@@ -37,7 +36,6 @@ from utils.functions import Utils
 parse_experiment_id = Utils.parse_experiment_id
 MODEL_CLASSES = [
     PersistenceModel,
-    MovingAverageModel,
     RidgeModel,
     SVRModel,
     MLPModel,

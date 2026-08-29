@@ -13,7 +13,6 @@ from machineLearning.features import flattened_features
 from machineLearning.models.gru import GRUModel
 from machineLearning.models.lstm import LSTMModel
 from machineLearning.models.mlp import MLPModel
-from machineLearning.models.moving_average import MovingAverageModel
 from machineLearning.models.persistence import PersistenceModel
 from machineLearning.models.random_forest import RandomForestModel
 from machineLearning.models.ridge import RidgeModel
@@ -107,8 +106,8 @@ def test_keras_models_can_be_saved_and_loaded(
     np.testing.assert_allclose(loaded.predict(inputs, verbose=0), expected, rtol=1e-6)
 
 
-@pytest.mark.parametrize("model", [PersistenceModel(), MovingAverageModel()])
-def test_baselines_do_not_create_model_files(model, tmp_path: Path) -> None:
+def test_persistence_does_not_create_model_files(tmp_path: Path) -> None:
+    model = PersistenceModel()
     directory = tmp_path / model.name
     model.save_model(directory)
 

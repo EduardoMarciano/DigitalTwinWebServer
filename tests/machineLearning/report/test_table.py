@@ -162,8 +162,10 @@ class TestBuild:
             len(table.LOOKBACKS) + 1
         )
         assert titles[0] == "CPU - regular_test - lookback 5s"
-        assert titles[5] == "CPU - regular_test - all lookbacks"
-        assert titles[6] == "CPU - generalization - lookback 5s"
+        assert titles[len(table.LOOKBACKS)] == "CPU - regular_test - all lookbacks"
+        assert titles[len(table.LOOKBACKS) + 1] == (
+            "CPU - generalization - lookback 5s"
+        )
 
     def test_writes_tables_to_the_exact_training_directory(self, tmp_path) -> None:
         training_directory = tmp_path / "older-training"
