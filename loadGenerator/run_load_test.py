@@ -10,6 +10,13 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from utils.constants import (
+    LOAD_GENERATOR_CONTAINER_NAME,
+    LOAD_GENERATOR_PROCESS_COUNT,
+    LOAD_HOLD_SECONDS,
+    LOAD_NOMINAL_USERS,
+    LOAD_REQUEST_PERIOD_SECONDS,
+)
 from utils.functions import Utils
 
 positive_float = Utils.positive_float
@@ -17,6 +24,7 @@ positive_integer = Utils.positive_integer
 duration = Utils.duration
 format_number = Utils.format_number
 locust_spawn_rate = Utils.locust_spawn_rate
+load_population = Utils.load_population
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -27,7 +35,7 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: python {self.prog} 10 5m 1", file=sys.stderr)
+        print(f"Example: python {self.prog} 5m", file=sys.stderr)
         self.exit(2)
 
 
@@ -37,20 +45,23 @@ def parse_arguments() -> argparse.Namespace:
     """
     parser = ArgumentParser(description="Run the Locust workload in headless mode.")
     parser.add_argument(
-        "users", type=positive_integer, help="Number of concurrent users."
-    )
-    parser.add_argument(
         "duration", type=duration, help="Run time with an s, m, or h suffix."
     )
     parser.add_argument(
-        "request_period_seconds",
-        type=positive_float,
-        help="Target period between request starts for each user.",
+        "--load-hold-seconds",
+        type=positive_integer,
+        default=LOAD_HOLD_SECONDS,
+        help="Seconds each user level is held before the next draw.",
     )
     parser.add_argument(
         "--warmup-seconds",
         type=positive_float,
         help="Reset Locust statistics after this warm-up interval.",
+    )
+    parser.add_argument(
+        "--preserve-container",
+        action="store_true",
+        help="Keep the Locust container so its Docker log can be collected.",
     )
     return parser.parse_args()
 
@@ -60,11 +71,13 @@ def run_load_test(arguments: argparse.Namespace) -> None:
     :param arguments: Parsed command-line arguments.
     """
     load_generator_dir = Path(__file__).resolve().parent
-    spawn_rate = format_number(locust_spawn_rate(arguments.users))
-    request_period = format_number(arguments.request_period_seconds)
+    population = load_population(LOAD_NOMINAL_USERS)
+    spawn_rate = format_number(locust_spawn_rate(population))
+    request_period = format_number(LOAD_REQUEST_PERIOD_SECONDS)
 
     print(
-        f"Starting load test: users={arguments.users}, spawn_rate={spawn_rate}/s, "
+        f"Starting load test: nominal={LOAD_NOMINAL_USERS}, population={population}, "
+        f"spawn_rate={spawn_rate}/s, "
         f"duration={arguments.duration}, request_period={request_period}s.",
         flush=True,
     )
@@ -74,26 +87,37 @@ def run_load_test(arguments: argparse.Namespace) -> None:
         "--project-directory",
         str(load_generator_dir),
         "run",
-        "--rm",
-        "locust",
-        "-f",
-        "/mnt/locust/locustfile.py",
-        "--host",
-        "http://nginx:80",
-        "--headless",
-        "--users",
-        str(arguments.users),
-        "--spawn-rate",
-        spawn_rate,
-        "--run-time",
-        arguments.duration,
-        "--exit-code-on-error",
-        "0",
-        "--processes",
-        "2",
-        "--request-period-seconds",
-        request_period,
     ]
+    if arguments.preserve_container:
+        command.extend(["--name", LOAD_GENERATOR_CONTAINER_NAME])
+    else:
+        command.append("--rm")
+    command.extend(
+        [
+            "locust",
+            "-f",
+            "/mnt/locust/locustfile.py",
+            "--host",
+            "http://nginx:80",
+            "--headless",
+            "--users",
+            str(population),
+            "--spawn-rate",
+            spawn_rate,
+            "--run-time",
+            arguments.duration,
+            "--exit-code-on-error",
+            "0",
+            "--processes",
+            str(LOAD_GENERATOR_PROCESS_COUNT),
+            "--request-period-seconds",
+            request_period,
+            "--nominal-users",
+            str(LOAD_NOMINAL_USERS),
+            "--load-hold-seconds",
+            str(arguments.load_hold_seconds),
+        ]
+    )
     if arguments.warmup_seconds is not None:
         command.extend(["--warmup-seconds", format_number(arguments.warmup_seconds)])
     subprocess.run(command, check=True)

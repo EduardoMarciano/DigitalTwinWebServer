@@ -18,7 +18,13 @@ from utils.constants import (
 
 
 class EventHook:
+    """Records what was registered so the wiring itself can be asserted."""
+
+    def __init__(self) -> None:
+        self.listeners = []
+
     def add_listener(self, function):
+        self.listeners.append(function.__name__)
         return function
 
 
@@ -33,6 +39,8 @@ fake_locust.events = SimpleNamespace(
 )
 fake_gevent = types.ModuleType("gevent")
 fake_gevent.spawn_later = MagicMock()
+fake_gevent.spawn = MagicMock(return_value=MagicMock())
+fake_gevent.sleep = MagicMock()
 
 
 def task(weight=1):
@@ -102,6 +110,8 @@ def build_user(responses=None, **state) -> object:
         "commentable_articles", [article["id"] for article in user.articles]
     )
     user.comments_by_article = state.get("comments_by_article", {})
+    user.index = state.get("index", 0)
+    user.environment = state.get("environment")
     return user
 
 
@@ -201,6 +211,290 @@ class TestExperimentMarkers:
         )
         with pytest.raises(ValueError):
             locustfile.configure_request_period(environment)
+
+
+class TestEventWiring:
+    """A decorator that slides onto the wrong function silently orphans a hook."""
+
+    @pytest.mark.parametrize(
+        ("hook", "expected"),
+        [
+            (
+                "init_command_line_parser",
+                ["add_load_arguments", "add_request_period_argument"],
+            ),
+            (
+                "init",
+                [
+                    "register_load_messages",
+                    "configure_author_id_partition",
+                    "configure_request_period",
+                ],
+            ),
+            ("test_start", ["mark_test_start"]),
+            ("test_stop", ["mark_test_stop"]),
+        ],
+    )
+    def test_registers_exactly_the_expected_listeners(self, hook, expected) -> None:
+        assert getattr(locustfile.events, hook).listeners == expected
+
+    def test_the_trajectory_starts_once_inside_the_test_start_marker(self) -> None:
+        # start_load_trajectory nao pode ser listener: quem a chama e o marcador,
+        # em ordem explicita, para nao reiniciar os niveis duas vezes.
+        assert "start_load_trajectory" not in locustfile.events.test_start.listeners
+
+
+def schedule_of(*levels, hold=10, started=None):
+    """Build a monotonic schedule starting now, one entry per level."""
+    started = locustfile.time.monotonic() if started is None else started
+    return [
+        {
+            "deadline": started + index * hold,
+            "level_index": index,
+            "timestamp_unix": started + index * hold,
+            "users": users,
+        }
+        for index, users in enumerate(levels)
+    ]
+
+
+class TestVariableLoad:
+    @pytest.fixture(autouse=True)
+    def _reset(self):
+        locustfile.reset_load_state()
+        yield
+        locustfile.reset_load_state()
+
+    def test_keeps_every_user_awake_without_a_trajectory(self) -> None:
+        assert locustfile.active_user_count() > 10**6
+
+    def test_follows_the_level_in_force(self, monkeypatch) -> None:
+        locustfile.load_schedule = schedule_of(100, 50, 200, started=1000.0)
+        locustfile.load_hold_seconds = 10
+
+        for elapsed, expected in ((0, 100), (9, 100), (10, 50), (25, 200), (999, 200)):
+            monkeypatch.setattr(
+                locustfile.time, "monotonic", lambda e=elapsed: 1000.0 + e
+            )
+            assert locustfile.active_user_count() == expected
+
+    def test_parks_the_users_outside_the_level(self) -> None:
+        locustfile.load_schedule = schedule_of(10)
+        locustfile.load_hold_seconds = 10
+
+        assert build_user(index=9).is_idle() is False
+        assert build_user(index=10).is_idle() is True
+
+    def test_a_parked_user_issues_no_request(self) -> None:
+        locustfile.load_schedule = schedule_of(1)
+        locustfile.load_hold_seconds = 10
+        user = build_user({"GET /articles": {"body": {"content": []}}}, index=5)
+
+        user.browse_articles()
+        user.create_or_delete_comment()
+        user.browse_articles_by_tag()
+
+        assert user.client.names() == []
+
+    def test_strides_the_indexes_across_the_processes(self, monkeypatch) -> None:
+        # Um worker sozinho numera 0, 1, 2; com quatro processos, o worker 2
+        # recebe 2, 6, 10 -- posicoes da populacao inteira, nao do processo.
+        for stride, offset, expected in ((1, 0, [0, 1, 2]), (4, 2, [2, 6, 10])):
+            monkeypatch.setattr(locustfile, "author_id_stride", stride)
+            monkeypatch.setattr(locustfile, "author_id_offset", offset)
+            locustfile.reset_load_state()
+            locustfile.reset_author_id_sequence()
+            observed = []
+            for _ in expected:
+                user = build_user()
+                user.on_start()
+                observed.append(user.index)
+
+            assert observed == expected
+
+    def test_the_whole_population_covers_the_level(self, monkeypatch) -> None:
+        # Quatro processos de 250 usuarios: um patamar de 600 precisa deixar
+        # 600 acordados no total, e nao 250 em cada um.
+        locustfile.load_schedule = schedule_of(600)
+        locustfile.load_hold_seconds = 10
+        awake = 0
+        for worker in range(4):
+            monkeypatch.setattr(locustfile, "author_id_stride", 4)
+            monkeypatch.setattr(locustfile, "author_id_offset", worker)
+            locustfile.reset_author_id_sequence()
+            monkeypatch.setattr(locustfile, "next_user_index", iter(range(250)))
+            for _ in range(250):
+                user = build_user()
+                user.on_start()
+                awake += not user.is_idle()
+
+        assert awake == 600
+
+    def test_builds_the_schedule_from_the_start_including_warmup(self) -> None:
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(
+                nominal_users=1000,
+                load_hold_seconds=20,
+                run_time=100,
+                warmup_seconds=60,
+            )
+        )
+
+        schedule = locustfile.build_load_schedule(environment, started_at_unix=1000.0)
+
+        assert [entry["users"] for entry in schedule][0] == 1000
+        assert len(schedule) == 5
+        assert schedule[0] == {
+            "level_index": 0,
+            "timestamp_unix": 1000.0,
+            "users": 1000,
+        }
+        gaps = [
+            schedule[index + 1]["timestamp_unix"] - schedule[index]["timestamp_unix"]
+            for index in range(len(schedule) - 1)
+        ]
+        assert gaps == [20, 20, 20, 20]
+
+    def test_a_zero_nominal_load_produces_no_schedule(self) -> None:
+        environment = SimpleNamespace(parsed_options=SimpleNamespace(nominal_users=0))
+
+        assert locustfile.build_load_schedule(environment) == []
+
+    def test_adopts_the_schedule_on_the_local_monotonic_clock(self) -> None:
+        now = locustfile.Utils.utc_now().timestamp()
+        locustfile.adopt_load_schedule(
+            [
+                {"level_index": 1, "timestamp_unix": now + 30, "users": 700},
+                {"level_index": 0, "timestamp_unix": now, "users": 900},
+            ],
+            hold_seconds=30,
+        )
+
+        deadlines = [entry["deadline"] for entry in locustfile.load_schedule]
+
+        assert [entry["users"] for entry in locustfile.load_schedule] == [900, 700]
+        assert deadlines == sorted(deadlines)
+        assert locustfile.active_user_count() == 900
+
+    def test_adopting_a_late_schedule_does_not_restart_user_indexes(self) -> None:
+        locustfile.next_user_index = iter([17])
+        now = locustfile.Utils.utc_now().timestamp()
+
+        locustfile.adopt_load_schedule(
+            [{"level_index": 0, "timestamp_unix": now, "users": 800}],
+            hold_seconds=20,
+        )
+
+        assert next(locustfile.next_user_index) == 17
+
+    def test_worker_requests_schedule_only_after_resetting_its_state(self) -> None:
+        runner = fake_locust_runners.WorkerRunner()
+        runner.send_message = MagicMock()
+        environment = SimpleNamespace(
+            runner=runner,
+            parsed_options=SimpleNamespace(
+                nominal_users=800,
+                load_hold_seconds=20,
+                warmup_seconds=60,
+            ),
+        )
+        locustfile.load_schedule = schedule_of(700)
+
+        locustfile.mark_test_start(environment)
+
+        assert locustfile.load_schedule == []
+        assert locustfile.active_user_count() == 800
+        runner.send_message.assert_called_once_with("load_schedule_request")
+
+    def test_master_replies_to_the_worker_that_requested_the_schedule(self) -> None:
+        runner = SimpleNamespace(send_message=MagicMock())
+        environment = SimpleNamespace(runner=runner)
+        schedule = [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}]
+        locustfile.published_load_schedule = schedule
+        locustfile.published_load_hold_seconds = 20
+
+        locustfile.send_load_schedule_to_worker(
+            environment=environment, msg=SimpleNamespace(node_id="worker-2")
+        )
+
+        runner.send_message.assert_called_once_with(
+            "load_schedule",
+            {"schedule": schedule, "hold": 20},
+            client_id="worker-2",
+        )
+
+    def test_start_marker_and_schedule_share_the_same_anchor(self, capsys) -> None:
+        environment = SimpleNamespace(
+            runner=SimpleNamespace(),
+            parsed_options=SimpleNamespace(
+                nominal_users=800,
+                load_hold_seconds=20,
+                run_time=100,
+                warmup_seconds=60,
+            ),
+        )
+
+        locustfile.mark_test_start(environment)
+
+        emitted = [
+            json.loads(line.removeprefix(locustfile.EVENT_PREFIX))
+            for line in capsys.readouterr().out.splitlines()
+            if line.startswith(locustfile.EVENT_PREFIX)
+        ]
+        started, schedule = emitted[:2]
+        assert started["event"] == "load_test_started"
+        assert schedule["event"] == "load_schedule"
+        assert schedule["levels"][0]["timestamp_unix"] == started["timestamp_unix"]
+
+    def test_confirms_a_level_once_without_writing_worker_events(self, capsys) -> None:
+        runner = fake_locust_runners.WorkerRunner()
+        runner.worker_index = 2
+        runner.send_message = MagicMock()
+        environment = SimpleNamespace(runner=runner)
+        locustfile.load_schedule = schedule_of(500)
+        locustfile.last_reported_level_index = None
+
+        locustfile.report_load_level(environment, locustfile.load_schedule[0])
+        locustfile.report_load_level(environment, locustfile.load_schedule[0])
+        second = schedule_of(400, started=20)[0]
+        second["level_index"] = 1
+        locustfile.report_load_level(environment, second)
+
+        assert runner.send_message.call_count == 2
+        assert [
+            call.args[1]["level_index"] for call in runner.send_message.call_args_list
+        ] == [0, 1]
+        assert [
+            call.args[1]["users"] for call in runner.send_message.call_args_list
+        ] == [500, 400]
+        assert capsys.readouterr().out == ""
+
+    def test_collects_the_confirmations_sent_by_the_workers(self) -> None:
+        locustfile.collect_load_confirmation(msg=SimpleNamespace(data={"users": 700}))
+
+        assert locustfile.load_confirmations == [{"users": 700}]
+
+    def test_announces_the_confirmations_one_event_per_worker(self, capsys) -> None:
+        locustfile.load_confirmations = [
+            {"worker": 1, "users": 700, "at": 1.0},
+            {"worker": 0, "users": 800, "at": 2.0},
+            {"worker": 1, "users": 900, "at": 3.0},
+        ]
+
+        locustfile.emit_load_confirmations()
+
+        emitted = [
+            json.loads(line.split(locustfile.EVENT_PREFIX, 1)[1])
+            for line in capsys.readouterr().out.splitlines()
+            if '"event":"load_levels_applied"' in line
+        ]
+        assert [event["worker"] for event in emitted] == [0, 1]
+        assert [len(event["confirmations"]) for event in emitted] == [1, 2]
+
+    def test_announces_nothing_without_confirmations(self, capsys) -> None:
+        locustfile.emit_load_confirmations()
+
+        assert "load_levels_applied" not in capsys.readouterr().out
 
 
 class TestWorkloadShape:

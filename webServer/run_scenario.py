@@ -64,6 +64,16 @@ def parse_arguments() -> argparse.Namespace:
         help="Directory where the container logs are stored before teardown.",
     )
     parser.add_argument(
+        "--prometheus-log-directory",
+        type=Path,
+        help="Directory where the Prometheus terminal log is stored before teardown.",
+    )
+    parser.add_argument(
+        "--cadvisor-log-directory",
+        type=Path,
+        help="Directory where the cAdvisor terminal log is stored before teardown.",
+    )
+    parser.add_argument(
         "--grafana",
         action="store_true",
         help="Start the optional Grafana visualization service.",
@@ -225,7 +235,9 @@ def cache_environment_variable(region: str) -> str:
     return f"SCENARIO_CACHE_{normalized_region}_ENTRIES"
 
 
-def store_container_logs(compose_prefix: list[str], destination: Path) -> None:
+def store_container_logs(
+    compose_prefix: list[str], destination: Path, services: tuple[str, ...] = ()
+) -> None:
     """Store the container logs, which teardown would otherwise discard.
 
     Docker already wrote them through its logging driver, so reading them back
@@ -233,10 +245,11 @@ def store_container_logs(compose_prefix: list[str], destination: Path) -> None:
 
     :param compose_prefix: Compose command prefix identifying the project.
     :param destination: File receiving the collected logs.
+    :param services: Optional Compose services whose logs should be selected.
     """
     destination.parent.mkdir(parents=True, exist_ok=True)
     completed = subprocess.run(
-        [*compose_prefix, "logs", "--no-color", "--timestamps"],
+        [*compose_prefix, "logs", "--no-color", "--timestamps", *services],
         capture_output=True,
         text=True,
         check=False,
@@ -256,12 +269,16 @@ def run_scenario(
     enable_grafana: bool = False,
     request_log_directory: Path | None = None,
     application_log_directory: Path | None = None,
+    prometheus_log_directory: Path | None = None,
+    cadvisor_log_directory: Path | None = None,
 ) -> None:
     """
     :param scenario_id: Scenario identifier.
     :param enable_grafana: Enable grafana used by the operation.
     :param request_log_directory: Directory containing the request log.
     :param application_log_directory: Directory receiving the container logs.
+    :param prometheus_log_directory: Directory receiving the Prometheus terminal log.
+    :param cadvisor_log_directory: Directory receiving the cAdvisor terminal log.
     """
     web_server_dir = Path(__file__).resolve().parent
     repository_dir = web_server_dir.parent
@@ -283,6 +300,16 @@ def run_scenario(
             Path(tempfile.gettempdir()) / "digital-twin-application-logs"
         )
     application_log_directory = application_log_directory.resolve()
+    if prometheus_log_directory is None:
+        prometheus_log_directory = (
+            Path(tempfile.gettempdir()) / "digital-twin-prometheus-logs"
+        )
+    prometheus_log_directory = prometheus_log_directory.resolve()
+    if cadvisor_log_directory is None:
+        cadvisor_log_directory = (
+            Path(tempfile.gettempdir()) / "digital-twin-cadvisor-logs"
+        )
+    cadvisor_log_directory = cadvisor_log_directory.resolve()
 
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", prefix="scenario-", suffix=".env"
@@ -344,6 +371,16 @@ def run_scenario(
             store_container_logs(
                 compose_prefix, application_log_directory / "containers.log"
             )
+            store_container_logs(
+                compose_prefix,
+                prometheus_log_directory / "terminal.log",
+                ("prometheus",),
+            )
+            store_container_logs(
+                compose_prefix,
+                cadvisor_log_directory / "terminal.log",
+                ("cadvisor",),
+            )
             print(
                 f"Destroying the isolated environment for {scenario_id}.",
                 flush=True,
@@ -366,6 +403,8 @@ def main() -> int:
             arguments.grafana,
             arguments.request_log_directory,
             arguments.application_log_directory,
+            arguments.prometheus_log_directory,
+            arguments.cadvisor_log_directory,
         )
     except ScenarioError as error:
         print(error, file=sys.stderr)

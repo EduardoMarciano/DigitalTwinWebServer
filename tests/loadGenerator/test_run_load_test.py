@@ -10,10 +10,10 @@ from loadGenerator import run_load_test
 
 def arguments() -> argparse.Namespace:
     return argparse.Namespace(
-        users=10,
         duration="30s",
-        request_period_seconds=0.5,
+        load_hold_seconds=run_load_test.LOAD_HOLD_SECONDS,
         warmup_seconds=None,
+        preserve_container=False,
     )
 
 
@@ -32,15 +32,45 @@ class TestRunLoadTest:
         assert command[:3] == ["docker", "compose", "--project-directory"]
         assert "--rm" in command
         assert command[command.index("--host") + 1] == "http://nginx:80"
-        assert command[command.index("--users") + 1] == "10"
+        population = run_load_test.load_population(run_load_test.LOAD_NOMINAL_USERS)
+
+        assert command[command.index("--users") + 1] == str(population)
+        assert command[command.index("--nominal-users") + 1] == str(
+            run_load_test.LOAD_NOMINAL_USERS
+        )
+        assert command[command.index("--load-hold-seconds") + 1] == str(
+            run_load_test.LOAD_HOLD_SECONDS
+        )
         assert command[
             command.index("--spawn-rate") + 1
-        ] == run_load_test.format_number(run_load_test.locust_spawn_rate(10))
+        ] == run_load_test.format_number(run_load_test.locust_spawn_rate(population))
         assert command[command.index("--run-time") + 1] == "30s"
         assert command[command.index("--exit-code-on-error") + 1] == "0"
-        assert command[command.index("--request-period-seconds") + 1] == "0.5"
+        assert command[command.index("--request-period-seconds") + 1] == str(
+            run_load_test.LOAD_REQUEST_PERIOD_SECONDS
+        )
         assert "--warmup-seconds" not in command
         assert observed["check"] is True
+
+    def test_preserves_the_named_container_for_docker_log_collection(
+        self, monkeypatch
+    ) -> None:
+        observed: dict[str, object] = {}
+        item = arguments()
+        item.preserve_container = True
+        monkeypatch.setattr(
+            run_load_test.subprocess,
+            "run",
+            lambda command, check: observed.update(command=command, check=check),
+        )
+
+        run_load_test.run_load_test(item)
+
+        command = observed["command"]
+        assert "--rm" not in command
+        assert command[command.index("--name") + 1] == (
+            run_load_test.LOAD_GENERATOR_CONTAINER_NAME
+        )
 
     def test_passes_the_warmup_interval_to_locust(self, monkeypatch) -> None:
         observed: dict[str, object] = {}
@@ -89,7 +119,7 @@ class TestRunLoadTest:
         monkeypatch.setattr(
             run_load_test.sys,
             "argv",
-            ["run_load_test.py", "10", "30s", "0.5"],
+            ["run_load_test.py", "30s"],
         )
         parsed = run_load_test.parse_arguments()
 
@@ -127,3 +157,6 @@ class TestComposeLimits:
 
         assert nofile["soft"] >= 65536
         assert nofile["hard"] >= 65536
+        assert compose["services"]["locust"]["container_name"] == (
+            run_load_test.LOAD_GENERATOR_CONTAINER_NAME
+        )

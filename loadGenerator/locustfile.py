@@ -1,7 +1,9 @@
 import json
 import os
 import random
-from itertools import cycle
+import sys
+import time
+from itertools import count, cycle
 from uuid import uuid4
 
 import gevent
@@ -11,6 +13,7 @@ from utils.constants import (
     EVENT_PREFIX,
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
+    LOAD_HOLD_SECONDS,
 )
 from utils.functions import Utils
 
@@ -26,9 +29,35 @@ __        __    _    ____  __  __       _   _ ____
 """.strip("\n")
 WARMUP_ART_WIDTH = max(len(line) for line in WARMUP_ART.splitlines())
 
+# Seconds a parked user waits before checking the load level again.
+IDLE_POLL_SECONDS = 0.5
+
 author_id_offset = 0
 author_id_stride = 1
 author_id_sequence = cycle(range(1, INITIAL_AUTHOR_COUNT + 1))
+
+# Schedule this process applies, as entries sorted by monotonic deadline.
+load_schedule: list[dict] = []
+load_hold_seconds = LOAD_HOLD_SECONDS
+
+# Absolute schedule retained by the master and sent after each worker starts.
+published_load_schedule: list[dict] = []
+published_load_hold_seconds = LOAD_HOLD_SECONDS
+
+# Confirmations the master collects, one per level applied by each worker.
+load_confirmations: list[dict] = []
+
+# Last level this process announced, so a change is reported exactly once.
+last_reported_level_index: int | None = None
+
+# Greenlet that confirms schedule deadlines independently of user task execution.
+load_confirmation_monitor = None
+
+# Safe level used while a worker is waiting for the absolute schedule.
+load_default_user_count = sys.maxsize
+
+# Position handed to each user on start, used to decide who stays awake.
+next_user_index = count()
 
 
 def warmup_banner(title: str) -> str:
@@ -49,15 +78,17 @@ def is_master(environment) -> bool:
     return not isinstance(getattr(environment, "runner", None), WorkerRunner)
 
 
-def emit_experiment_event(event: str) -> None:
+def emit_experiment_event(event: str, timestamp=None, **fields) -> None:
     """
     :param event: Lifecycle event name to emit.
+    :param fields: Extra values carried by this event.
     """
-    timestamp = Utils.utc_now()
+    timestamp = timestamp or Utils.utc_now()
     payload = {
         "event": event,
         "timestamp": Utils.utc_timestamp(timestamp),
         "timestamp_unix": timestamp.timestamp(),
+        **fields,
     }
     print(f"{EVENT_PREFIX}{json.dumps(payload, separators=(',', ':'))}", flush=True)
 
@@ -68,6 +99,39 @@ def unique_suffix() -> str:
     :return: str produced by the operation.
     """
     return uuid4().hex[:12]
+
+
+def reset_load_state() -> None:
+    """Clear the trajectory so an execution never inherits the previous one."""
+    global load_schedule, load_confirmations, last_reported_level_index
+    global next_user_index, load_confirmation_monitor, load_default_user_count
+    global published_load_schedule, published_load_hold_seconds
+    if load_confirmation_monitor is not None:
+        load_confirmation_monitor.kill(block=False)
+    load_confirmation_monitor = None
+    load_schedule = []
+    published_load_schedule = []
+    published_load_hold_seconds = LOAD_HOLD_SECONDS
+    load_confirmations = []
+    last_reported_level_index = None
+    load_default_user_count = sys.maxsize
+    next_user_index = count()
+
+
+def active_user_count() -> int:
+    """Return how many users should be awake right now.
+
+    :return: int produced by the operation.
+    """
+    if not load_schedule:
+        return load_default_user_count
+    now = time.monotonic()
+    level = load_schedule[0]["users"]
+    for entry in load_schedule:
+        if entry["deadline"] > now:
+            break
+        level = entry["users"]
+    return level
 
 
 def reset_author_id_sequence() -> None:
@@ -130,6 +194,7 @@ class WebServerUser(HttpUser):
 
     def on_start(self) -> None:
         """Initialize the Locust user state before requests begin."""
+        self.index = next(next_user_index) * author_id_stride + author_id_offset
         self.author_id = next_author_id()
         self.tag_ids = Utils.initial_tag_ids(self.author_id)
         self.articles = [
@@ -141,8 +206,21 @@ class WebServerUser(HttpUser):
             self.comments_by_article,
         ) = initial_comment_state(self.author_id)
 
+    def is_idle(self) -> bool:
+        """Report whether this user is outside the current load level.
+
+        :return: bool produced by the operation.
+        """
+        level = active_user_count()
+        if self.index < level:
+            return False
+        gevent.sleep(IDLE_POLL_SECONDS)
+        return True
+
     @task(1)
     def browse_articles(self) -> None:
+        if self.is_idle():
+            return
         page = self.call(
             "GET",
             "/articles",
@@ -155,6 +233,8 @@ class WebServerUser(HttpUser):
 
     @task(1)
     def search_articles(self) -> None:
+        if self.is_idle():
+            return
         page = self.call(
             "POST",
             "/articles/search",
@@ -168,6 +248,8 @@ class WebServerUser(HttpUser):
 
     @task(1)
     def read_comments(self) -> None:
+        if self.is_idle():
+            return
         article_id = self.choose_commentable_article()
         if article_id is None:
             return
@@ -193,6 +275,8 @@ class WebServerUser(HttpUser):
 
     @task(1)
     def create_or_delete_comment(self) -> None:
+        if self.is_idle():
+            return
         if random.choice(("create", "delete")) == "create":
             article_id = self.choose_commentable_article()
             if article_id is None:
@@ -207,6 +291,8 @@ class WebServerUser(HttpUser):
 
     @task(1)
     def update_own_comment(self) -> None:
+        if self.is_idle():
+            return
         own_comment = self.choose_own_comment()
         if own_comment is None:
             return
@@ -219,6 +305,8 @@ class WebServerUser(HttpUser):
 
     @task(1)
     def browse_articles_by_tag(self) -> None:
+        if self.is_idle():
+            return
         page_size = random_page_size()
         selected_tag_id = random.choice(self.tag_ids)
         page = self.call(
@@ -435,6 +523,26 @@ class WebServerUser(HttpUser):
 
 
 @events.init_command_line_parser.add_listener
+def add_load_arguments(parser) -> None:
+    """Register the options describing the variable load.
+
+    :param parser: Argument parser used by the operation.
+    """
+    parser.add_argument(
+        "--nominal-users",
+        type=int,
+        default=0,
+        help="Nominal load of the AR(1) process. Zero keeps the load fixed.",
+    )
+    parser.add_argument(
+        "--load-hold-seconds",
+        type=int,
+        default=LOAD_HOLD_SECONDS,
+        help="Seconds each user level is held before the next draw.",
+    )
+
+
+@events.init_command_line_parser.add_listener
 def add_request_period_argument(parser) -> None:
     """
     :param parser: Argument parser to configure.
@@ -451,6 +559,28 @@ def add_request_period_argument(parser) -> None:
         default=None,
         help="Reset request statistics after this warm-up interval.",
     )
+
+
+@events.init.add_listener
+def register_load_messages(environment, **kwargs) -> None:
+    """Wire the master and the workers for the schedule exchange.
+
+    :param environment: Runtime environment containing process state.
+    """
+    runner = getattr(environment, "runner", None)
+    register = getattr(runner, "register_message", None)
+    if register is None:
+        return
+    if isinstance(runner, WorkerRunner):
+        register(
+            "load_schedule",
+            lambda environment=None, msg=None, **_: adopt_load_schedule(
+                msg.data["schedule"], msg.data["hold"], environment
+            ),
+        )
+        return
+    register("load_schedule_request", send_load_schedule_to_worker)
+    register("load_level_applied", collect_load_confirmation)
 
 
 @events.init.add_listener
@@ -495,15 +625,172 @@ def finish_warmup(environment, warmup_seconds: float) -> None:
     )
 
 
+def build_load_schedule(
+    environment, started_at_unix: float | None = None
+) -> list[dict]:
+    """Build the schedule of user levels in absolute time.
+
+    :param environment: Runtime environment containing process state.
+    :return: One entry per level, with its absolute deadline.
+    """
+    options = environment.parsed_options
+    nominal = getattr(options, "nominal_users", None)
+    if not nominal:
+        return []
+    hold = getattr(options, "load_hold_seconds", LOAD_HOLD_SECONDS)
+    duration = getattr(options, "run_time", 0) or 0
+    levels = Utils.load_trajectory(
+        nominal_users=nominal, duration_seconds=duration, hold_seconds=hold
+    )
+    trajectory_start = (
+        started_at_unix if started_at_unix is not None else Utils.utc_now().timestamp()
+    )
+    return [
+        {
+            "level_index": index,
+            "timestamp_unix": trajectory_start + index * hold,
+            "users": users,
+        }
+        for index, users in enumerate(levels)
+    ]
+
+
+def adopt_load_schedule(
+    schedule: list[dict], hold_seconds: int, environment=None
+) -> None:
+    """Convert an absolute schedule into this process monotonic clock.
+
+    :param schedule: Entries produced by build_load_schedule.
+    :param hold_seconds: Seconds each level is held.
+    """
+    global load_schedule, load_hold_seconds
+    global last_reported_level_index, load_confirmation_monitor
+    load_hold_seconds = hold_seconds
+    offset = time.monotonic() - Utils.utc_now().timestamp()
+    load_schedule = sorted(
+        (
+            {
+                "deadline": entry["timestamp_unix"] + offset,
+                "level_index": int(entry["level_index"]),
+                "timestamp_unix": float(entry["timestamp_unix"]),
+                "users": int(entry["users"]),
+            }
+            for entry in schedule
+        ),
+        key=lambda entry: entry["deadline"],
+    )
+    last_reported_level_index = None
+    runner = getattr(environment, "runner", None)
+    if isinstance(runner, WorkerRunner):
+        load_confirmation_monitor = gevent.spawn(confirm_load_schedule, environment)
+
+
+def report_load_level(environment, entry: dict) -> None:
+    """Confirm the level in force to the master when it changes.
+
+    :param environment: Runtime environment containing process state.
+    :param entry: Scheduled level observed by this process.
+    """
+    global last_reported_level_index
+    level_index = entry["level_index"]
+    if not load_schedule or level_index == last_reported_level_index:
+        return
+    last_reported_level_index = level_index
+    observed_at = Utils.utc_now().timestamp()
+    runner = getattr(environment, "runner", None)
+    send_message = getattr(runner, "send_message", None)
+    if send_message is not None and isinstance(runner, WorkerRunner):
+        send_message(
+            "load_level_applied",
+            {
+                "worker": getattr(runner, "worker_index", 0),
+                "level_index": level_index,
+                "users": entry["users"],
+                "scheduled_at": entry["timestamp_unix"],
+                "observed_at": observed_at,
+            },
+        )
+
+
+def confirm_load_schedule(environment) -> None:
+    """Confirm each installed deadline independently from user task execution."""
+    for entry in load_schedule:
+        gevent.sleep(max(0.0, entry["deadline"] - time.monotonic()))
+        report_load_level(environment, entry)
+
+
+def send_load_schedule_to_worker(environment=None, msg=None, **kwargs) -> None:
+    """Reply to a started worker with the schedule retained by the master."""
+    runner = getattr(environment, "runner", None)
+    send_message = getattr(runner, "send_message", None)
+    worker_id = getattr(msg, "node_id", None)
+    if send_message is None or worker_id is None or not published_load_schedule:
+        return
+    send_message(
+        "load_schedule",
+        {
+            "schedule": published_load_schedule,
+            "hold": published_load_hold_seconds,
+        },
+        client_id=worker_id,
+    )
+
+
+def emit_load_confirmations() -> None:
+    """
+    Announce the applied levels, one event per worker.
+    """
+    by_worker: dict[int, list[dict]] = {}
+    for confirmation in load_confirmations:
+        by_worker.setdefault(confirmation.get("worker", 0), []).append(confirmation)
+    for worker, confirmations in sorted(by_worker.items()):
+        emit_experiment_event(
+            "load_levels_applied", worker=worker, confirmations=confirmations
+        )
+
+
+def collect_load_confirmation(environment=None, msg=None, **kwargs) -> None:
+    """Store a confirmation sent by a worker.
+
+    :param environment: Runtime environment containing process state.
+    :param msg: Message carrying the applied level.
+    """
+    data = getattr(msg, "data", None)
+    if data:
+        load_confirmations.append(data)
+
+
 @events.test_start.add_listener
 def mark_test_start(environment, **kwargs) -> None:
     """
     :param environment: Runtime environment containing process state.
     """
+    global load_default_user_count
+    global published_load_schedule, published_load_hold_seconds
     reset_author_id_sequence()
-    if not is_master(environment):
+    reset_load_state()
+    runner = getattr(environment, "runner", None)
+    hold = getattr(environment.parsed_options, "load_hold_seconds", LOAD_HOLD_SECONDS)
+    load_default_user_count = (
+        getattr(environment.parsed_options, "nominal_users", 0) or sys.maxsize
+    )
+    if isinstance(runner, WorkerRunner):
+        send_message = getattr(runner, "send_message", None)
+        if send_message is not None:
+            send_message("load_schedule_request")
         return
-    emit_experiment_event("load_test_started")
+    started_at = Utils.utc_now()
+    schedule = build_load_schedule(environment, started_at.timestamp())
+    published_load_schedule = schedule
+    published_load_hold_seconds = hold
+    adopt_load_schedule(schedule, hold)
+    emit_experiment_event("load_test_started", timestamp=started_at)
+    if load_schedule:
+        emit_experiment_event(
+            "load_schedule",
+            hold_seconds=hold,
+            levels=schedule,
+        )
     warmup_seconds = environment.parsed_options.warmup_seconds
     if warmup_seconds is not None:
         print(
@@ -526,4 +813,5 @@ def mark_test_stop(environment, **kwargs) -> None:
     :param environment: Runtime environment containing process state.
     """
     if is_master(environment):
+        emit_load_confirmations()
         emit_experiment_event("load_test_finished")

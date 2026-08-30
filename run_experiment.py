@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import signal
@@ -19,6 +20,11 @@ from typing import Any
 
 from machineLearning.split_protocol import regular_split
 from utils.constants import (
+    LOAD_GENERATOR_CONTAINER_NAME,
+    LOAD_GENERATOR_PROCESS_COUNT,
+    LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS,
+    LOAD_NOMINAL_USERS,
+    LOAD_REQUEST_PERIOD_SECONDS,
     ALL_SCENARIO_ORDER,
     DEV_REGULAR_EXECUTION_NUMBERS,
     EVENT_PREFIX,
@@ -33,6 +39,7 @@ positive_float = Utils.positive_float
 duration = Utils.duration
 duration_seconds = Utils.duration_seconds
 locust_spawn_rate = Utils.locust_spawn_rate
+load_population = Utils.load_population
 utc_now = Utils.utc_now
 timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
@@ -149,15 +156,7 @@ def parse_arguments() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
-        "users", type=positive_integer, help="Number of concurrent Locust users."
-    )
-    parser.add_argument(
         "duration", type=duration, help="Load duration with an s, m, or h suffix."
-    )
-    parser.add_argument(
-        "request_period_seconds",
-        type=positive_float,
-        help="Target request period for each user.",
     )
     parser.add_argument(
         "grafana",
@@ -272,26 +271,126 @@ def parse_event(line: str) -> dict[str, Any] | None:
     return payload
 
 
+def validate_load_schedule(
+    started_event: dict[str, Any],
+    finished_event: dict[str, Any],
+    schedule_event: dict[str, Any] | None,
+    confirmations: list[dict[str, Any]],
+    expected_duration_seconds: int,
+) -> None:
+    """Reject a run unless every worker confirms the complete absolute schedule."""
+    if schedule_event is None:
+        raise ExperimentError("Locust did not emit the load schedule.")
+    levels = schedule_event.get("levels")
+    hold_seconds = schedule_event.get("hold_seconds")
+    if not isinstance(levels, list) or not levels:
+        raise ExperimentError("Locust emitted an empty or invalid load schedule.")
+    if not isinstance(hold_seconds, (int, float)) or hold_seconds <= 0:
+        raise ExperimentError("Locust emitted an invalid load hold interval.")
+    expected_level_count = math.ceil(expected_duration_seconds / hold_seconds)
+    if len(levels) != expected_level_count:
+        raise ExperimentError(
+            f"Expected {expected_level_count} scheduled load levels, received {len(levels)}."
+        )
+
+    started_at = float(started_event["timestamp_unix"])
+    finished_at = float(finished_event["timestamp_unix"])
+    expected_by_index: dict[int, dict[str, Any]] = {}
+    for expected_index, level in enumerate(levels):
+        if not isinstance(level, dict):
+            raise ExperimentError("Locust emitted an invalid load schedule entry.")
+        try:
+            level_index = int(level["level_index"])
+            scheduled_at = float(level["timestamp_unix"])
+            users = int(level["users"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ExperimentError(
+                "Locust emitted an invalid load schedule entry."
+            ) from error
+        expected_at = started_at + expected_index * float(hold_seconds)
+        if level_index != expected_index or abs(scheduled_at - expected_at) > 1e-6:
+            raise ExperimentError(
+                "Locust load schedule is not anchored to its start marker."
+            )
+        if users <= 0 or scheduled_at >= finished_at:
+            raise ExperimentError(
+                "Locust load schedule extends outside the workload interval."
+            )
+        expected_by_index[level_index] = {
+            "users": users,
+            "scheduled_at": scheduled_at,
+        }
+
+    by_worker: dict[int, dict[int, dict[str, Any]]] = {}
+    for confirmation in confirmations:
+        try:
+            worker = int(confirmation["worker"])
+            level_index = int(confirmation["level_index"])
+            users = int(confirmation["users"])
+            scheduled_at = float(confirmation["scheduled_at"])
+            observed_at = float(confirmation["observed_at"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ExperimentError(
+                "Locust emitted an invalid load-level confirmation."
+            ) from error
+        expected = expected_by_index.get(level_index)
+        if expected is None:
+            raise ExperimentError("A worker confirmed an unknown load level.")
+        if (
+            users != expected["users"]
+            or abs(scheduled_at - expected["scheduled_at"]) > 1e-6
+        ):
+            raise ExperimentError(
+                "A worker confirmed a load level different from the schedule."
+            )
+        if abs(observed_at - scheduled_at) > LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS:
+            raise ExperimentError(
+                "A worker applied a load level outside the accepted tolerance."
+            )
+        worker_levels = by_worker.setdefault(worker, {})
+        if level_index in worker_levels:
+            raise ExperimentError(
+                "A worker confirmed the same load level more than once."
+            )
+        worker_levels[level_index] = confirmation
+
+    if len(by_worker) != LOAD_GENERATOR_PROCESS_COUNT:
+        raise ExperimentError(
+            f"Expected confirmations from {LOAD_GENERATOR_PROCESS_COUNT} Locust workers, "
+            f"received {len(by_worker)}."
+        )
+    expected_indexes = set(expected_by_index)
+    for worker, worker_levels in by_worker.items():
+        if set(worker_levels) != expected_indexes:
+            raise ExperimentError(
+                f"Locust worker {worker} did not confirm every load level."
+            )
+
+
 def run_load_generator(
-    repository_dir: Path, arguments: argparse.Namespace
-) -> tuple[dict[str, Any], dict[str, Any]]:
+    repository_dir: Path,
+    arguments: argparse.Namespace,
+    terminal_log_path: Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     """
     :param repository_dir: Repository dir used by the operation.
     :param arguments: Parsed command-line arguments.
-    :return: tuple[dict[str, Any], dict[str, Any]] produced by the operation.
+    :param terminal_log_path: File receiving the Docker-managed Locust log.
+    :return: The interval markers, the load schedule and the observed levels.
     """
     command = [
         sys.executable,
         str(repository_dir / "loadGenerator" / "run_load_test.py"),
-        str(arguments.users),
         locust_duration(arguments.duration),
-        str(arguments.request_period_seconds),
         "--warmup-seconds",
         str(WARMUP_TIME),
     ]
+    if terminal_log_path is not None:
+        command.append("--preserve-container")
     process = subprocess.Popen(
         command,
         cwd=repository_dir,
+        start_new_session=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -299,24 +398,112 @@ def run_load_generator(
     )
     started_event: dict[str, Any] | None = None
     finished_event: dict[str, Any] | None = None
+    schedule_event: dict[str, Any] | None = None
+    observed_levels: list[dict[str, Any]] = []
 
     assert process.stdout is not None
-    for line in process.stdout:
-        print(line, end="", flush=True)
-        event = parse_event(line)
-        if event is None:
-            continue
-        if event.get("event") == "load_test_started":
-            started_event = started_event or event
-        elif event.get("event") == "load_test_finished":
-            finished_event = finished_event or event
+    try:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            event = parse_event(line)
+            if event is None:
+                continue
+            name = event.get("event")
+            if name == "load_test_started":
+                started_event = started_event or event
+            elif name == "load_test_finished":
+                finished_event = finished_event or event
+            elif name == "load_schedule":
+                schedule_event = schedule_event or event
+            elif name == "load_levels_applied":
+                confirmations = event.get("confirmations")
+                if isinstance(confirmations, list):
+                    observed_levels.extend(confirmations)
+        return_code = process.wait()
+        if return_code != 0:
+            raise ExperimentError(
+                f"Load generator failed with exit code {return_code}."
+            )
+        if started_event is None or finished_event is None:
+            raise ExperimentError("Locust did not emit both load interval markers.")
+        validate_load_schedule(
+            started_event,
+            finished_event,
+            schedule_event,
+            observed_levels,
+            duration_seconds(arguments.duration) + WARMUP_TIME,
+        )
+        observed_levels.sort(
+            key=lambda item: (int(item["worker"]), int(item["level_index"]))
+        )
+        return started_event, finished_event, schedule_event, observed_levels
+    except BaseException:
+        try:
+            stop_process(process)
+        except Exception as cleanup_error:
+            print(
+                f"Unable to stop the failed Locust process: {cleanup_error}",
+                file=sys.stderr,
+                flush=True,
+            )
+        raise
+    finally:
+        if terminal_log_path is not None:
+            store_locust_container_log(terminal_log_path)
 
-    return_code = process.wait()
-    if return_code != 0:
-        raise ExperimentError(f"Load generator failed with exit code {return_code}.")
-    if started_event is None or finished_event is None:
-        raise ExperimentError("Locust did not emit both load interval markers.")
-    return started_event, finished_event
+
+def store_locust_container_log(destination: Path) -> None:
+    """Store Locust's Docker log and remove its preserved container.
+
+    :param destination: File receiving stdout and stderr from the container.
+    """
+    try:
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with destination.open("w", encoding="utf-8") as output:
+                completed = subprocess.run(
+                    ["docker", "logs", LOAD_GENERATOR_CONTAINER_NAME],
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    check=False,
+                )
+            if completed.returncode != 0:
+                print(
+                    "Unable to store the Locust container log "
+                    f"(exit code {completed.returncode}).",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        except OSError as error:
+            print(
+                f"Unable to store the Locust container log: {error}",
+                file=sys.stderr,
+                flush=True,
+            )
+    finally:
+        try:
+            completed = subprocess.run(
+                ["docker", "rm", "--force", LOAD_GENERATOR_CONTAINER_NAME],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+        except OSError as error:
+            print(
+                f"Unable to remove the Locust container: {error}",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            if completed.returncode != 0:
+                print(
+                    "Unable to remove the Locust container: "
+                    f"{completed.stderr.strip()}",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
 
 def query_prometheus(query: str, start: float, end: float) -> dict[str, Any]:
@@ -631,6 +818,9 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
     nginx_log_directory = output_dir / "nginx"
     nginx_log_directory.mkdir()
     application_log_directory = output_dir / "application"
+    prometheus_log_directory = output_dir / "prometheus"
+    cadvisor_log_directory = output_dir / "cadvisor"
+    locust_terminal_log = output_dir / "locust" / "terminal.log"
     scenario_command = [
         sys.executable,
         str(repository_dir / "webServer" / "run_scenario.py"),
@@ -639,6 +829,10 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         str(nginx_log_directory),
         "--application-log-directory",
         str(application_log_directory),
+        "--prometheus-log-directory",
+        str(prometheus_log_directory),
+        "--cadvisor-log-directory",
+        str(cadvisor_log_directory),
     ]
     if arguments.grafana == "grafana":
         scenario_command.append("--grafana")
@@ -665,7 +859,12 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             PROMETHEUS_READINESS_SUCCESSFUL_CHECKS,
         )
 
-        started_event, finished_event = run_load_generator(repository_dir, arguments)
+        (
+            started_event,
+            finished_event,
+            schedule_event,
+            observed_levels,
+        ) = run_load_generator(repository_dir, arguments, locust_terminal_log)
         series_counts, supporting_series_counts = collect_prometheus_data(
             output_dir, started_event, finished_event
         )
@@ -684,7 +883,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             float(finished_event["timestamp_unix"]),
         )
         metadata = {
-            "schema_version": 7,
+            "schema_version": 8,
             "experiment_id": arguments.experiment_id,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
@@ -699,10 +898,18 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             "orchestrator_finished_at": timestamp_text(utc_now()),
             "warmup_seconds": WARMUP_TIME,
             "load": {
-                "users": arguments.users,
-                "spawn_rate": locust_spawn_rate(arguments.users),
+                "users": LOAD_NOMINAL_USERS,
+                "spawn_rate": locust_spawn_rate(load_population(LOAD_NOMINAL_USERS)),
+                "population": load_population(LOAD_NOMINAL_USERS),
+                "worker_processes": LOAD_GENERATOR_PROCESS_COUNT,
                 "duration": arguments.duration,
-                "request_period_seconds": arguments.request_period_seconds,
+                "request_period_seconds": LOAD_REQUEST_PERIOD_SECONDS,
+                "hold_seconds": (schedule_event or {}).get("hold_seconds"),
+                "schedule": (schedule_event or {}).get("levels", []),
+                "applied_levels": observed_levels,
+                "confirmation_tolerance_seconds": (
+                    LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS
+                ),
                 "workload_started_at": started_event["timestamp"],
                 "started_at": timestamp_text(load_started_at),
                 "finished_at": finished_event["timestamp"],
@@ -726,6 +933,12 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 "processing": "deferred_to_dataset_builder",
                 "request_size_semantics": "complete_client_request_including_headers",
                 "response_size_semantics": "response_body_only",
+            },
+            "terminal_logs": {
+                "locust": "locust/terminal.log",
+                "prometheus": "prometheus/terminal.log",
+                "cadvisor": "cadvisor/terminal.log",
+                "all_system_containers": "application/containers.log",
             },
         }
         write_json(output_dir / "metadata.json", metadata)

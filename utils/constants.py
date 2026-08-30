@@ -12,6 +12,15 @@ DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 # Number of seconds used to spawn the complete Locust user population.
 LOCUST_SPAWN_DURATION_SECONDS = 10
 
+# Number of Locust worker processes used by the load generator.
+LOAD_GENERATOR_PROCESS_COUNT = 4
+
+# Stable container name used while preserving Locust's Docker-managed logs.
+LOAD_GENERATOR_CONTAINER_NAME = "digital-twin-locust"
+
+# Maximum accepted difference between a scheduled level and a worker confirmation.
+LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS = 2.0
+
 # Accepted syntax for incremental experiment identifiers.
 EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 
@@ -50,6 +59,25 @@ CACHE_UPDATE_TIMESTAMPS_ENTRIES = 1_000
 
 # Seed used to make every deterministic data generation reproducible.
 RANDOM_SEED = 312
+
+# Nominal concurrent user population the variable load oscillates around.
+LOAD_NOMINAL_USERS = 800
+
+# Pull of the AR(1) process towards the nominal load on each step.
+LOAD_REVERSION_ALPHA = 0.25
+
+# Standard deviation of the AR(1) noise, as a fraction of the nominal load.
+LOAD_NOISE_FRACTION = 0.08
+
+# Distance from the nominal load the process may reach, in both directions.
+LOAD_RANGE_FRACTION = 0.25
+
+# Seconds each user level is held before the next draw.
+LOAD_HOLD_SECONDS = 20
+
+# Target period between action starts for each user. Frozen because the load
+# is now defined by the AR(1) process instead of the command line.
+LOAD_REQUEST_PERIOD_SECONDS = 0.5
 
 # Number of authors loaded into the initial database state.
 INITIAL_AUTHOR_COUNT = 1_000

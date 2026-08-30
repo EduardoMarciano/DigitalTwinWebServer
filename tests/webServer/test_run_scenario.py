@@ -230,6 +230,30 @@ class TestRunScenario:
         assert "no such project" in capsys.readouterr().out
         assert not destination.exists()
 
+    def test_selects_one_service_for_a_dedicated_terminal_log(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        destination = tmp_path / "prometheus" / "terminal.log"
+        commands = []
+        monkeypatch.setattr(
+            run_scenario.subprocess,
+            "run",
+            lambda command, **kwargs: commands.append(command)
+            or subprocess.CompletedProcess(command, 0, "prometheus output", ""),
+        )
+
+        run_scenario.store_container_logs(
+            ["docker", "compose"], destination, ("prometheus",)
+        )
+
+        assert commands[0][-4:] == [
+            "logs",
+            "--no-color",
+            "--timestamps",
+            "prometheus",
+        ]
+        assert destination.read_text(encoding="utf-8") == "prometheus output"
+
     def test_rejects_an_unsupported_memory_limit_for_cache_sizing(self) -> None:
         with pytest.raises(run_scenario.ScenarioError, match="cache sizing"):
             run_scenario.cache_entries_for_memory(768 * 1024 * 1024)
@@ -406,7 +430,9 @@ class TestRunScenario:
         run_scenario.run_scenario(
             "r_01",
             request_log_directory=Path("/tmp/test-nginx-logs"),
-            application_log_directory=tmp_path,
+            application_log_directory=tmp_path / "application",
+            prometheus_log_directory=tmp_path / "prometheus",
+            cadvisor_log_directory=tmp_path / "cadvisor",
         )
 
         destroy_calls = [call for call in compose_calls if "down" in call[0]]
@@ -415,7 +441,18 @@ class TestRunScenario:
             assert "--volumes" in command
             assert "--remove-orphans" in command
             assert check is True
-        assert [call for call in compose_calls if "logs" in call[0]]
+        log_calls = [call for call in compose_calls if "logs" in call[0]]
+        assert len(log_calls) == 3
+        assert log_calls[1][0][-1] == "prometheus"
+        assert log_calls[2][0][-1] == "cadvisor"
+        final_down_index = max(
+            index for index, call in enumerate(compose_calls) if "down" in call[0]
+        )
+        assert all(
+            index < final_down_index
+            for index, call in enumerate(compose_calls)
+            if "logs" in call[0]
+        )
         assert "--profile" not in up_commands[0]
         assert up_commands[0][-2:] == ["--scale", "web-server=2"]
 
@@ -499,6 +536,8 @@ class TestRunScenario:
                     "grafana": False,
                     "request_log_directory": None,
                     "application_log_directory": None,
+                    "prometheus_log_directory": None,
+                    "cadvisor_log_directory": None,
                 },
             )(),
         )
@@ -519,6 +558,8 @@ class TestRunScenario:
                     "grafana": False,
                     "request_log_directory": None,
                     "application_log_directory": None,
+                    "prometheus_log_directory": None,
+                    "cadvisor_log_directory": None,
                 },
             )(),
         )

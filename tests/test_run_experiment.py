@@ -23,9 +23,7 @@ from utils.constants import (
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
     return argparse.Namespace(
         scenario_id=scenario_id,
-        users=10,
         duration="5m",
-        request_period_seconds=1.0,
         grafana=None,
     )
 
@@ -266,15 +264,47 @@ class TestRunExperiment:
         assert "Scenario: g_02" in banner
         assert "Progress: 32/40" in banner
 
-    def test_reads_both_locust_interval_markers(self, monkeypatch) -> None:
+    def test_reads_both_locust_interval_markers(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         started = {"event": "load_test_started", "timestamp_unix": 1.0}
         finished = {"event": "load_test_finished", "timestamp_unix": 2.0}
+        schedule = {
+            "event": "load_schedule",
+            "hold_seconds": 360,
+            "levels": [{"level_index": 0, "timestamp_unix": 1.0, "users": 800}],
+        }
+        confirmations = [
+            {
+                "worker": worker,
+                "level_index": 0,
+                "users": 800,
+                "scheduled_at": 1.0,
+                "observed_at": 1.1,
+            }
+            for worker in range(run_experiment.LOAD_GENERATOR_PROCESS_COUNT)
+        ]
         process = MagicMock()
         process.stdout = io.StringIO(
             "ordinary output\n"
             + run_experiment.EVENT_PREFIX
             + json.dumps(started)
             + "\n"
+            + run_experiment.EVENT_PREFIX
+            + json.dumps(schedule)
+            + "\n"
+            + "".join(
+                run_experiment.EVENT_PREFIX
+                + json.dumps(
+                    {
+                        "event": "load_levels_applied",
+                        "worker": confirmation["worker"],
+                        "confirmations": [confirmation],
+                    }
+                )
+                + "\n"
+                for confirmation in confirmations
+            )
             + run_experiment.EVENT_PREFIX
             + json.dumps(finished)
             + "\n"
@@ -286,17 +316,185 @@ class TestRunExperiment:
             "Popen",
             lambda command, **kwargs: observed_command.extend(command) or process,
         )
-        observed_started, observed_finished = run_experiment.run_load_generator(
-            Path("/repository"), arguments("r_01")
+        terminal_log = tmp_path / "locust" / "terminal.log"
+        monkeypatch.setattr(
+            run_experiment,
+            "store_locust_container_log",
+            lambda destination: destination.parent.mkdir(parents=True, exist_ok=True)
+            or destination.write_text("docker-managed output\n", encoding="utf-8"),
+        )
+        (
+            observed_started,
+            observed_finished,
+            observed_schedule,
+            observed_levels,
+        ) = run_experiment.run_load_generator(
+            Path("/repository"), arguments("r_01"), terminal_log
         )
 
         assert observed_started == started
         assert observed_finished == finished
+        assert observed_schedule == schedule
+        assert observed_levels == confirmations
+        assert terminal_log.read_text(encoding="utf-8") == "docker-managed output\n"
+        assert "--preserve-container" in observed_command
         expected_duration = f"{300 + run_experiment.WARMUP_TIME}s"
         assert expected_duration in observed_command
         assert observed_command[observed_command.index("--warmup-seconds") + 1] == str(
             run_experiment.WARMUP_TIME
         )
+
+    def test_preserves_locust_output_when_the_generator_fails(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        process = MagicMock()
+        process.stdout = io.StringIO("locust failed before startup\n")
+        process.wait.return_value = 7
+        monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda *a, **k: process)
+        terminal_log = tmp_path / "locust" / "terminal.log"
+        monkeypatch.setattr(
+            run_experiment,
+            "store_locust_container_log",
+            lambda destination: destination.parent.mkdir(parents=True, exist_ok=True)
+            or destination.write_text(
+                "locust failed before startup\n", encoding="utf-8"
+            ),
+        )
+
+        with pytest.raises(run_experiment.ExperimentError, match="exit code 7"):
+            run_experiment.run_load_generator(
+                Path("/repository"), arguments("r_01"), terminal_log
+            )
+
+        assert terminal_log.read_text(encoding="utf-8") == (
+            "locust failed before startup\n"
+        )
+
+    def test_stops_locust_when_event_parsing_fails(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        process = MagicMock(pid=123)
+        process.stdout = io.StringIO(
+            run_experiment.EVENT_PREFIX
+            + '{"event":"load_level"}'
+            + run_experiment.EVENT_PREFIX
+            + '{"event":"load_level"}\n'
+        )
+        process.poll.return_value = None
+        process.wait.return_value = 0
+        popen_options = {}
+        monkeypatch.setattr(
+            run_experiment.subprocess,
+            "Popen",
+            lambda command, **kwargs: popen_options.update(kwargs) or process,
+        )
+        signals = []
+        monkeypatch.setattr(
+            run_experiment.os, "killpg", lambda pid, sig: signals.append((pid, sig))
+        )
+        terminal_log = tmp_path / "locust" / "terminal.log"
+        monkeypatch.setattr(
+            run_experiment,
+            "store_locust_container_log",
+            lambda destination: destination.parent.mkdir(parents=True, exist_ok=True)
+            or destination.write_text(
+                run_experiment.EVENT_PREFIX * 2, encoding="utf-8"
+            ),
+        )
+
+        with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
+            run_experiment.run_load_generator(
+                Path("/repository"), arguments("r_01"), terminal_log
+            )
+
+        assert popen_options["start_new_session"] is True
+        assert signals == [(123, run_experiment.signal.SIGINT)]
+        process.wait.assert_called_once_with(timeout=60)
+        assert (
+            terminal_log.read_text(encoding="utf-8").count(run_experiment.EVENT_PREFIX)
+            == 2
+        )
+
+    def test_stores_the_docker_managed_locust_log_and_removes_the_container(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command)
+            if command[:2] == ["docker", "logs"]:
+                kwargs["stdout"].write("container stdout\ncontainer stderr\n")
+            return argparse.Namespace(returncode=0, stderr="")
+
+        monkeypatch.setattr(run_experiment.subprocess, "run", run)
+        destination = tmp_path / "locust" / "terminal.log"
+
+        run_experiment.store_locust_container_log(destination)
+
+        assert destination.read_text(encoding="utf-8") == (
+            "container stdout\ncontainer stderr\n"
+        )
+        assert commands == [
+            ["docker", "logs", run_experiment.LOAD_GENERATOR_CONTAINER_NAME],
+            [
+                "docker",
+                "rm",
+                "--force",
+                run_experiment.LOAD_GENERATOR_CONTAINER_NAME,
+            ],
+        ]
+
+    def test_rejects_a_schedule_without_every_worker_confirmation(self) -> None:
+        started = {"timestamp_unix": 1000.0}
+        finished = {"timestamp_unix": 1020.0}
+        schedule = {
+            "hold_seconds": 20,
+            "levels": [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}],
+        }
+        confirmations = [
+            {
+                "worker": worker,
+                "level_index": 0,
+                "users": 800,
+                "scheduled_at": 1000.0,
+                "observed_at": 1000.1,
+            }
+            for worker in range(run_experiment.LOAD_GENERATOR_PROCESS_COUNT - 1)
+        ]
+
+        with pytest.raises(
+            run_experiment.ExperimentError, match="Expected confirmations"
+        ):
+            run_experiment.validate_load_schedule(
+                started, finished, schedule, confirmations, 20
+            )
+
+    def test_rejects_a_worker_confirmation_outside_the_tolerance(self) -> None:
+        started = {"timestamp_unix": 1000.0}
+        finished = {"timestamp_unix": 1020.0}
+        schedule = {
+            "hold_seconds": 20,
+            "levels": [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}],
+        }
+        confirmations = [
+            {
+                "worker": worker,
+                "level_index": 0,
+                "users": 800,
+                "scheduled_at": 1000.0,
+                "observed_at": (
+                    1000.0
+                    + run_experiment.LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS
+                    + 0.1
+                ),
+            }
+            for worker in range(run_experiment.LOAD_GENERATOR_PROCESS_COUNT)
+        ]
+
+        with pytest.raises(run_experiment.ExperimentError, match="tolerance"):
+            run_experiment.validate_load_schedule(
+                started, finished, schedule, confirmations, 20
+            )
 
     def test_rejects_an_unsuccessful_prometheus_response(self, monkeypatch) -> None:
         monkeypatch.setattr(
@@ -445,6 +643,8 @@ class TestRunExperiment:
                     "timestamp": "2026-08-20T15:06:00Z",
                     "timestamp_unix": workload_finished_at.timestamp(),
                 },
+                None,
+                [],
             ),
         )
         monkeypatch.setattr(
@@ -466,13 +666,17 @@ class TestRunExperiment:
 
         assert run_experiment.run_experiment(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 7
+        assert metadata["schema_version"] == 8
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
         assert metadata["warmup_seconds"] == run_experiment.WARMUP_TIME
-        assert metadata["load"]["spawn_rate"] == run_experiment.locust_spawn_rate(10)
+        assert metadata["load"]["spawn_rate"] == run_experiment.locust_spawn_rate(
+            run_experiment.load_population(run_experiment.LOAD_NOMINAL_USERS)
+        )
+        assert metadata["load"]["worker_processes"] == 4
+        assert metadata["load"]["confirmation_tolerance_seconds"] == 2.0
         assert metadata["supporting_containers"] == {
             "purpose": "diagnostics_only_not_for_modeling",
             "directory": "prometheus/diagnostics",
@@ -489,6 +693,12 @@ class TestRunExperiment:
         assert metadata["load"]["finished_at"] == "2026-08-20T15:06:00Z"
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
+        assert metadata["terminal_logs"] == {
+            "locust": "locust/terminal.log",
+            "prometheus": "prometheus/terminal.log",
+            "cadvisor": "cadvisor/terminal.log",
+            "all_system_containers": "application/containers.log",
+        }
         assert readiness_calls == [
             ("Web server", run_experiment.WEB_SERVER_READINESS_SUCCESSFUL_CHECKS),
             ("Prometheus", run_experiment.PROMETHEUS_READINESS_SUCCESSFUL_CHECKS),
@@ -564,6 +774,8 @@ class TestRunExperiment:
                     "timestamp": "end",
                     "timestamp_unix": 1 + run_experiment.WARMUP_TIME + 60,
                 },
+                None,
+                [],
             ),
         )
         monkeypatch.setattr(
@@ -585,6 +797,12 @@ class TestRunExperiment:
         run_experiment.run_experiment(item)
 
         assert commands[0][-1] == "--grafana"
+        assert commands[0][commands[0].index("--prometheus-log-directory") + 1] == str(
+            output / "prometheus"
+        )
+        assert commands[0][commands[0].index("--cadvisor-log-directory") + 1] == str(
+            output / "cadvisor"
+        )
         assert (
             json.loads((output / "metadata.json").read_text())["grafana_enabled"]
             is True

@@ -14,6 +14,11 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
+    LOAD_HOLD_SECONDS,
+    LOAD_NOISE_FRACTION,
+    LOAD_NOMINAL_USERS,
+    LOAD_RANGE_FRACTION,
+    LOAD_REVERSION_ALPHA,
     LOCUST_SPAWN_DURATION_SECONDS,
     LOREM_WORDS,
     MAX_PARAGRAPHS,
@@ -23,6 +28,7 @@ from utils.constants import (
     MIN_SENTENCES_PER_PARAGRAPH,
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
+    RANDOM_SEED,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
@@ -90,6 +96,69 @@ class Utils:
         :return: float produced by the operation.
         """
         return users / LOCUST_SPAWN_DURATION_SECONDS
+
+    @staticmethod
+    def load_trajectory(
+        nominal_users: int = LOAD_NOMINAL_USERS,
+        duration_seconds: int = 0,
+        hold_seconds: int = LOAD_HOLD_SECONDS,
+        seed: int = RANDOM_SEED,
+    ) -> list[int]:
+        """Build the user levels of one execution as an AR(1) process.
+
+        :param nominal_users: Load the process oscillates around.
+        :param duration_seconds: Total workload duration to cover.
+        :param hold_seconds: Seconds each level is held.
+        :param seed: Seed making the trajectory reproducible.
+        :return: One user count per held level.
+        """
+        if nominal_users <= 0:
+            raise ValueError("nominal_users must be greater than zero")
+        if hold_seconds <= 0:
+            raise ValueError("hold_seconds must be greater than zero")
+        lowest = nominal_users * (1 - LOAD_RANGE_FRACTION)
+        highest = nominal_users * (1 + LOAD_RANGE_FRACTION)
+        deviation = nominal_users * LOAD_NOISE_FRACTION
+        generator = random.Random(seed)
+        levels = [nominal_users]
+        current = float(nominal_users)
+        while len(levels) * hold_seconds < duration_seconds:
+            while True:
+                candidate = (
+                    current
+                    + LOAD_REVERSION_ALPHA * (nominal_users - current)
+                    + generator.gauss(0, deviation)
+                )
+                if lowest <= candidate <= highest:
+                    current = candidate
+                    break
+            levels.append(round(current))
+        return levels
+
+    @staticmethod
+    def load_population(nominal_users: int = LOAD_NOMINAL_USERS) -> int:
+        """Return the population that must exist so every level is reachable.
+
+        :param nominal_users: Load the process oscillates around.
+        :return: int produced by the operation.
+        """
+        return math.ceil(nominal_users * (1 + LOAD_RANGE_FRACTION))
+
+    @staticmethod
+    def users_at(
+        levels: list[int], elapsed_seconds: float, hold_seconds: int = LOAD_HOLD_SECONDS
+    ) -> int:
+        """Return the level in force at a moment of the execution.
+
+        :param levels: Trajectory produced by load_trajectory.
+        :param elapsed_seconds: Seconds since the workload started.
+        :param hold_seconds: Seconds each level is held.
+        :return: int produced by the operation.
+        """
+        if not levels:
+            raise ValueError("levels must not be empty")
+        index = max(0, int(elapsed_seconds // hold_seconds))
+        return levels[min(index, len(levels) - 1)]
 
     @staticmethod
     def format_number(value: float) -> str:
