@@ -67,6 +67,7 @@ def create_raw_execution(
     nginx_directory.mkdir()
 
     start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
+    workload_start = start - 60
     timestamps = [start, start + 1, start + 5, start + 6, start + 10]
     cpu_values = [[timestamp, "1"] for timestamp in timestamps]
     memory_values = [
@@ -87,12 +88,24 @@ def create_raw_execution(
                 "regular_split": recorded_regular_split,
                 "load": {
                     "duration": "15s",
+                    "hold_seconds": 5,
+                    "workload_started_at": datetime.fromtimestamp(
+                        workload_start, timezone.utc
+                    ).isoformat(),
                     "started_at": datetime.fromtimestamp(
                         start, timezone.utc
                     ).isoformat(),
                     "finished_at": datetime.fromtimestamp(
                         start + 15, timezone.utc
                     ).isoformat(),
+                    "schedule": [
+                        {
+                            "level_index": index,
+                            "timestamp_unix": workload_start + index * 5,
+                            "users": 600 + index * 10,
+                        }
+                        for index in range(15)
+                    ],
                 },
             }
         ),
@@ -199,6 +212,13 @@ class TestDatasetBuilder:
         assert "std_request_size_bytes_t" not in manifest["features"]
         assert "response_time_p95_ms_t" in manifest["features"]
         assert "response_time_p95_ms_t_plus_1" in manifest["targets"]
+        assert manifest["load_aggregation"] == {
+            "source": "metadata.json:load.schedule",
+            "schedule_timestamp": "timestamp_unix",
+            "window_policy": "one complete scheduled level per window",
+            "current_state": "users_t",
+            "known_next_window": "users_t_plus_1",
+        }
         assert manifest["replica_aggregation"] == {
             "replica_label": dataset_builder.REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
@@ -346,6 +366,62 @@ class TestDatasetBuilder:
         assert regular.iloc[0][
             "window_start_timestamp"
         ] == dataset_builder.iso_timestamp(measurement_started_at.timestamp())
+
+    def test_maps_the_canonical_schedule_to_current_and_next_load(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+
+        output_directory = build_dataset("experiment_1", tmp_path)
+        regular = pd.read_csv(output_directory / "regular_train.csv")
+
+        assert regular["users_t"].tolist() == [720, 730]
+        assert regular["users_t_plus_1"].tolist() == [730, 740]
+
+    def test_rejects_an_execution_without_the_canonical_schedule(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").iterdir()
+        )
+        metadata_path = run_directory / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        del metadata["load"]["schedule"]
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        with pytest.raises(DatasetError, match="load.schedule is missing"):
+            dataset_builder.build_execution_rows(run_directory)
+
+    def test_rejects_a_measurement_interval_misaligned_with_the_schedule(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").iterdir()
+        )
+        metadata_path = run_directory / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        workload_start = datetime.fromisoformat(
+            metadata["load"]["workload_started_at"]
+        ).timestamp()
+        metadata["load"]["hold_seconds"] = 10
+        metadata["load"]["schedule"] = [
+            {
+                "level_index": index,
+                "timestamp_unix": workload_start + index * 10,
+                "users": 600 + index * 10,
+            }
+            for index in range(8)
+        ]
+        metadata["load"]["started_at"] = datetime.fromtimestamp(
+            datetime.fromisoformat(metadata["load"]["started_at"]).timestamp() + 2,
+            timezone.utc,
+        ).isoformat()
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        with pytest.raises(DatasetError, match="not aligned"):
+            dataset_builder.build_execution_rows(run_directory)
 
     def test_discards_a_partial_window_after_the_requested_duration(
         self, tmp_path: Path

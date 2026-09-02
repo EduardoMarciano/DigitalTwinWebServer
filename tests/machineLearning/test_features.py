@@ -3,7 +3,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
+from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
+    STATE_FEATURE_COLUMNS,
+)
 from machineLearning.features import flattened_features, temporal_feature_names
 
 
@@ -16,7 +19,7 @@ class TestFeatures:
 
         assert features.shape == (
             dataset.sample_count,
-            len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS),
+            len(CONTEXT_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS),
         )
         assert temporal_feature_names(dataset)[-4:] == [
             "response_time_avg_ms_t_t",
@@ -24,6 +27,8 @@ class TestFeatures:
             "response_time_p95_ms_t_t",
             "throughput_rps_t_t",
         ]
+        assert temporal_feature_names(dataset).count("users_t_plus_1") == 1
+        assert "users_t_t" in temporal_feature_names(dataset)
 
     @pytest.mark.parametrize(
         ("attribute", "value", "message"),

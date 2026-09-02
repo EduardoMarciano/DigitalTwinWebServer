@@ -9,7 +9,7 @@ from utils.constants import RANDOM_SEED as RANDOM_SEED
 WINDOW_SECONDS = 5
 
 # Version of the materialized dataset and manifest contract.
-DATASET_SCHEMA_VERSION = 11
+DATASET_SCHEMA_VERSION = 12
 
 # Numbers of consecutive windows available as model lookbacks.
 LOOKBACK_WINDOWS = [1, 4, 16]
@@ -44,11 +44,24 @@ STATIC_FEATURE_COLUMNS = [
     "cache_enabled",
 ]
 
+# Future workload values known when the next state is predicted.
+KNOWN_FUTURE_FEATURE_COLUMNS = [
+    "users_t_plus_1",
+]
+
+# Sample-level context repeated across the input sequence by temporal models.
+CONTEXT_FEATURE_COLUMNS = STATIC_FEATURE_COLUMNS + KNOWN_FUTURE_FEATURE_COLUMNS
+
 # Resource measurements that describe the current system state.
 SYSTEM_STATE_FEATURE_COLUMNS = [
     "cpu_usage_percent_avg_t",
     "cpu_usage_percent_std_t",
     "memory_usage_bytes_avg_t",
+]
+
+# Planned workload level in force during the current window.
+LOAD_STATE_FEATURE_COLUMNS = [
+    "users_t",
 ]
 
 # Aggregated HTTP workload and response measurements for the current window.
@@ -62,7 +75,9 @@ REQUEST_FEATURE_COLUMNS = [
 ]
 
 # Complete current-state feature set consumed by the models.
-STATE_FEATURE_COLUMNS = SYSTEM_STATE_FEATURE_COLUMNS + REQUEST_FEATURE_COLUMNS
+STATE_FEATURE_COLUMNS = (
+    SYSTEM_STATE_FEATURE_COLUMNS + LOAD_STATE_FEATURE_COLUMNS + REQUEST_FEATURE_COLUMNS
+)
 
 # Next-window values predicted by the models.
 TARGET_COLUMNS = [

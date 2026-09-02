@@ -21,6 +21,7 @@ def regression_dataset_factory() -> Callable[[str], WindowDataset]:
                 512.0 * (base % 3 + 1),
                 base % 2 + 1,
                 base % 2,
+                600.0 + base,
             )
         )
         current_state = np.column_stack((base, base * 0.1, 100.0 + base))

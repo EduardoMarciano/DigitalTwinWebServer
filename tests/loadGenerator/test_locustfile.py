@@ -144,11 +144,13 @@ class TestExperimentMarkers:
         started = locustfile.warmup_banner("WARM-UP STARTED")
         finished = locustfile.warmup_banner("WARM-UP FINISHED")
 
-        assert started.splitlines()[1:] == locustfile.WARMUP_ART.splitlines()
-        assert started.splitlines()[1:] == finished.splitlines()[1:]
-        assert started.splitlines()[0].strip() == "WARM-UP STARTED"
-        assert not started.splitlines()[0].endswith(" ")
-        assert started.splitlines()[0].startswith(" " * 18)
+        assert started.splitlines()[0] == "=" * 58
+        assert started.splitlines()[2:-1] == locustfile.WARMUP_ART.splitlines()
+        assert started.splitlines()[2:] == finished.splitlines()[2:]
+        assert started.splitlines()[1].strip() == "WARM-UP STARTED"
+        assert not started.splitlines()[1].endswith(" ")
+        assert started.splitlines()[1].startswith(" " * 18)
+        assert started.splitlines()[-1] == "=" * 58
 
     def test_resets_statistics_and_prints_when_warmup_finishes(self, capsys) -> None:
         environment = SimpleNamespace(stats=MagicMock())

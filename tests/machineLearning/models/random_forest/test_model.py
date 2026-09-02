@@ -7,7 +7,10 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
+from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
+    STATE_FEATURE_COLUMNS,
+)
 from machineLearning.data import WindowDataset
 from machineLearning.models.random_forest import RandomForestModel
 
@@ -33,7 +36,7 @@ class TestRandomForestModel:
             parameters["target_scaler_means"], dataset.targets.mean(axis=0)
         )
         assert predictions[:, 1].mean() > 100.0
-        feature_count = len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
+        feature_count = len(CONTEXT_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
         assert len(parameters["feature_names"]) == feature_count
         assert len(parameters["feature_importances"]) == feature_count
 

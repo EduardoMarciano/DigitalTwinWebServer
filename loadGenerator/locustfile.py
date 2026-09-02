@@ -28,6 +28,7 @@ __        __    _    ____  __  __       _   _ ____
    \_/\_/   /_/   \_\_| \_\_|  |_|      \___/|_|
 """.strip("\n")
 WARMUP_ART_WIDTH = max(len(line) for line in WARMUP_ART.splitlines())
+WARMUP_SEPARATOR = "=" * 58
 
 # Seconds a parked user waits before checking the load level again.
 IDLE_POLL_SECONDS = 0.5
@@ -66,7 +67,12 @@ def warmup_banner(title: str) -> str:
     :param title: Title to include in the generated text.
     :return: str produced by the operation.
     """
-    return f"{title.center(WARMUP_ART_WIDTH).rstrip()}\n{WARMUP_ART}"
+    return (
+        f"{WARMUP_SEPARATOR}\n"
+        f"{title.center(WARMUP_ART_WIDTH).rstrip()}\n"
+        f"{WARMUP_ART}\n"
+        f"{WARMUP_SEPARATOR}"
+    )
 
 
 def is_master(environment) -> bool:

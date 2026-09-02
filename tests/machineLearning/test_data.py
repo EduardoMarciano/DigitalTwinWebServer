@@ -30,9 +30,11 @@ def source_frame(window_indices: list[int]) -> pd.DataFrame:
             "memory_limit_bytes": [512.0] * len(values),
             "replicas": [1] * len(values),
             "cache_enabled": [True] * len(values),
+            "users_t_plus_1": [value + 1 for value in values],
             "cpu_usage_percent_avg_t": values,
             "cpu_usage_percent_std_t": values,
             "memory_usage_bytes_avg_t": values,
+            "users_t": values,
             "request_arrival_rps_t": values,
             "avg_request_size_bytes_t": values,
             "response_time_avg_ms_t": values,
@@ -131,6 +133,18 @@ class TestDataset:
 
         assert [dataset.lookback_windows for dataset in datasets] == [1, 4, 16]
         assert [dataset.sample_count for dataset in datasets] == [20, 17, 5]
+
+    def test_separates_current_load_state_from_known_next_load_context(self) -> None:
+        dataset = create_window_datasets(source_frame([0, 1]))[0]
+        users_state_index = dataset.state_feature_names.index("users_t")
+
+        assert dataset.static_feature_names[-1] == "users_t_plus_1"
+        assert dataset.static_features[:, -1].tolist() == [2.0, 3.0]
+        assert dataset.state_sequences[:, 0, users_state_index].tolist() == [
+            1.0,
+            2.0,
+        ]
+        assert "users_t_plus_1" not in dataset.target_names
 
     def test_prediction_input_does_not_expose_targets(self) -> None:
         dataset = create_window_datasets(source_frame([0, 1]))[0]
@@ -265,7 +279,9 @@ class TestDataset:
             encoding="utf-8",
         )
 
-        with pytest.raises(DatasetError, match="schema version 11"):
+        with pytest.raises(
+            DatasetError, match=f"schema version {DATASET_SCHEMA_VERSION}"
+        ):
             load_window_datasets(tmp_path, "experiment_1")
 
     def test_rejects_missing_materialized_regular_splits(self, tmp_path: Path) -> None:

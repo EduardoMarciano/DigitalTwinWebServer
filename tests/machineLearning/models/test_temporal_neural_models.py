@@ -7,7 +7,10 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
+from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
+    STATE_FEATURE_COLUMNS,
+)
 from machineLearning.data import WindowDataset
 from machineLearning.models.gru import GRUModel
 from machineLearning.models.lstm import LSTMModel
@@ -27,6 +30,29 @@ TEMPORAL_MODELS = [
         id="tcn",
     ),
 ]
+
+
+def test_repeats_known_next_load_through_the_existing_context_path(
+    regression_dataset_factory: Callable[[str], WindowDataset],
+) -> None:
+    dataset = regression_dataset_factory()
+    model = TCNModel(filters=4, kernel_size=2, dilations=(1, 2), dense_units=4)
+
+    sequences = model._sequences(dataset)
+    users_state_index = dataset.state_feature_names.index("users_t")
+
+    np.testing.assert_array_equal(
+        sequences[:, :, len(CONTEXT_FEATURE_COLUMNS) - 1],
+        np.repeat(
+            dataset.static_features[:, -1, np.newaxis],
+            dataset.lookback_windows,
+            axis=1,
+        ),
+    )
+    np.testing.assert_array_equal(
+        sequences[:, :, len(CONTEXT_FEATURE_COLUMNS) + users_state_index],
+        dataset.state_sequences[:, :, users_state_index],
+    )
 
 
 @pytest.mark.parametrize("model_factory", TEMPORAL_MODELS)
@@ -51,7 +77,7 @@ def test_trains_and_predicts_temporal_sequences(
     assert parameters["early_stopping_monitor"] == "loss"
     assert parameters["trainable_parameters"] > 0
     assert len(parameters["sequence_feature_names"]) == (
-        len(STATIC_FEATURE_COLUMNS) + len(STATE_FEATURE_COLUMNS)
+        len(CONTEXT_FEATURE_COLUMNS) + len(STATE_FEATURE_COLUMNS)
     )
 
 

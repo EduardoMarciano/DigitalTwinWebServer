@@ -104,7 +104,7 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage()
         print(f"{self.prog}: error: {message}")
-        print(f"Example: python3 {self.prog} r_01 10 5m 1")
+        print(f"Example: python3 {self.prog} r_01 5m")
         self.exit(2)
 
 

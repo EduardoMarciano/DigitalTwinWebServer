@@ -7,7 +7,10 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
+from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
+    STATE_FEATURE_COLUMNS,
+)
 from machineLearning.data import WindowDataset
 from machineLearning.models.xgboost import XGBoostModel
 
@@ -34,7 +37,7 @@ class TestXGBoostModel:
         )
         assert predictions[:, 1].mean() > 100.0
         assert len(parameters["feature_importances"]) == (
-            len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
+            len(CONTEXT_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
         )
 
     def test_is_reproducible_with_the_same_seed(

@@ -21,12 +21,12 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
     DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
     IDENTIFIER_COLUMNS,
     RAW_DATASET_GROUPS,
     STATE_FEATURE_COLUMNS,
-    STATIC_FEATURE_COLUMNS,
     TARGET_COLUMNS,
     WINDOW_SECONDS,
 )
@@ -59,7 +59,10 @@ RESPONSE_TIME_PERCENTILE = 95
 RESPONSE_TIME_PERCENTILE_METHOD = "linear"
 
 FIELD_NAMES = (
-    IDENTIFIER_COLUMNS + STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS + TARGET_COLUMNS
+    IDENTIFIER_COLUMNS
+    + CONTEXT_FEATURE_COLUMNS
+    + STATE_FEATURE_COLUMNS
+    + TARGET_COLUMNS
 )
 
 REQUEST_LOG_FIELDS = {
@@ -491,6 +494,118 @@ def required_mapping(
     return value
 
 
+def load_users_by_window(
+    load: dict[str, Any], start: float, window_count: int, source: Path
+) -> list[int]:
+    """Map the canonical Locust schedule to complete measured windows.
+
+    :param load: Load metadata recorded by the experiment orchestrator.
+    :param start: Unix timestamp of the first measured window.
+    :param window_count: Number of complete measured windows.
+    :param source: Metadata path used in validation errors.
+    :return: Planned active-user count for each measured window.
+    """
+    hold_value = load.get("hold_seconds")
+    if isinstance(hold_value, bool) or not isinstance(hold_value, (int, float)):
+        raise DatasetError(f"load.hold_seconds is invalid in {source}")
+    hold_seconds = float(hold_value)
+    if (
+        not math.isfinite(hold_seconds)
+        or hold_seconds <= 0
+        or not math.isclose(
+            hold_seconds / WINDOW_SECONDS,
+            round(hold_seconds / WINDOW_SECONDS),
+            rel_tol=0,
+            abs_tol=1e-9,
+        )
+    ):
+        raise DatasetError(
+            f"load.hold_seconds must be a positive multiple of {WINDOW_SECONDS} "
+            f"seconds in {source}"
+        )
+
+    schedule = load.get("schedule")
+    if not isinstance(schedule, list) or not schedule:
+        raise DatasetError(f"load.schedule is missing or empty in {source}")
+
+    parsed_schedule: list[tuple[float, int]] = []
+    anchor: float | None = None
+    for expected_index, entry in enumerate(schedule):
+        if not isinstance(entry, dict):
+            raise DatasetError(f"load.schedule contains an invalid entry in {source}")
+        level_index = entry.get("level_index")
+        timestamp_value = entry.get("timestamp_unix")
+        users = entry.get("users")
+        if (
+            isinstance(level_index, bool)
+            or not isinstance(level_index, int)
+            or level_index != expected_index
+            or isinstance(timestamp_value, bool)
+            or not isinstance(timestamp_value, (int, float))
+            or isinstance(users, bool)
+            or not isinstance(users, int)
+            or users <= 0
+        ):
+            raise DatasetError(f"load.schedule contains an invalid entry in {source}")
+        timestamp = float(timestamp_value)
+        if not math.isfinite(timestamp):
+            raise DatasetError(f"load.schedule contains an invalid entry in {source}")
+        if anchor is None:
+            anchor = timestamp
+        expected_timestamp = anchor + expected_index * hold_seconds
+        if not math.isclose(timestamp, expected_timestamp, rel_tol=0, abs_tol=1e-6):
+            raise DatasetError(
+                f"load.schedule is not spaced by load.hold_seconds in {source}"
+            )
+        parsed_schedule.append((timestamp, users))
+
+    assert anchor is not None
+    workload_started_at = load.get("workload_started_at")
+    if not isinstance(workload_started_at, str):
+        raise DatasetError(f"load.workload_started_at is missing in {source}")
+    try:
+        workload_start = datetime.fromisoformat(
+            workload_started_at.replace("Z", "+00:00")
+        ).timestamp()
+    except ValueError as error:
+        raise DatasetError(
+            f"load.workload_started_at is invalid in {source}"
+        ) from error
+    if not math.isclose(anchor, workload_start, rel_tol=0, abs_tol=1e-6):
+        raise DatasetError(
+            f"load.schedule is not anchored to load.workload_started_at in {source}"
+        )
+
+    measured_offset_windows = (start - anchor) / WINDOW_SECONDS
+    if measured_offset_windows < 0 or not math.isclose(
+        measured_offset_windows,
+        round(measured_offset_windows),
+        rel_tol=0,
+        abs_tol=1e-6,
+    ):
+        raise DatasetError(
+            f"load.started_at is not aligned with the load schedule and "
+            f"{WINDOW_SECONDS}-second windows in {source}"
+        )
+
+    users_by_window: list[int] = []
+    for window_index in range(window_count):
+        window_start = start + window_index * WINDOW_SECONDS
+        schedule_index = math.floor((window_start - anchor) / hold_seconds + 1e-9)
+        if schedule_index < 0 or schedule_index >= len(parsed_schedule):
+            raise DatasetError(f"load.schedule does not cover every window in {source}")
+        level_start, users = parsed_schedule[schedule_index]
+        level_end = level_start + hold_seconds
+        window_end = window_start + WINDOW_SECONDS
+        if window_start < level_start - 1e-6 or window_end > level_end + 1e-6:
+            raise DatasetError(
+                f"A load transition occurs inside a {WINDOW_SECONDS}-second "
+                f"dataset window in {source}"
+            )
+        users_by_window.append(users)
+    return users_by_window
+
+
 def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     """
     :param run_directory: Directory containing the run.
@@ -573,6 +688,9 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
         raise DatasetError("load.duration is invalid in metadata") from error
     complete_window_count = requested_duration_seconds // WINDOW_SECONDS
     end = start + complete_window_count * WINDOW_SECONDS
+    users_by_window = load_users_by_window(
+        load, start, complete_window_count, metadata_path
+    )
 
     cpu_limit_value = resources.get("cpu_limit_cores")
     if isinstance(cpu_limit_value, bool):
@@ -621,6 +739,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
             / cpu_limit
             * 100,
             "memory_usage_bytes_avg_t": average(memory_windows[index]),
+            "users_t": users_by_window[index],
             **aggregate_request_window(
                 arrivals_by_window.get(index, []),
                 completions_by_window.get(index, []),
@@ -648,6 +767,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "memory_limit_bytes": resources["memory_limit_bytes"],
                 "replicas": replicas,
                 "cache_enabled": cache_enabled,
+                "users_t_plus_1": users_by_window[next_index],
                 **current,
                 "cpu_usage_percent_avg_t_plus_1": target["cpu_usage_percent_avg_t"],
                 "memory_usage_bytes_avg_t_plus_1": target["memory_usage_bytes_avg_t"],
@@ -813,7 +933,14 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
             "unit": "complete_run_id",
             "overlap_policy": "forbidden",
         },
-        "features": STATIC_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS,
+        "features": CONTEXT_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS,
+        "load_aggregation": {
+            "source": "metadata.json:load.schedule",
+            "schedule_timestamp": "timestamp_unix",
+            "window_policy": "one complete scheduled level per window",
+            "current_state": "users_t",
+            "known_next_window": "users_t_plus_1",
+        },
         "targets": TARGET_COLUMNS,
         "replica_aggregation": {
             "replica_label": REPLICA_LABEL,

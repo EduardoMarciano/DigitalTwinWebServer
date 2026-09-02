@@ -11,12 +11,12 @@ import numpy as np
 import pandas as pd
 
 from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
     DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
     IDENTIFIER_COLUMNS,
     LOOKBACK_WINDOWS,
     STATE_FEATURE_COLUMNS,
-    STATIC_FEATURE_COLUMNS,
     TARGET_COLUMNS,
     TARGET_STATE_FEATURE_COLUMNS,
     WINDOW_SECONDS,
@@ -36,7 +36,7 @@ class PredictionInput:
     static_features: np.ndarray
     state_sequences: np.ndarray
     group: str = "regular"
-    static_feature_names: tuple[str, ...] = tuple(STATIC_FEATURE_COLUMNS)
+    static_feature_names: tuple[str, ...] = tuple(CONTEXT_FEATURE_COLUMNS)
     state_feature_names: tuple[str, ...] = tuple(STATE_FEATURE_COLUMNS)
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
     target_state_feature_names: tuple[str, ...] = tuple(TARGET_STATE_FEATURE_COLUMNS)
@@ -70,7 +70,7 @@ class WindowDataset:
     state_sequences: np.ndarray
     targets: np.ndarray
     group: str = "regular"
-    static_feature_names: tuple[str, ...] = tuple(STATIC_FEATURE_COLUMNS)
+    static_feature_names: tuple[str, ...] = tuple(CONTEXT_FEATURE_COLUMNS)
     state_feature_names: tuple[str, ...] = tuple(STATE_FEATURE_COLUMNS)
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
     target_state_feature_names: tuple[str, ...] = tuple(TARGET_STATE_FEATURE_COLUMNS)
@@ -175,7 +175,7 @@ def _read_source_dataset(
 
     required_columns = set(
         IDENTIFIER_COLUMNS
-        + STATIC_FEATURE_COLUMNS
+        + CONTEXT_FEATURE_COLUMNS
         + STATE_FEATURE_COLUMNS
         + TARGET_COLUMNS
     )
@@ -225,7 +225,7 @@ def _create_window_dataset(
                 {column: current[column] for column in IDENTIFIER_COLUMNS}
             )
             static_features.append(
-                [float(current[column]) for column in STATIC_FEATURE_COLUMNS]
+                [float(current[column]) for column in CONTEXT_FEATURE_COLUMNS]
             )
             state_sequences.append(
                 history[STATE_FEATURE_COLUMNS].astype(float).to_numpy().tolist()
@@ -238,7 +238,7 @@ def _create_window_dataset(
         lookback_seconds=lookback_windows * WINDOW_SECONDS,
         identifiers=pd.DataFrame(identifiers, columns=IDENTIFIER_COLUMNS),
         static_features=np.asarray(static_features, dtype=float).reshape(
-            -1, len(STATIC_FEATURE_COLUMNS)
+            -1, len(CONTEXT_FEATURE_COLUMNS)
         ),
         state_sequences=np.asarray(state_sequences, dtype=float).reshape(
             -1, lookback_windows, len(STATE_FEATURE_COLUMNS)

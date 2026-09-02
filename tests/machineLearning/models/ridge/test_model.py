@@ -6,7 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from machineLearning.configuration import STATE_FEATURE_COLUMNS, STATIC_FEATURE_COLUMNS
+from machineLearning.configuration import (
+    CONTEXT_FEATURE_COLUMNS,
+    STATE_FEATURE_COLUMNS,
+)
 from machineLearning.data import WindowDataset
 from machineLearning.models.ridge import RidgeModel
 
@@ -14,10 +17,10 @@ from machineLearning.models.ridge import RidgeModel
 def window_dataset(group: str = "regular") -> WindowDataset:
     static_features = np.asarray(
         [
-            [1.0, 512.0, 1.0, 0.0],
-            [2.0, 1024.0, 2.0, 1.0],
-            [3.0, 2048.0, 1.0, 0.0],
-            [4.0, 3072.0, 2.0, 1.0],
+            [1.0, 512.0, 1.0, 0.0, 700.0],
+            [2.0, 1024.0, 2.0, 1.0, 710.0],
+            [3.0, 2048.0, 1.0, 0.0, 720.0],
+            [4.0, 3072.0, 2.0, 1.0, 730.0],
         ]
     )
     state_sequences = np.asarray(
@@ -71,7 +74,7 @@ class TestRidgeModel:
             parameters["target_scaler_means"], dataset.targets.mean(axis=0)
         )
         assert predictions[:, 1].mean() > 100.0
-        feature_count = len(STATIC_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
+        feature_count = len(CONTEXT_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
         assert len(parameters["feature_names"]) == feature_count
         assert np.asarray(parameters["coefficients"]).shape == (5, feature_count)
 
