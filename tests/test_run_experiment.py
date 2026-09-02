@@ -268,7 +268,7 @@ class TestRunExperiment:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         started = {"event": "load_test_started", "timestamp_unix": 1.0}
-        finished = {"event": "load_test_finished", "timestamp_unix": 2.0}
+        finished = {"event": "load_test_finished", "timestamp_unix": 361.0}
         schedule = {
             "event": "load_schedule",
             "hold_seconds": 360,
@@ -496,6 +496,30 @@ class TestRunExperiment:
                 started, finished, schedule, confirmations, 20
             )
 
+    def test_accepts_a_delayed_finish_because_collection_uses_the_canonical_end(
+        self,
+    ) -> None:
+        started = {"timestamp_unix": 1000.0}
+        finished = {"timestamp_unix": 1025.0}
+        schedule = {
+            "hold_seconds": 20,
+            "levels": [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}],
+        }
+        confirmations = [
+            {
+                "worker": worker,
+                "level_index": 0,
+                "users": 800,
+                "scheduled_at": 1000.0,
+                "observed_at": 1000.1,
+            }
+            for worker in range(run_experiment.LOAD_GENERATOR_PROCESS_COUNT)
+        ]
+
+        run_experiment.validate_load_schedule(
+            started, finished, schedule, confirmations, 20
+        )
+
     def test_rejects_an_unsuccessful_prometheus_response(self, monkeypatch) -> None:
         monkeypatch.setattr(
             run_experiment, "http_json", lambda *args, **kwargs: {"status": "error"}
@@ -622,7 +646,9 @@ class TestRunExperiment:
         )
         readiness_calls = []
         workload_started_at = datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
-        workload_finished_at = datetime(2026, 8, 20, 15, 6, tzinfo=timezone.utc)
+        workload_finished_at = datetime(
+            2026, 8, 20, 15, 6, 0, 1000, tzinfo=timezone.utc
+        )
         monkeypatch.setattr(
             run_experiment,
             "wait_until_ready",
@@ -640,17 +666,21 @@ class TestRunExperiment:
                     "timestamp_unix": workload_started_at.timestamp(),
                 },
                 {
-                    "timestamp": "2026-08-20T15:06:00Z",
+                    "timestamp": "2026-08-20T15:06:00.001000Z",
                     "timestamp_unix": workload_finished_at.timestamp(),
                 },
                 None,
                 [],
             ),
         )
+        collection_events = []
+
+        def collect_prometheus_data(_output, started, finished):
+            collection_events.append((started, finished))
+            return {"cpu": 1}, {"cpu": 2}
+
         monkeypatch.setattr(
-            run_experiment,
-            "collect_prometheus_data",
-            lambda *args: ({"cpu": 1}, {"cpu": 2}),
+            run_experiment, "collect_prometheus_data", collect_prometheus_data
         )
         raw_log = output / "nginx" / "requests.jsonl"
         monkeypatch.setattr(
@@ -691,6 +721,12 @@ class TestRunExperiment:
         )
         assert metadata["load"]["started_at"] == expected_started_at
         assert metadata["load"]["finished_at"] == "2026-08-20T15:06:00Z"
+        assert collection_events[0][1] == {
+            "timestamp": "2026-08-20T15:06:00Z",
+            "timestamp_unix": datetime(
+                2026, 8, 20, 15, 6, tzinfo=timezone.utc
+            ).timestamp(),
+        }
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
         assert metadata["requests"]["processing"] == "deferred_to_dataset_builder"
         assert metadata["terminal_logs"] == {
@@ -744,6 +780,38 @@ class TestRunExperiment:
         assert failure["scenario_id"] == "r_04"
         assert failure["execution_number"] == 2
         assert failure["error"] == "expected failure"
+
+    def test_interrupted_experiment_records_failure_before_propagating_interrupt(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        source = tmp_path / "source.yaml"
+        source.write_text("scenario: {}\n")
+        output = tmp_path / "run"
+        output.mkdir()
+        process = MagicMock()
+        monkeypatch.setattr(run_experiment, "scenario_file", lambda *args: source)
+        monkeypatch.setattr(
+            run_experiment, "create_output_dir", lambda *args: ("run_id", output)
+        )
+        monkeypatch.setattr(
+            run_experiment.subprocess, "Popen", lambda *args, **kwargs: process
+        )
+
+        def interrupt(*args) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(run_experiment, "wait_until_ready", interrupt)
+        monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
+        item = arguments("r_04")
+        item.experiment_id = "experiment_1"
+        item.execution_number = 2
+
+        with pytest.raises(KeyboardInterrupt):
+            run_experiment.run_experiment(item)
+
+        failure = json.loads((output / "failure.json").read_text())
+        assert failure["scenario_id"] == "r_04"
+        assert failure["error"] == "Experiment interrupted by the operator"
 
     def test_propagates_the_optional_grafana_flag(
         self, tmp_path: Path, monkeypatch

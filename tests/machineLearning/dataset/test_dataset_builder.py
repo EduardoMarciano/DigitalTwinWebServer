@@ -86,6 +86,7 @@ def create_raw_execution(
                 "execution_number": execution_number,
                 "regular_split": recorded_regular_split,
                 "load": {
+                    "duration": "15s",
                     "started_at": datetime.fromtimestamp(
                         start, timezone.utc
                     ).isoformat(),
@@ -345,6 +346,37 @@ class TestDatasetBuilder:
         assert regular.iloc[0][
             "window_start_timestamp"
         ] == dataset_builder.iso_timestamp(measurement_started_at.timestamp())
+
+    def test_discards_a_partial_window_after_the_requested_duration(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "r_01").iterdir()
+        )
+        metadata_path = run_directory / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        finished_at = datetime.fromisoformat(metadata["load"]["finished_at"])
+        metadata["load"]["finished_at"] = (
+            finished_at + timedelta(seconds=5)
+        ).isoformat()
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        for metric_name in (
+            dataset_builder.CPU_FILE,
+            dataset_builder.MEMORY_FILE,
+        ):
+            metric_path = run_directory / "prometheus" / metric_name
+            document = json.loads(metric_path.read_text(encoding="utf-8"))
+            document["response"]["data"]["result"][0]["values"].append(
+                [finished_at.timestamp() + 0.0005, "999"]
+            )
+            metric_path.write_text(json.dumps(document), encoding="utf-8")
+
+        output_directory = build_dataset("experiment_1", tmp_path)
+        regular = pd.read_csv(output_directory / "regular_train.csv")
+
+        assert regular["window_index"].tolist() == [0, 1]
+        assert regular.iloc[-1]["cpu_usage_percent_avg_t_plus_1"] != 99900
 
     def test_aggregates_arrivals_and_completions_in_independent_windows(
         self, tmp_path: Path

@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -865,14 +865,22 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             schedule_event,
             observed_levels,
         ) = run_load_generator(repository_dir, arguments, locust_terminal_log)
+        workload_started_at = datetime.fromtimestamp(
+            float(started_event["timestamp_unix"]), timezone.utc
+        )
+        load_started_at = workload_started_at + timedelta(seconds=WARMUP_TIME)
+        load_finished_at = load_started_at + timedelta(
+            seconds=duration_seconds(arguments.duration)
+        )
+        canonical_finished_event = {
+            **finished_event,
+            "timestamp": timestamp_text(load_finished_at),
+            "timestamp_unix": load_finished_at.timestamp(),
+        }
         series_counts, supporting_series_counts = collect_prometheus_data(
-            output_dir, started_event, finished_event
+            output_dir, started_event, canonical_finished_event
         )
-        load_started_at = datetime.fromtimestamp(
-            float(started_event["timestamp_unix"]) + WARMUP_TIME,
-            timezone.utc,
-        )
-        if float(finished_event["timestamp_unix"]) <= load_started_at.timestamp():
+        if load_finished_at <= load_started_at:
             raise ExperimentError(
                 "The Locust workload ended before the warm-up interval completed."
             )
@@ -880,7 +888,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         require_acceptable_server_error_ratio(
             request_log_path,
             load_started_at.timestamp(),
-            float(finished_event["timestamp_unix"]),
+            load_finished_at.timestamp(),
         )
         metadata = {
             "schema_version": 8,
@@ -912,7 +920,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 ),
                 "workload_started_at": started_event["timestamp"],
                 "started_at": timestamp_text(load_started_at),
-                "finished_at": finished_event["timestamp"],
+                "finished_at": timestamp_text(load_finished_at),
             },
             "prometheus": {
                 "url": PROMETHEUS_URL,
@@ -943,8 +951,13 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         }
         write_json(output_dir / "metadata.json", metadata)
         return output_dir
-    except Exception as error:
+    except (Exception, KeyboardInterrupt) as error:
         failure_path = output_dir / "failure.json"
+        error_message = (
+            "Experiment interrupted by the operator"
+            if isinstance(error, KeyboardInterrupt)
+            else str(error)
+        )
         write_json(
             failure_path,
             {
@@ -953,9 +966,11 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 "scenario_id": arguments.scenario_id,
                 "execution_number": arguments.execution_number,
                 "failed_at": timestamp_text(utc_now()),
-                "error": str(error),
+                "error": error_message,
             },
         )
+        if isinstance(error, KeyboardInterrupt):
+            raise
         raise ExperimentError(f"{error} Failure details: {failure_path}") from error
     finally:
         stop_process(scenario_process)

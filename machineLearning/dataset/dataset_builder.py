@@ -557,11 +557,22 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     start = datetime.fromisoformat(
         str(load["started_at"]).replace("Z", "+00:00")
     ).timestamp()
-    end = datetime.fromisoformat(
+    recorded_end = datetime.fromisoformat(
         str(load["finished_at"]).replace("Z", "+00:00")
     ).timestamp()
-    if end <= start:
+    if recorded_end <= start:
         raise DatasetError("Load interval is invalid")
+    recorded_duration = load.get("duration")
+    if not isinstance(recorded_duration, str):
+        raise DatasetError("load.duration must be recorded in metadata")
+    try:
+        requested_duration_seconds = Utils.duration_seconds(
+            Utils.duration(recorded_duration)
+        )
+    except (argparse.ArgumentTypeError, KeyError, ValueError) as error:
+        raise DatasetError("load.duration is invalid in metadata") from error
+    complete_window_count = requested_duration_seconds // WINDOW_SECONDS
+    end = start + complete_window_count * WINDOW_SECONDS
 
     cpu_limit_value = resources.get("cpu_limit_cores")
     if isinstance(cpu_limit_value, bool):
