@@ -254,7 +254,8 @@ def wait_until_ready(
 
 
 def parse_event(line: str) -> dict[str, Any] | None:
-    """
+    """Read the event marker a line carries, ignoring anything around it.
+
     :param line: Line used by the operation.
     :return: dict[str, Any] | None produced by the operation.
     """
@@ -263,7 +264,7 @@ def parse_event(line: str) -> dict[str, Any] | None:
         return None
     payload_text = line[prefix_position + len(EVENT_PREFIX) :].strip()
     try:
-        payload = json.loads(payload_text)
+        payload, _ = json.JSONDecoder().raw_decode(payload_text)
     except json.JSONDecodeError as error:
         raise ExperimentError(f"Invalid Locust event marker: {payload_text}") from error
     if not isinstance(payload, dict):

@@ -249,6 +249,135 @@ class TestRunExperiment:
 
         assert checks == 1
 
+    @pytest.mark.parametrize(
+        ("suffix", "description"),
+        [
+            (
+                "[2026-09-02 10:52:27,990] host/INFO/locust.runners: Got quit message",
+                "log do Locust colado no fim",
+            ),
+            (" ", "espaco em branco"),
+            ("\t\r", "brancos diversos"),
+            ('{"event":"outro"}', "um segundo evento colado"),
+            ("]}", "sobra de pontuacao"),
+            ("qualquer texto", "texto arbitrario"),
+        ],
+    )
+    def test_reads_the_marker_when_the_line_carries_more_than_the_payload(
+        self, suffix, description
+    ) -> None:
+        payload = {"event": "load_test_started", "timestamp_unix": 1.0}
+        line = run_experiment.EVENT_PREFIX + json.dumps(payload) + suffix
+
+        assert run_experiment.parse_event(line) == payload, description
+
+    def test_reads_the_marker_when_the_line_carries_output_before_it(self) -> None:
+        payload = {"event": "load_level", "users": 812}
+        line = "locust output " + run_experiment.EVENT_PREFIX + json.dumps(payload)
+
+        assert run_experiment.parse_event(line) == payload
+
+    def test_takes_the_first_marker_when_two_are_concatenated(self) -> None:
+        first = {"event": "load_level", "users": 800}
+        second = {"event": "load_level", "users": 900}
+        line = (
+            run_experiment.EVENT_PREFIX
+            + json.dumps(first)
+            + run_experiment.EVENT_PREFIX
+            + json.dumps(second)
+        )
+
+        assert run_experiment.parse_event(line) == first
+
+    @pytest.mark.parametrize(
+        "payload_text",
+        [
+            '{"event":"load_level"',
+            '{"event":',
+            "{",
+            "not json at all",
+            "",
+        ],
+    )
+    def test_still_rejects_a_payload_that_never_becomes_valid(
+        self, payload_text
+    ) -> None:
+        with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
+            run_experiment.parse_event(run_experiment.EVENT_PREFIX + payload_text)
+
+    @pytest.mark.parametrize("payload_text", ["[]", '"text"', "12", "null", "true"])
+    def test_still_rejects_a_payload_that_is_not_an_object(self, payload_text) -> None:
+        with pytest.raises(run_experiment.ExperimentError, match="payload"):
+            run_experiment.parse_event(run_experiment.EVENT_PREFIX + payload_text)
+
+    def test_the_whole_stream_survives_a_marker_with_a_log_glued_to_it(
+        self, monkeypatch
+    ) -> None:
+        started = {"event": "load_test_started", "timestamp_unix": 1.0}
+        finished = {"event": "load_test_finished", "timestamp_unix": 1.0 + 360}
+        applied = {
+            "event": "load_levels_applied",
+            "timestamp_unix": 1.5,
+            "worker": 0,
+            "confirmations": [
+                {
+                    "worker": worker,
+                    "level_index": level,
+                    "users": 800,
+                    "scheduled_at": 1.0 + level * 20,
+                    "observed_at": 1.1 + level * 20,
+                }
+                for worker in range(4)
+                for level in range(18)
+            ],
+        }
+        process = MagicMock()
+        schedule = {
+            "event": "load_schedule",
+            "timestamp_unix": 1.0,
+            "hold_seconds": 20,
+            "levels": [
+                {
+                    "level_index": index,
+                    "timestamp_unix": 1.0 + index * 20,
+                    "users": 800,
+                }
+                for index in range(
+                    (
+                        run_experiment.duration_seconds(arguments("r_01").duration)
+                        + run_experiment.WARMUP_TIME
+                    )
+                    // 20
+                )
+            ],
+        }
+        process.stdout = io.StringIO(
+            run_experiment.EVENT_PREFIX
+            + json.dumps(started)
+            + "\n"
+            + run_experiment.EVENT_PREFIX
+            + json.dumps(schedule)
+            + "\n"
+            + run_experiment.EVENT_PREFIX
+            + json.dumps(applied)
+            + "[2026-09-02 10:52:27,990] host/INFO/locust.runners: quit\n"
+            + run_experiment.EVENT_PREFIX
+            + json.dumps(finished)
+            + "\n"
+        )
+        process.wait.return_value = 0
+        monkeypatch.setattr(
+            run_experiment.subprocess, "Popen", lambda command, **kwargs: process
+        )
+
+        observed = run_experiment.run_load_generator(
+            Path("/repository"), arguments("r_01")
+        )
+
+        assert observed[0] == started
+        assert observed[1] == finished
+        assert observed[3] == applied["confirmations"]
+
     def test_parse_event_rejects_invalid_json_and_payload(self) -> None:
         assert run_experiment.parse_event("ordinary line") is None
         with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
@@ -374,12 +503,7 @@ class TestRunExperiment:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         process = MagicMock(pid=123)
-        process.stdout = io.StringIO(
-            run_experiment.EVENT_PREFIX
-            + '{"event":"load_level"}'
-            + run_experiment.EVENT_PREFIX
-            + '{"event":"load_level"}\n'
-        )
+        process.stdout = io.StringIO(run_experiment.EVENT_PREFIX + '{"event":\n')
         process.poll.return_value = None
         process.wait.return_value = 0
         popen_options = {}
