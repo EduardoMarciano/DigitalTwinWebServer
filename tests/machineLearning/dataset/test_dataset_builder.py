@@ -57,7 +57,7 @@ def create_raw_execution(
     recorded_regular_split: str | None = None,
 ) -> str:
     experiment_id = "experiment_1"
-    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
+    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}_band550"
     run_directory = (
         repository_directory / "data" / "raw" / experiment_id / scenario_id / run_id
     )
@@ -98,13 +98,21 @@ def create_raw_execution(
                     "finished_at": datetime.fromtimestamp(
                         start + 15, timezone.utc
                     ).isoformat(),
+                    "warmup_seconds": 60,
                     "schedule": [
                         {
-                            "level_index": index,
-                            "timestamp_unix": workload_start + index * 5,
-                            "users": 600 + index * 10,
+                            "level_index": 0,
+                            "timestamp_unix": workload_start,
+                            "users": 600,
                         }
-                        for index in range(15)
+                    ]
+                    + [
+                        {
+                            "level_index": index + 1,
+                            "timestamp_unix": start + index * 5,
+                            "users": 720 + index * 10,
+                        }
+                        for index in range(3)
                     ],
                 },
             }
@@ -407,12 +415,14 @@ class TestDatasetBuilder:
         ).timestamp()
         metadata["load"]["hold_seconds"] = 10
         metadata["load"]["schedule"] = [
+            {"level_index": 0, "timestamp_unix": workload_start, "users": 600}
+        ] + [
             {
-                "level_index": index,
-                "timestamp_unix": workload_start + index * 10,
-                "users": 600 + index * 10,
+                "level_index": index + 1,
+                "timestamp_unix": workload_start + 60 + index * 10,
+                "users": 700 + index * 10,
             }
-            for index in range(8)
+            for index in range(2)
         ]
         metadata["load"]["started_at"] = datetime.fromtimestamp(
             datetime.fromisoformat(metadata["load"]["started_at"]).timestamp() + 2,
@@ -609,7 +619,7 @@ class TestDatasetBuilder:
         skipped = manifest["skipped_executions"]
 
         assert len(skipped) == 1
-        assert skipped[0]["run_id"] == "experiment_1_r_02_exec1"
+        assert skipped[0]["run_id"] == "experiment_1_r_02_exec1_band550"
         assert "data/raw/experiment_1/r_02/" in skipped[0]["reason"]
         assert str(tmp_path) not in skipped[0]["reason"]
 

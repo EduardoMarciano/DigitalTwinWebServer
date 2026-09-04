@@ -23,8 +23,9 @@ from utils.constants import (
     LOAD_GENERATOR_CONTAINER_NAME,
     LOAD_GENERATOR_PROCESS_COUNT,
     LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS,
-    LOAD_NOMINAL_USERS,
+    LOAD_NOMINAL_LEVELS,
     LOAD_REQUEST_PERIOD_SECONDS,
+    LOAD_WARMUP_SECONDS,
     ALL_SCENARIO_ORDER,
     DEV_REGULAR_EXECUTION_NUMBERS,
     EVENT_PREFIX,
@@ -40,6 +41,8 @@ duration = Utils.duration
 duration_seconds = Utils.duration_seconds
 locust_spawn_rate = Utils.locust_spawn_rate
 load_population = Utils.load_population
+load_duration_seconds = Utils.load_duration_seconds
+load_levels = Utils.load_levels
 utc_now = Utils.utc_now
 timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
@@ -56,7 +59,7 @@ EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 READINESS_TIMEOUT_SECONDS = 300
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
-WARMUP_TIME = 60
+RUN_OVERHEAD_SECONDS = 100
 PROMETHEUS_STEP_SECONDS = 1
 MAX_SERVER_ERROR_RATIO = 0.25
 
@@ -131,14 +134,6 @@ def scenario_id(value: str) -> str:
     )
 
 
-def locust_duration(value: str) -> str:
-    """
-    :param value: Value received from the caller.
-    :return: str produced by the operation.
-    """
-    return f"{duration_seconds(value) + WARMUP_TIME}s"
-
-
 def parse_arguments() -> argparse.Namespace:
     """
     :return: argparse.Namespace produced by the operation.
@@ -156,9 +151,6 @@ def parse_arguments() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
-        "duration", type=duration, help="Load duration with an s, m, or h suffix."
-    )
-    parser.add_argument(
         "grafana",
         nargs="?",
         choices=("grafana",),
@@ -167,14 +159,45 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def plan_duration_seconds(plan: list[tuple[str, int, int]]) -> int:
+    """Return the seconds the given runs are expected to take.
+
+    :param plan: Runs as scenario, execution number and load band.
+    :return: int produced by the operation.
+    """
+    return sum(
+        load_duration_seconds(nominal_users) + RUN_OVERHEAD_SECONDS
+        for _, _, nominal_users in plan
+    )
+
+
+def format_duration(seconds: int) -> str:
+    """Return the seconds as hours and minutes.
+
+    :param seconds: Seconds to format.
+    :return: str produced by the operation.
+    """
+    hours, remainder = divmod(int(seconds), 3600)
+    return f"{hours}h{remainder // 60:02d}m"
+
+
 def print_scenario_banner(
-    scenario_id: str, position: int, total: int, execution_number: int = 1
+    scenario_id: str,
+    position: int,
+    total: int,
+    execution_number: int = 1,
+    nominal_users: int = 0,
+    elapsed_seconds: int = 0,
+    total_seconds: int = 0,
 ) -> None:
     """
     :param scenario_id: Scenario identifier.
     :param position: Position used by the operation.
     :param total: Total used by the operation.
     :param execution_number: Execution number used by the operation.
+    :param nominal_users: Load band collected by the run.
+    :param elapsed_seconds: Seconds the runs already executed were expected to take.
+    :param total_seconds: Seconds the whole plan is expected to take.
     """
     separator = "=" * 58
     print(
@@ -182,7 +205,9 @@ def print_scenario_banner(
         f"{DIGITAL_TWIN_BANNER}\n\n"
         f"Scenario: {scenario_id}\n"
         f"Execution: {execution_number}\n"
+        f"Load band: {nominal_users}\n"
         f"Progress: {position}/{total}\n"
+        f"Time: {format_duration(elapsed_seconds)}/{format_duration(total_seconds)}\n"
         f"{separator}",
         flush=True,
     )
@@ -253,23 +278,29 @@ def wait_until_ready(
     raise ExperimentError(f"Timed out waiting for {name}: {last_error}")
 
 
-def parse_event(line: str) -> dict[str, Any] | None:
-    """Read the event marker a line carries, ignoring anything around it.
+def parse_events(line: str) -> list[dict[str, Any]]:
+    """Read every event marker a line carries, ignoring anything around them.
 
     :param line: Line used by the operation.
-    :return: dict[str, Any] | None produced by the operation.
+    :return: list[dict[str, Any]] produced by the operation.
     """
-    prefix_position = line.find(EVENT_PREFIX)
-    if prefix_position < 0:
-        return None
-    payload_text = line[prefix_position + len(EVENT_PREFIX) :].strip()
-    try:
-        payload, _ = json.JSONDecoder().raw_decode(payload_text)
-    except json.JSONDecodeError as error:
-        raise ExperimentError(f"Invalid Locust event marker: {payload_text}") from error
-    if not isinstance(payload, dict):
-        raise ExperimentError("Invalid Locust event marker payload.")
-    return payload
+    events: list[dict[str, Any]] = []
+    remainder = line
+    while True:
+        prefix_position = remainder.find(EVENT_PREFIX)
+        if prefix_position < 0:
+            return events
+        payload_text = remainder[prefix_position + len(EVENT_PREFIX) :].strip()
+        try:
+            payload, consumed = json.JSONDecoder().raw_decode(payload_text)
+        except json.JSONDecodeError as error:
+            raise ExperimentError(
+                f"Invalid Locust event marker: {payload_text}"
+            ) from error
+        if not isinstance(payload, dict):
+            raise ExperimentError("Invalid Locust event marker payload.")
+        events.append(payload)
+        remainder = payload_text[consumed:]
 
 
 def validate_load_schedule(
@@ -277,7 +308,8 @@ def validate_load_schedule(
     finished_event: dict[str, Any],
     schedule_event: dict[str, Any] | None,
     confirmations: list[dict[str, Any]],
-    expected_duration_seconds: int,
+    expected_measured_seconds: int,
+    warmup_seconds: float = 0,
 ) -> None:
     """Reject a run unless every worker confirms the complete absolute schedule."""
     if schedule_event is None:
@@ -288,7 +320,10 @@ def validate_load_schedule(
         raise ExperimentError("Locust emitted an empty or invalid load schedule.")
     if not isinstance(hold_seconds, (int, float)) or hold_seconds <= 0:
         raise ExperimentError("Locust emitted an invalid load hold interval.")
-    expected_level_count = math.ceil(expected_duration_seconds / hold_seconds)
+    warmup_levels = 1 if warmup_seconds else 0
+    expected_level_count = (
+        math.ceil(expected_measured_seconds / hold_seconds) + warmup_levels
+    )
     if len(levels) != expected_level_count:
         raise ExperimentError(
             f"Expected {expected_level_count} scheduled load levels, received {len(levels)}."
@@ -308,11 +343,26 @@ def validate_load_schedule(
             raise ExperimentError(
                 "Locust emitted an invalid load schedule entry."
             ) from error
-        expected_at = started_at + expected_index * float(hold_seconds)
-        if level_index != expected_index or abs(scheduled_at - expected_at) > 1e-6:
+        if level_index != expected_index:
             raise ExperimentError(
                 "Locust load schedule is not anchored to its start marker."
             )
+        if expected_index == 0:
+            if abs(scheduled_at - started_at) > 1e-6:
+                raise ExperimentError(
+                    "Locust load schedule is not anchored to its start marker."
+                )
+        else:
+            previous_at = float(levels[expected_index - 1]["timestamp_unix"])
+            expected_gap = float(
+                warmup_seconds
+                if expected_index == warmup_levels and warmup_levels
+                else hold_seconds
+            )
+            if abs(scheduled_at - previous_at - expected_gap) > 1e-6:
+                raise ExperimentError(
+                    "Locust load schedule is not anchored to its start marker."
+                )
         if users <= 0 or scheduled_at >= finished_at:
             raise ExperimentError(
                 "Locust load schedule extends outside the workload interval."
@@ -381,10 +431,16 @@ def run_load_generator(
     """
     command = [
         sys.executable,
-        str(repository_dir / "loadGenerator" / "run_load_test.py"),
-        locust_duration(arguments.duration),
+        str(repository_dir / "loadGenerator" / "workload_runner.py"),
+        arguments.duration,
+        "--nominal-users",
+        str(arguments.nominal_users),
+        "--scenario-id",
+        arguments.scenario_id,
+        "--execution-number",
+        str(arguments.execution_number),
         "--warmup-seconds",
-        str(WARMUP_TIME),
+        str(LOAD_WARMUP_SECONDS),
     ]
     if terminal_log_path is not None:
         command.append("--preserve-container")
@@ -406,20 +462,18 @@ def run_load_generator(
     try:
         for line in process.stdout:
             print(line, end="", flush=True)
-            event = parse_event(line)
-            if event is None:
-                continue
-            name = event.get("event")
-            if name == "load_test_started":
-                started_event = started_event or event
-            elif name == "load_test_finished":
-                finished_event = finished_event or event
-            elif name == "load_schedule":
-                schedule_event = schedule_event or event
-            elif name == "load_levels_applied":
-                confirmations = event.get("confirmations")
-                if isinstance(confirmations, list):
-                    observed_levels.extend(confirmations)
+            for event in parse_events(line):
+                name = event.get("event")
+                if name == "load_test_started":
+                    started_event = started_event or event
+                elif name == "load_test_finished":
+                    finished_event = finished_event or event
+                elif name == "load_schedule":
+                    schedule_event = schedule_event or event
+                elif name == "load_levels_applied":
+                    confirmations = event.get("confirmations")
+                    if isinstance(confirmations, list):
+                        observed_levels.extend(confirmations)
         return_code = process.wait()
         if return_code != 0:
             raise ExperimentError(
@@ -432,7 +486,8 @@ def run_load_generator(
             finished_event,
             schedule_event,
             observed_levels,
-            duration_seconds(arguments.duration) + WARMUP_TIME,
+            duration_seconds(arguments.duration),
+            LOAD_WARMUP_SECONDS,
         )
         observed_levels.sort(
             key=lambda item: (int(item["worker"]), int(item["level_index"]))
@@ -709,15 +764,17 @@ def create_output_dir(
     scenario_id: str,
     experiment_id: str,
     execution_number: int,
+    nominal_users: int,
 ) -> tuple[str, Path]:
     """
     :param repository_dir: Repository dir used by the operation.
     :param scenario_id: Scenario identifier.
     :param experiment_id: Experiment identifier.
     :param execution_number: Execution number used by the operation.
+    :param nominal_users: Load band collected by the run.
     :return: tuple[str, Path] produced by the operation.
     """
-    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}"
+    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}_band{nominal_users}"
     output_dir = repository_dir / "data" / "raw" / experiment_id / scenario_id / run_id
     try:
         output_dir.mkdir(parents=True, exist_ok=False)
@@ -769,10 +826,11 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     return path
 
 
-def build_experiment_plan(selection: str) -> list[tuple[str, int]]:
-    """
+def build_experiment_plan(selection: str) -> list[tuple[str, int, int]]:
+    """Expand the selection into one run per scenario, execution and load band.
+
     :param selection: Selection used by the operation.
-    :return: list[tuple[str, int]] produced by the operation.
+    :return: list[tuple[str, int, int]] produced by the operation.
     """
     scenario_ids = selected_scenario_ids(selection)
     regular_execution_numbers = (
@@ -781,11 +839,12 @@ def build_experiment_plan(selection: str) -> list[tuple[str, int]]:
         else REGULAR_EXECUTION_NUMBERS
     )
     return [
-        (scenario_id, execution_number)
+        (scenario_id, execution_number, nominal_users)
         for scenario_id in scenario_ids
         for execution_number in (
             regular_execution_numbers if scenario_id.startswith("r_") else (1,)
         )
+        for nominal_users in LOAD_NOMINAL_LEVELS
     ]
 
 
@@ -814,6 +873,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         arguments.scenario_id,
         arguments.experiment_id,
         arguments.execution_number,
+        arguments.nominal_users,
     )
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
     nginx_log_directory = output_dir / "nginx"
@@ -869,7 +929,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
         workload_started_at = datetime.fromtimestamp(
             float(started_event["timestamp_unix"]), timezone.utc
         )
-        load_started_at = workload_started_at + timedelta(seconds=WARMUP_TIME)
+        load_started_at = workload_started_at + timedelta(seconds=LOAD_WARMUP_SECONDS)
         load_finished_at = load_started_at + timedelta(
             seconds=duration_seconds(arguments.duration)
         )
@@ -905,15 +965,24 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             "grafana_enabled": arguments.grafana == "grafana",
             "orchestrator_started_at": timestamp_text(orchestrator_started_at),
             "orchestrator_finished_at": timestamp_text(utc_now()),
-            "warmup_seconds": WARMUP_TIME,
+            "warmup_seconds": LOAD_WARMUP_SECONDS,
             "load": {
-                "users": LOAD_NOMINAL_USERS,
-                "spawn_rate": locust_spawn_rate(load_population(LOAD_NOMINAL_USERS)),
-                "population": load_population(LOAD_NOMINAL_USERS),
+                "nominal_users": arguments.nominal_users,
+                "band": Utils.load_band(arguments.nominal_users),
+                "spawn_rate": locust_spawn_rate(
+                    load_population(arguments.nominal_users)
+                ),
+                "population": load_population(arguments.nominal_users),
+                "frozen_levels": load_levels(
+                    arguments.nominal_users,
+                    arguments.scenario_id,
+                    arguments.execution_number,
+                ),
                 "worker_processes": LOAD_GENERATOR_PROCESS_COUNT,
                 "duration": arguments.duration,
                 "request_period_seconds": LOAD_REQUEST_PERIOD_SECONDS,
                 "hold_seconds": (schedule_event or {}).get("hold_seconds"),
+                "warmup_seconds": LOAD_WARMUP_SECONDS,
                 "schedule": (schedule_event or {}).get("levels", []),
                 "applied_levels": observed_levels,
                 "confirmation_tolerance_seconds": (
@@ -984,30 +1053,41 @@ def main() -> int:
     """
     arguments = parse_arguments()
     experiment_plan = build_experiment_plan(arguments.scenario_id)
+    total_seconds = plan_duration_seconds(experiment_plan)
     output_dirs = []
     failures = []
     try:
         experiment_id = next_experiment_id(Path(__file__).resolve().parent)
         print(f"Experiment ID: {experiment_id}", flush=True)
-        for position, (scenario_id, execution_number) in enumerate(
+        for position, (scenario_id, execution_number, nominal_users) in enumerate(
             experiment_plan, start=1
         ):
             print_scenario_banner(
-                scenario_id, position, len(experiment_plan), execution_number
+                scenario_id,
+                position,
+                len(experiment_plan),
+                execution_number,
+                nominal_users,
+                plan_duration_seconds(experiment_plan[: position - 1]),
+                total_seconds,
             )
             scenario_arguments = argparse.Namespace(**vars(arguments))
             scenario_arguments.experiment_id = experiment_id
             scenario_arguments.scenario_id = scenario_id
             scenario_arguments.execution_number = execution_number
+            scenario_arguments.nominal_users = nominal_users
+            scenario_arguments.duration = f"{load_duration_seconds(nominal_users)}s"
             try:
                 output_dirs.append(run_experiment(scenario_arguments))
             except (ExperimentError, OSError, ValueError) as error:
                 if len(experiment_plan) == 1:
                     raise
-                failures.append((scenario_id, execution_number, str(error)))
+                failures.append(
+                    (scenario_id, execution_number, nominal_users, str(error))
+                )
                 print(
-                    f"Experiment {scenario_id} execution {execution_number} failed: "
-                    f"{error}",
+                    f"Experiment {scenario_id} execution {execution_number} "
+                    f"band {nominal_users} failed: {error}",
                 )
                 print("Environment destroyed.", flush=True)
 
@@ -1021,9 +1101,10 @@ def main() -> int:
             f"{len(failures)} failed executions for {experiment_id}. "
             "Raw data: data/raw/",
         )
-        for scenario_id, execution_number, reason in failures:
+        for scenario_id, execution_number, nominal_users, reason in failures:
             print(
-                f"- {scenario_id} execution {execution_number}: {reason}",
+                f"- {scenario_id} execution {execution_number} "
+                f"band {nominal_users}: {reason}",
             )
     elif len(output_dirs) == 1:
         print(f"Experiment completed. Raw data: {output_dirs[0]}")

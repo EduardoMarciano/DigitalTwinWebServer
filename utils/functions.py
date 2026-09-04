@@ -14,11 +14,10 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
+    LOAD_BAND_EDGES,
     LOAD_HOLD_SECONDS,
-    LOAD_NOISE_FRACTION,
-    LOAD_NOMINAL_USERS,
-    LOAD_RANGE_FRACTION,
-    LOAD_REVERSION_ALPHA,
+    LOAD_LEVELS_PER_BAND,
+    LOAD_TRAJECTORY_FILE,
     LOCUST_SPAWN_DURATION_SECONDS,
     LOREM_WORDS,
     MAX_PARAGRAPHS,
@@ -28,7 +27,6 @@ from utils.constants import (
     MIN_SENTENCES_PER_PARAGRAPH,
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
-    RANDOM_SEED,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
@@ -98,51 +96,94 @@ class Utils:
         return users / LOCUST_SPAWN_DURATION_SECONDS
 
     @staticmethod
-    def load_trajectory(
-        nominal_users: int = LOAD_NOMINAL_USERS,
-        duration_seconds: int = 0,
-        hold_seconds: int = LOAD_HOLD_SECONDS,
-        seed: int = RANDOM_SEED,
-    ) -> list[int]:
-        """Build the user levels of one execution as an AR(1) process.
+    def load_bands() -> tuple[tuple[int, int], ...]:
+        """Return the inclusive bounds of every band, from the lowest upwards.
 
-        :param nominal_users: Load the process oscillates around.
-        :param duration_seconds: Total workload duration to cover.
-        :param hold_seconds: Seconds each level is held.
-        :param seed: Seed making the trajectory reproducible.
-        :return: One user count per held level.
+        :return: tuple[tuple[int, int], ...] produced by the operation.
         """
-        if nominal_users <= 0:
-            raise ValueError("nominal_users must be greater than zero")
-        if hold_seconds <= 0:
-            raise ValueError("hold_seconds must be greater than zero")
-        lowest = nominal_users * (1 - LOAD_RANGE_FRACTION)
-        highest = nominal_users * (1 + LOAD_RANGE_FRACTION)
-        deviation = nominal_users * LOAD_NOISE_FRACTION
-        generator = random.Random(seed)
-        levels = [nominal_users]
-        current = float(nominal_users)
-        while len(levels) * hold_seconds < duration_seconds:
-            while True:
-                candidate = (
-                    current
-                    + LOAD_REVERSION_ALPHA * (nominal_users - current)
-                    + generator.gauss(0, deviation)
-                )
-                if lowest <= candidate <= highest:
-                    current = candidate
-                    break
-            levels.append(round(current))
-        return levels
+        edges = LOAD_BAND_EDGES
+        return tuple(
+            (lowest if index == 0 else lowest + 1, highest)
+            for index, (lowest, highest) in enumerate(zip(edges, edges[1:]))
+        )
 
     @staticmethod
-    def load_population(nominal_users: int = LOAD_NOMINAL_USERS) -> int:
+    def load_band(nominal_users: int) -> tuple[int, int]:
+        """Return the lowest and highest user level one band may reach.
+
+        :param nominal_users: Load the process oscillates around.
+        :return: tuple[int, int] produced by the operation.
+        """
+        for lowest, highest in Utils.load_bands():
+            if (lowest + highest) // 2 == nominal_users:
+                return lowest, highest
+        raise ValueError(f"No load band centred on {nominal_users}")
+
+    @staticmethod
+    def load_level_count(nominal_users: int) -> int:
+        """Return how many levels one band holds.
+
+        :param nominal_users: Load the process oscillates around.
+        :return: int produced by the operation.
+        """
+        lowest, highest = Utils.load_band(nominal_users)
+        widest = max(high - low + 1 for low, high in Utils.load_bands())
+        return round(LOAD_LEVELS_PER_BAND * (highest - lowest + 1) / widest)
+
+    @staticmethod
+    def load_duration_seconds(
+        nominal_users: int, hold_seconds: int = LOAD_HOLD_SECONDS
+    ) -> int:
+        """Return the measured seconds one band needs.
+
+        :param nominal_users: Load the process oscillates around.
+        :param hold_seconds: Seconds each level is held.
+        :return: int produced by the operation.
+        """
+        if hold_seconds <= 0:
+            raise ValueError("hold_seconds must be greater than zero")
+        return Utils.load_level_count(nominal_users) * hold_seconds
+
+    @staticmethod
+    def load_trajectory_document() -> dict[str, Any]:
+        """Read the frozen trajectories decided before the collection.
+
+        :return: dict[str, Any] produced by the operation.
+        """
+        root = Path(__file__).resolve().parent.parent
+        return json.loads((root / LOAD_TRAJECTORY_FILE).read_text())
+
+    @staticmethod
+    def load_levels(
+        nominal_users: int, scenario_id: str, execution_number: int
+    ) -> list[int]:
+        """Return the frozen trajectory one run must apply.
+
+        :param nominal_users: Load the process oscillates around.
+        :param scenario_id: Scenario identifier.
+        :param execution_number: Execution number used by the operation.
+        :return: list[int] produced by the operation.
+        """
+        bands = Utils.load_trajectory_document()["bands"]
+        band = bands.get(str(nominal_users))
+        if band is None:
+            raise ValueError(f"No frozen trajectories for band {nominal_users}")
+        if not scenario_id.startswith("r_"):
+            return list(band["held_out"]["levels"])
+        levels = band["levels"]
+        trajectory = levels.get(str(execution_number))
+        if trajectory is None:
+            raise ValueError(f"execution_number must be between 1 and {len(levels)}")
+        return list(trajectory)
+
+    @staticmethod
+    def load_population(nominal_users: int) -> int:
         """Return the population that must exist so every level is reachable.
 
         :param nominal_users: Load the process oscillates around.
         :return: int produced by the operation.
         """
-        return math.ceil(nominal_users * (1 + LOAD_RANGE_FRACTION))
+        return Utils.load_band(nominal_users)[1]
 
     @staticmethod
     def users_at(

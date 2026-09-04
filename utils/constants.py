@@ -60,20 +60,23 @@ CACHE_UPDATE_TIMESTAMPS_ENTRIES = 1_000
 # Seed used to make every deterministic data generation reproducible.
 RANDOM_SEED = 312
 
-# Nominal concurrent user population the variable load oscillates around.
-LOAD_NOMINAL_USERS = 800
+# Edges tiling the operating range, with one load band between consecutive values.
+LOAD_BAND_EDGES = (25, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000)
 
-# Pull of the AR(1) process towards the nominal load on each step.
-LOAD_REVERSION_ALPHA = 0.25
+# Nominal user level the AR(1) reverts to, at the centre of each band.
+LOAD_NOMINAL_LEVELS = (62, 150, 250, 350, 450, 550, 650, 750, 850, 950)
 
-# Standard deviation of the AR(1) noise, as a fraction of the nominal load.
-LOAD_NOISE_FRACTION = 0.08
+# Levels drawn for the widest band, scaled by width for the narrower ones.
+LOAD_LEVELS_PER_BAND = 10
 
-# Distance from the nominal load the process may reach, in both directions.
-LOAD_RANGE_FRACTION = 0.25
+# Frozen trajectory file, relative to the repository root.
+LOAD_TRAJECTORY_FILE = "trajectories/load_trajectories.json"
 
 # Seconds each user level is held before the next draw.
 LOAD_HOLD_SECONDS = 20
+
+# Seconds the load runs at the band nominal before the measured interval starts.
+LOAD_WARMUP_SECONDS = 60
 
 # Target period between action starts for each user. Frozen because the load
 # is now defined by the AR(1) process instead of the command line.

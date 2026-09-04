@@ -9,6 +9,7 @@ services:
     volumes:
       - ./locustfile.py:/mnt/locust/locustfile.py:ro
       - ../utils:/mnt/locust/utils:ro
+      - ../trajectories:/mnt/locust/trajectories:ro
     networks:
       - experiment-network
 

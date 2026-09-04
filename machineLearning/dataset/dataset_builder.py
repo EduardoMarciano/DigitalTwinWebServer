@@ -39,7 +39,8 @@ parse_experiment_id = Utils.parse_experiment_id
 
 RUN_DIRECTORY_PATTERN = re.compile(
     r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
-    r"(?P<scenario>[rge]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)$"
+    r"(?P<scenario>[rge]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
+    r"_band(?P<band>[1-9][0-9]*)$"
 )
 
 CPU_FILE = "cpu_usage_seconds_total.json"
@@ -524,6 +525,13 @@ def load_users_by_window(
             f"seconds in {source}"
         )
 
+    warmup_value = load.get("warmup_seconds")
+    if isinstance(warmup_value, bool) or not isinstance(warmup_value, (int, float)):
+        raise DatasetError(f"load.warmup_seconds is invalid in {source}")
+    warmup_seconds = float(warmup_value)
+    if not math.isfinite(warmup_seconds) or warmup_seconds <= 0:
+        raise DatasetError(f"load.warmup_seconds is invalid in {source}")
+
     schedule = load.get("schedule")
     if not isinstance(schedule, list) or not schedule:
         raise DatasetError(f"load.schedule is missing or empty in {source}")
@@ -552,7 +560,12 @@ def load_users_by_window(
             raise DatasetError(f"load.schedule contains an invalid entry in {source}")
         if anchor is None:
             anchor = timestamp
-        expected_timestamp = anchor + expected_index * hold_seconds
+        measured_anchor = anchor + warmup_seconds
+        expected_timestamp = (
+            anchor
+            if expected_index == 0
+            else measured_anchor + (expected_index - 1) * hold_seconds
+        )
         if not math.isclose(timestamp, expected_timestamp, rel_tol=0, abs_tol=1e-6):
             raise DatasetError(
                 f"load.schedule is not spaced by load.hold_seconds in {source}"
@@ -591,7 +604,9 @@ def load_users_by_window(
     users_by_window: list[int] = []
     for window_index in range(window_count):
         window_start = start + window_index * WINDOW_SECONDS
-        schedule_index = math.floor((window_start - anchor) / hold_seconds + 1e-9)
+        schedule_index = 1 + math.floor(
+            (window_start - anchor - warmup_seconds) / hold_seconds + 1e-9
+        )
         if schedule_index < 0 or schedule_index >= len(parsed_schedule):
             raise DatasetError(f"load.schedule does not cover every window in {source}")
         level_start, users = parsed_schedule[schedule_index]

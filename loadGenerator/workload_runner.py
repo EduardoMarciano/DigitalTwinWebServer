@@ -14,14 +14,15 @@ from utils.constants import (
     LOAD_GENERATOR_CONTAINER_NAME,
     LOAD_GENERATOR_PROCESS_COUNT,
     LOAD_HOLD_SECONDS,
-    LOAD_NOMINAL_USERS,
     LOAD_REQUEST_PERIOD_SECONDS,
+    LOAD_WARMUP_SECONDS,
 )
 from utils.functions import Utils
 
 positive_float = Utils.positive_float
 positive_integer = Utils.positive_integer
 duration = Utils.duration
+duration_seconds = Utils.duration_seconds
 format_number = Utils.format_number
 locust_spawn_rate = Utils.locust_spawn_rate
 load_population = Utils.load_population
@@ -48,6 +49,23 @@ def parse_arguments() -> argparse.Namespace:
         "duration", type=duration, help="Run time with an s, m, or h suffix."
     )
     parser.add_argument(
+        "--nominal-users",
+        type=positive_integer,
+        required=True,
+        help="Load band the AR(1) process oscillates around.",
+    )
+    parser.add_argument(
+        "--scenario-id",
+        required=True,
+        help="Scenario the run belongs to, selecting the frozen trajectory.",
+    )
+    parser.add_argument(
+        "--execution-number",
+        type=positive_integer,
+        required=True,
+        help="Execution number selecting the frozen trajectory.",
+    )
+    parser.add_argument(
         "--load-hold-seconds",
         type=positive_integer,
         default=LOAD_HOLD_SECONDS,
@@ -56,6 +74,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--warmup-seconds",
         type=positive_float,
+        default=LOAD_WARMUP_SECONDS,
         help="Reset Locust statistics after this warm-up interval.",
     )
     parser.add_argument(
@@ -66,19 +85,28 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def run_load_test(arguments: argparse.Namespace) -> None:
+def run_workload(arguments: argparse.Namespace) -> None:
     """
     :param arguments: Parsed command-line arguments.
     """
     load_generator_dir = Path(__file__).resolve().parent
-    population = load_population(LOAD_NOMINAL_USERS)
+    population = load_population(arguments.nominal_users)
     spawn_rate = format_number(locust_spawn_rate(population))
     request_period = format_number(LOAD_REQUEST_PERIOD_SECONDS)
+    total_duration = (
+        format_number(
+            float(duration_seconds(arguments.duration) + arguments.warmup_seconds)
+        )
+        + "s"
+    )
 
     print(
-        f"Starting load test: nominal={LOAD_NOMINAL_USERS}, population={population}, "
+        f"Starting load test: nominal={arguments.nominal_users}, "
+        f"population={population}, "
         f"spawn_rate={spawn_rate}/s, "
-        f"duration={arguments.duration}, request_period={request_period}s.",
+        f"measured_duration={arguments.duration}, "
+        f"warmup={format_number(float(arguments.warmup_seconds))}s, "
+        f"total_duration={total_duration}, request_period={request_period}s.",
         flush=True,
     )
     command = [
@@ -105,7 +133,7 @@ def run_load_test(arguments: argparse.Namespace) -> None:
             "--spawn-rate",
             spawn_rate,
             "--run-time",
-            arguments.duration,
+            total_duration,
             "--exit-code-on-error",
             "0",
             "--processes",
@@ -113,7 +141,11 @@ def run_load_test(arguments: argparse.Namespace) -> None:
             "--request-period-seconds",
             request_period,
             "--nominal-users",
-            str(LOAD_NOMINAL_USERS),
+            str(arguments.nominal_users),
+            "--scenario-id",
+            arguments.scenario_id,
+            "--execution-number",
+            str(arguments.execution_number),
             "--load-hold-seconds",
             str(arguments.load_hold_seconds),
         ]
@@ -130,7 +162,7 @@ def main() -> int:
     """
     arguments = parse_arguments()
     try:
-        run_load_test(arguments)
+        run_workload(arguments)
     except FileNotFoundError as error:
         print(f"Required executable not found: {error.filename}", file=sys.stderr)
         return 1

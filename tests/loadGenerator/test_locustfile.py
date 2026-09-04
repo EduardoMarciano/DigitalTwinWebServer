@@ -9,12 +9,15 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from trajectories.generate_trajectories import LOAD_TRAJECTORIES_PER_BAND
 from utils.constants import (
     INITIAL_AUTHOR_COUNT,
+    LOAD_NOMINAL_LEVELS,
     LOREM_WORDS,
     PARAGRAPH_SEPARATOR,
     TITLE_FRAGMENTS,
 )
+from utils.functions import Utils
 
 
 class EventHook:
@@ -332,30 +335,89 @@ class TestVariableLoad:
 
         assert awake == 600
 
-    def test_builds_the_schedule_from_the_start_including_warmup(self) -> None:
+    def test_builds_the_schedule_from_the_frozen_trajectory(self) -> None:
+        nominal = LOAD_NOMINAL_LEVELS[5]
+        expected = Utils.load_levels(nominal, "r_01", 1)
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
-                nominal_users=1000,
+                nominal_users=nominal,
+                scenario_id="r_01",
+                execution_number=1,
                 load_hold_seconds=20,
-                run_time=100,
                 warmup_seconds=60,
             )
         )
 
         schedule = locustfile.build_load_schedule(environment, started_at_unix=1000.0)
 
-        assert [entry["users"] for entry in schedule][0] == 1000
-        assert len(schedule) == 5
+        assert [entry["users"] for entry in schedule] == [nominal] + expected
         assert schedule[0] == {
             "level_index": 0,
             "timestamp_unix": 1000.0,
-            "users": 1000,
+            "users": nominal,
+        }
+        assert schedule[1] == {
+            "level_index": 1,
+            "timestamp_unix": 1060.0,
+            "users": expected[0],
         }
         gaps = [
             schedule[index + 1]["timestamp_unix"] - schedule[index]["timestamp_unix"]
-            for index in range(len(schedule) - 1)
+            for index in range(1, len(schedule) - 1)
         ]
-        assert gaps == [20, 20, 20, 20]
+        assert gaps == [20] * (len(expected) - 1)
+
+    def test_held_out_scenarios_share_one_trajectory_per_band(self) -> None:
+        for nominal in LOAD_NOMINAL_LEVELS:
+            generalization = Utils.load_levels(nominal, "g_01", 1)
+            extrapolation = Utils.load_levels(nominal, "e_01", 1)
+            regular = [
+                Utils.load_levels(nominal, "r_01", execution_number)
+                for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1)
+            ]
+
+            assert generalization == extrapolation
+            assert len(set(generalization)) == len(generalization)
+            assert generalization not in regular
+
+    def test_the_warmup_holds_the_nominal_without_the_ar_one(self) -> None:
+        nominal = LOAD_NOMINAL_LEVELS[5]
+        environment = SimpleNamespace(
+            parsed_options=SimpleNamespace(
+                nominal_users=nominal,
+                scenario_id="r_01",
+                execution_number=1,
+                load_hold_seconds=20,
+                warmup_seconds=60,
+            )
+        )
+
+        schedule = locustfile.build_load_schedule(environment, started_at_unix=1000.0)
+
+        assert schedule[0]["users"] == nominal
+        assert schedule[1]["timestamp_unix"] - schedule[0]["timestamp_unix"] == 60
+
+    def test_each_execution_of_a_band_visits_disjoint_levels(self) -> None:
+        nominal = LOAD_NOMINAL_LEVELS[5]
+        trajectories = [
+            set(Utils.load_levels(nominal, "r_01", execution_number))
+            for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1)
+        ]
+
+        for first in range(len(trajectories)):
+            for second in range(first + 1, len(trajectories)):
+                assert not trajectories[first] & trajectories[second]
+
+    def test_no_regular_level_is_shared_between_bands(self) -> None:
+        seen: dict[int, tuple[int, int]] = {}
+        for nominal in LOAD_NOMINAL_LEVELS:
+            for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1):
+                for users in Utils.load_levels(nominal, "r_01", execution_number):
+                    assert users not in seen, (
+                        f"{users} appears in band {nominal} execution "
+                        f"{execution_number} and in {seen.get(users)}"
+                    )
+                    seen[users] = (nominal, execution_number)
 
     def test_a_zero_nominal_load_produces_no_schedule(self) -> None:
         environment = SimpleNamespace(parsed_options=SimpleNamespace(nominal_users=0))
@@ -429,9 +491,10 @@ class TestVariableLoad:
         environment = SimpleNamespace(
             runner=SimpleNamespace(),
             parsed_options=SimpleNamespace(
-                nominal_users=800,
+                nominal_users=LOAD_NOMINAL_LEVELS[5],
+                scenario_id="r_01",
+                execution_number=1,
                 load_hold_seconds=20,
-                run_time=100,
                 warmup_seconds=60,
             ),
         )

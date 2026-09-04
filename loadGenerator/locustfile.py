@@ -541,6 +541,17 @@ def add_load_arguments(parser) -> None:
         help="Nominal load of the AR(1) process. Zero keeps the load fixed.",
     )
     parser.add_argument(
+        "--scenario-id",
+        default="",
+        help="Scenario the run belongs to, selecting the frozen trajectory.",
+    )
+    parser.add_argument(
+        "--execution-number",
+        type=int,
+        default=1,
+        help="Execution number selecting the frozen trajectory.",
+    )
+    parser.add_argument(
         "--load-hold-seconds",
         type=int,
         default=LOAD_HOLD_SECONDS,
@@ -644,21 +655,35 @@ def build_load_schedule(
     if not nominal:
         return []
     hold = getattr(options, "load_hold_seconds", LOAD_HOLD_SECONDS)
-    duration = getattr(options, "run_time", 0) or 0
-    levels = Utils.load_trajectory(
-        nominal_users=nominal, duration_seconds=duration, hold_seconds=hold
+    warmup = getattr(options, "warmup_seconds", None) or 0
+    levels = Utils.load_levels(
+        nominal,
+        getattr(options, "scenario_id", "") or "",
+        getattr(options, "execution_number", 1) or 1,
     )
     trajectory_start = (
         started_at_unix if started_at_unix is not None else Utils.utc_now().timestamp()
     )
-    return [
+    entries = []
+    if warmup:
+        entries.append(
+            {
+                "level_index": 0,
+                "timestamp_unix": trajectory_start,
+                "users": nominal,
+            }
+        )
+    measured_start = trajectory_start + warmup
+    offset = len(entries)
+    entries.extend(
         {
-            "level_index": index,
-            "timestamp_unix": trajectory_start + index * hold,
+            "level_index": offset + index,
+            "timestamp_unix": measured_start + index * hold,
             "users": users,
         }
         for index, users in enumerate(levels)
-    ]
+    )
+    return entries
 
 
 def adopt_load_schedule(

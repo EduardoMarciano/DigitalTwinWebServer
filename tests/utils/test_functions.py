@@ -16,6 +16,10 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
+    LOAD_BAND_EDGES,
+    LOAD_HOLD_SECONDS,
+    LOAD_LEVELS_PER_BAND,
+    LOAD_NOMINAL_LEVELS,
     LOREM_WORDS,
     MAX_PARAGRAPHS,
     MAX_SENTENCES_PER_PARAGRAPH,
@@ -175,3 +179,41 @@ class TestArticleBody:
         assert word_counts == set(
             range(MIN_WORDS_PER_SENTENCE, MAX_WORDS_PER_SENTENCE + 1)
         )
+
+
+class TestLoadBands:
+    def test_the_nominals_sit_at_the_centre_of_their_band(self) -> None:
+        centres = tuple(
+            (lowest + highest) // 2 for lowest, highest in Utils.load_bands()
+        )
+
+        assert LOAD_NOMINAL_LEVELS == centres
+
+    def test_the_bands_partition_the_range_without_gap_or_overlap(self) -> None:
+        bands = [Utils.load_band(nominal) for nominal in LOAD_NOMINAL_LEVELS]
+
+        assert bands[0][0] == LOAD_BAND_EDGES[0]
+        assert bands[-1][1] == LOAD_BAND_EDGES[-1]
+        for (_, highest), (lowest, _) in zip(bands, bands[1:]):
+            assert lowest == highest + 1
+
+    def test_every_user_level_belongs_to_exactly_one_band(self) -> None:
+        owners: dict[int, int] = {}
+        for nominal in LOAD_NOMINAL_LEVELS:
+            lowest, highest = Utils.load_band(nominal)
+            for users in range(lowest, highest + 1):
+                assert users not in owners
+                owners[users] = nominal
+
+        assert sorted(owners) == list(
+            range(LOAD_BAND_EDGES[0], LOAD_BAND_EDGES[-1] + 1)
+        )
+
+    def test_every_band_keeps_the_same_sampling_density(self) -> None:
+        widest = max(highest - lowest + 1 for lowest, highest in Utils.load_bands())
+
+        for nominal in LOAD_NOMINAL_LEVELS:
+            lowest, highest = Utils.load_band(nominal)
+            expected = round(LOAD_LEVELS_PER_BAND * (highest - lowest + 1) / widest)
+            assert Utils.load_level_count(nominal) == expected
+            assert Utils.load_duration_seconds(nominal) == expected * LOAD_HOLD_SECONDS

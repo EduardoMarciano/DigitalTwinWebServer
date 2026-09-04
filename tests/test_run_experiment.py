@@ -23,7 +23,9 @@ from utils.constants import (
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
     return argparse.Namespace(
         scenario_id=scenario_id,
-        duration="5m",
+        duration="200s",
+        nominal_users=550,
+        execution_number=1,
         grafana=None,
     )
 
@@ -54,17 +56,21 @@ class TestRunExperiment:
             "e_01",
         )
         assert run_experiment.build_experiment_plan("dev") == [
-            ("r_01", 1),
-            ("r_01", 3),
-            ("r_01", 6),
-            ("r_16", 1),
-            ("r_16", 3),
-            ("r_16", 6),
-            ("r_28", 1),
-            ("r_28", 3),
-            ("r_28", 6),
-            ("g_01", 1),
-            ("e_01", 1),
+            (scenario_id, execution_number, nominal_users)
+            for scenario_id, execution_number in (
+                ("r_01", 1),
+                ("r_01", 3),
+                ("r_01", 6),
+                ("r_16", 1),
+                ("r_16", 3),
+                ("r_16", 6),
+                ("r_28", 1),
+                ("r_28", 3),
+                ("r_28", 6),
+                ("g_01", 1),
+                ("e_01", 1),
+            )
+            for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
         ]
 
     def test_dev_all_covers_every_scenario_with_the_reduced_execution_plan(
@@ -76,35 +82,49 @@ class TestRunExperiment:
 
         plan = run_experiment.build_experiment_plan("dev_all")
 
-        assert len(plan) == 100
+        bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
+        assert len(plan) == 100 * bands
         assert {
             execution_number
-            for scenario_id, execution_number in plan
+            for scenario_id, execution_number, _ in plan
             if scenario_id.startswith("r_")
         } == set(run_experiment.DEV_REGULAR_EXECUTION_NUMBERS)
         assert {
             execution_number
-            for scenario_id, execution_number in plan
+            for scenario_id, execution_number, _ in plan
             if not scenario_id.startswith("r_")
         } == {1}
+        assert {nominal_users for _, _, nominal_users in plan} == set(
+            run_experiment.LOAD_NOMINAL_LEVELS
+        )
 
     def test_dev_all_is_an_accepted_selection_mode(self) -> None:
         assert run_experiment.scenario_id("dev_all") == "dev_all"
 
     def test_regular_scenarios_run_eight_times_outside_dev(self) -> None:
+        bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
         assert run_experiment.build_experiment_plan("r_01") == [
-            ("r_01", execution_number) for execution_number in range(1, 9)
+            ("r_01", execution_number, nominal_users)
+            for execution_number in range(1, 9)
+            for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
         ]
         all_plan = run_experiment.build_experiment_plan("all")
-        assert len(all_plan) == 250
-        assert sum(scenario_id.startswith("r_") for scenario_id, _ in all_plan) == 240
+        assert len(all_plan) == 250 * bands
         assert (
-            sum(not scenario_id.startswith("r_") for scenario_id, _ in all_plan) == 10
+            sum(scenario_id.startswith("r_") for scenario_id, _, _ in all_plan)
+            == 240 * bands
+        )
+        assert (
+            sum(not scenario_id.startswith("r_") for scenario_id, _, _ in all_plan)
+            == 10 * bands
         )
 
     @pytest.mark.parametrize("scenario_id", ["g_01", "e_01"])
     def test_external_scenario_ids_still_run_once(self, scenario_id: str) -> None:
-        assert run_experiment.build_experiment_plan(scenario_id) == [(scenario_id, 1)]
+        assert run_experiment.build_experiment_plan(scenario_id) == [
+            (scenario_id, 1, nominal_users)
+            for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
+        ]
 
     def test_dev_selects_only_known_scenarios(self) -> None:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
@@ -159,8 +179,6 @@ class TestRunExperiment:
     def test_duration_and_timestamp_helpers(self) -> None:
         assert run_experiment.duration("5m") == "5m"
         assert run_experiment.duration_seconds("5m") == 300
-        expected_duration = f"{300 + run_experiment.WARMUP_TIME}s"
-        assert run_experiment.locust_duration("5m") == expected_duration
         timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
         assert run_experiment.timestamp_text(timestamp).endswith("Z")
 
@@ -269,15 +287,15 @@ class TestRunExperiment:
         payload = {"event": "load_test_started", "timestamp_unix": 1.0}
         line = run_experiment.EVENT_PREFIX + json.dumps(payload) + suffix
 
-        assert run_experiment.parse_event(line) == payload, description
+        assert run_experiment.parse_events(line) == [payload], description
 
     def test_reads_the_marker_when_the_line_carries_output_before_it(self) -> None:
         payload = {"event": "load_level", "users": 812}
         line = "locust output " + run_experiment.EVENT_PREFIX + json.dumps(payload)
 
-        assert run_experiment.parse_event(line) == payload
+        assert run_experiment.parse_events(line) == [payload]
 
-    def test_takes_the_first_marker_when_two_are_concatenated(self) -> None:
+    def test_reads_both_markers_when_two_are_concatenated(self) -> None:
         first = {"event": "load_level", "users": 800}
         second = {"event": "load_level", "users": 900}
         line = (
@@ -287,7 +305,7 @@ class TestRunExperiment:
             + json.dumps(second)
         )
 
-        assert run_experiment.parse_event(line) == first
+        assert run_experiment.parse_events(line) == [first, second]
 
     @pytest.mark.parametrize(
         "payload_text",
@@ -303,18 +321,26 @@ class TestRunExperiment:
         self, payload_text
     ) -> None:
         with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
-            run_experiment.parse_event(run_experiment.EVENT_PREFIX + payload_text)
+            run_experiment.parse_events(run_experiment.EVENT_PREFIX + payload_text)
 
     @pytest.mark.parametrize("payload_text", ["[]", '"text"', "12", "null", "true"])
     def test_still_rejects_a_payload_that_is_not_an_object(self, payload_text) -> None:
         with pytest.raises(run_experiment.ExperimentError, match="payload"):
-            run_experiment.parse_event(run_experiment.EVENT_PREFIX + payload_text)
+            run_experiment.parse_events(run_experiment.EVENT_PREFIX + payload_text)
 
     def test_the_whole_stream_survives_a_marker_with_a_log_glued_to_it(
         self, monkeypatch
     ) -> None:
+        measured_seconds = run_experiment.duration_seconds(arguments("r_01").duration)
+        warmup = run_experiment.LOAD_WARMUP_SECONDS
+        scheduled_at = [1.0] + [
+            1.0 + warmup + index * 20 for index in range(measured_seconds // 20)
+        ]
         started = {"event": "load_test_started", "timestamp_unix": 1.0}
-        finished = {"event": "load_test_finished", "timestamp_unix": 1.0 + 360}
+        finished = {
+            "event": "load_test_finished",
+            "timestamp_unix": 1.0 + warmup + measured_seconds,
+        }
         applied = {
             "event": "load_levels_applied",
             "timestamp_unix": 1.5,
@@ -324,11 +350,11 @@ class TestRunExperiment:
                     "worker": worker,
                     "level_index": level,
                     "users": 800,
-                    "scheduled_at": 1.0 + level * 20,
-                    "observed_at": 1.1 + level * 20,
+                    "scheduled_at": scheduled_at[level],
+                    "observed_at": scheduled_at[level] + 0.1,
                 }
                 for worker in range(4)
-                for level in range(18)
+                for level in range(len(scheduled_at))
             ],
         }
         process = MagicMock()
@@ -337,18 +363,8 @@ class TestRunExperiment:
             "timestamp_unix": 1.0,
             "hold_seconds": 20,
             "levels": [
-                {
-                    "level_index": index,
-                    "timestamp_unix": 1.0 + index * 20,
-                    "users": 800,
-                }
-                for index in range(
-                    (
-                        run_experiment.duration_seconds(arguments("r_01").duration)
-                        + run_experiment.WARMUP_TIME
-                    )
-                    // 20
-                )
+                {"level_index": index, "timestamp_unix": timestamp, "users": 800}
+                for index, timestamp in enumerate(scheduled_at)
             ],
         }
         process.stdout = io.StringIO(
@@ -378,12 +394,12 @@ class TestRunExperiment:
         assert observed[1] == finished
         assert observed[3] == applied["confirmations"]
 
-    def test_parse_event_rejects_invalid_json_and_payload(self) -> None:
-        assert run_experiment.parse_event("ordinary line") is None
+    def test_parse_events_rejects_invalid_json_and_payload(self) -> None:
+        assert run_experiment.parse_events("ordinary line") == []
         with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
-            run_experiment.parse_event(run_experiment.EVENT_PREFIX + "{")
+            run_experiment.parse_events(run_experiment.EVENT_PREFIX + "{")
         with pytest.raises(run_experiment.ExperimentError, match="payload"):
-            run_experiment.parse_event(run_experiment.EVENT_PREFIX + "[]")
+            run_experiment.parse_events(run_experiment.EVENT_PREFIX + "[]")
 
     def test_banner_identifies_the_scenario_and_batch_progress(self, capsys) -> None:
         run_experiment.print_scenario_banner("g_02", 32, 40)
@@ -398,20 +414,25 @@ class TestRunExperiment:
     ) -> None:
         started = {"event": "load_test_started", "timestamp_unix": 1.0}
         finished = {"event": "load_test_finished", "timestamp_unix": 361.0}
+        measured_start = 1.0 + run_experiment.LOAD_WARMUP_SECONDS
         schedule = {
             "event": "load_schedule",
             "hold_seconds": 360,
-            "levels": [{"level_index": 0, "timestamp_unix": 1.0, "users": 800}],
+            "levels": [
+                {"level_index": 0, "timestamp_unix": 1.0, "users": 800},
+                {"level_index": 1, "timestamp_unix": measured_start, "users": 800},
+            ],
         }
         confirmations = [
             {
                 "worker": worker,
-                "level_index": 0,
+                "level_index": level_index,
                 "users": 800,
-                "scheduled_at": 1.0,
-                "observed_at": 1.1,
+                "scheduled_at": scheduled_at,
+                "observed_at": scheduled_at + 0.1,
             }
             for worker in range(run_experiment.LOAD_GENERATOR_PROCESS_COUNT)
+            for level_index, scheduled_at in enumerate((1.0, measured_start))
         ]
         process = MagicMock()
         process.stdout = io.StringIO(
@@ -467,10 +488,9 @@ class TestRunExperiment:
         assert observed_levels == confirmations
         assert terminal_log.read_text(encoding="utf-8") == "docker-managed output\n"
         assert "--preserve-container" in observed_command
-        expected_duration = f"{300 + run_experiment.WARMUP_TIME}s"
-        assert expected_duration in observed_command
+        assert arguments().duration in observed_command
         assert observed_command[observed_command.index("--warmup-seconds") + 1] == str(
-            run_experiment.WARMUP_TIME
+            run_experiment.LOAD_WARMUP_SECONDS
         )
 
     def test_preserves_locust_output_when_the_generator_fails(
@@ -694,22 +714,22 @@ class TestRunExperiment:
 
     def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
         run_id, output = run_experiment.create_output_dir(
-            tmp_path, "r_01", "experiment_1", 2
+            tmp_path, "r_01", "experiment_1", 2, 550
         )
-        assert run_id == "experiment_1_r_01_exec2"
+        assert run_id == "experiment_1_r_01_exec2_band550"
         assert output == (
             tmp_path
             / "data"
             / "raw"
             / "experiment_1"
             / "r_01"
-            / "experiment_1_r_01_exec2"
+            / "experiment_1_r_01_exec2_band550"
         )
         assert output.is_dir()
         with pytest.raises(
             run_experiment.ExperimentError, match="Refusing to overwrite"
         ):
-            run_experiment.create_output_dir(tmp_path, "r_01", "experiment_1", 2)
+            run_experiment.create_output_dir(tmp_path, "r_01", "experiment_1", 2, 550)
 
         scenario = tmp_path / "data/scenarios/regular/regular_01.yaml"
         scenario.parent.mkdir(parents=True)
@@ -825,9 +845,14 @@ class TestRunExperiment:
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
-        assert metadata["warmup_seconds"] == run_experiment.WARMUP_TIME
+        assert metadata["warmup_seconds"] == run_experiment.LOAD_WARMUP_SECONDS
+        assert metadata["load"]["nominal_users"] == 550
+        assert metadata["load"]["band"] == [501, 600]
+        assert metadata["load"]["frozen_levels"] == run_experiment.load_levels(
+            550, "r_01", 1
+        )
         assert metadata["load"]["spawn_rate"] == run_experiment.locust_spawn_rate(
-            run_experiment.load_population(run_experiment.LOAD_NOMINAL_USERS)
+            run_experiment.load_population(550)
         )
         assert metadata["load"]["worker_processes"] == 4
         assert metadata["load"]["confirmation_tolerance_seconds"] == 2.0
@@ -841,14 +866,25 @@ class TestRunExperiment:
         assert metadata["load"]["workload_started_at"] == "2026-08-20T15:00:00Z"
         expected_started_at = run_experiment.timestamp_text(
             datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
-            + timedelta(seconds=run_experiment.WARMUP_TIME)
+            + timedelta(seconds=run_experiment.LOAD_WARMUP_SECONDS)
         )
         assert metadata["load"]["started_at"] == expected_started_at
-        assert metadata["load"]["finished_at"] == "2026-08-20T15:06:00Z"
+        expected_finished_at = run_experiment.timestamp_text(
+            datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
+            + timedelta(
+                seconds=run_experiment.LOAD_WARMUP_SECONDS
+                + run_experiment.duration_seconds(item.duration)
+            )
+        )
+        assert metadata["load"]["finished_at"] == expected_finished_at
         assert collection_events[0][1] == {
-            "timestamp": "2026-08-20T15:06:00Z",
-            "timestamp_unix": datetime(
-                2026, 8, 20, 15, 6, tzinfo=timezone.utc
+            "timestamp": expected_finished_at,
+            "timestamp_unix": (
+                datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
+                + timedelta(
+                    seconds=run_experiment.LOAD_WARMUP_SECONDS
+                    + run_experiment.duration_seconds(item.duration)
+                )
             ).timestamp(),
         }
         assert metadata["requests"]["raw_file"] == "nginx/requests.jsonl"
@@ -964,7 +1000,7 @@ class TestRunExperiment:
                 {"timestamp": "start", "timestamp_unix": 1},
                 {
                     "timestamp": "end",
-                    "timestamp_unix": 1 + run_experiment.WARMUP_TIME + 60,
+                    "timestamp_unix": 1 + run_experiment.LOAD_WARMUP_SECONDS + 60,
                 },
                 None,
                 [],
@@ -1020,17 +1056,17 @@ class TestRunExperiment:
         monkeypatch.setattr(run_experiment.time, "sleep", waits.append)
         return_code = run_experiment.main()
 
+        bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
         assert return_code == 0
-        assert len(executed) == 250
+        assert len(executed) == 250 * bands
         assert set(experiment_ids) == {"experiment_1"}
         expected = [
             scenario_id
             for scenario_id in ALL_SCENARIO_ORDER
-            for _ in range(8 if scenario_id.startswith("r_") else 1)
+            for _ in range((8 if scenario_id.startswith("r_") else 1) * bands)
         ]
         assert executed == expected
-        assert executed[:8] == [ALL_SCENARIO_ORDER[0]] * 8
-        assert len({s[0] for s in executed[:25]}) > 1
+        assert executed[: 8 * bands] == [ALL_SCENARIO_ORDER[0]] * 8 * bands
         assert waits == []
 
     def test_batch_continues_after_an_experiment_failure(
@@ -1053,18 +1089,21 @@ class TestRunExperiment:
         monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
         return_code = run_experiment.main()
 
+        bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
         assert return_code == 1
         assert completed == [
             scenario_id
             for scenario_id in ALL_SCENARIO_ORDER
             if scenario_id != "r_02"
-            for _ in range(8 if scenario_id.startswith("r_") else 1)
+            for _ in range((8 if scenario_id.startswith("r_") else 1) * bands)
         ]
         error_output = capsys.readouterr().out
-        assert "- r_02 execution 1: expected failure" in error_output
-        assert "- r_02 execution 2: expected failure" in error_output
-        assert "- r_02 execution 3: expected failure" in error_output
-        assert "- r_02 execution 8: expected failure" in error_output
+        for execution_number in (1, 2, 3, 8):
+            for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS:
+                assert (
+                    f"- r_02 execution {execution_number} "
+                    f"band {nominal_users}: expected failure"
+                ) in error_output
 
     def test_accepts_a_server_error_ratio_within_the_threshold(
         self, tmp_path, capsys
