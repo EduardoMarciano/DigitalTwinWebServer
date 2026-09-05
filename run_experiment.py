@@ -30,6 +30,7 @@ from utils.constants import (
     DEV_REGULAR_EXECUTION_NUMBERS,
     EVENT_PREFIX,
     REGULAR_EXECUTION_NUMBERS,
+    REGULAR_SPLIT_SEQUENCE,
     SCENARIO_GROUP_LIMITS,
     SCENARIO_GROUPS,
 )
@@ -48,6 +49,11 @@ timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
 
 DEV_SCENARIO_IDS = ("r_01", "r_16", "r_28", "g_01", "e_01")
+DEV_LOAD_NOMINAL_LEVELS = (
+    LOAD_NOMINAL_LEVELS[0],
+    LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2],
+    LOAD_NOMINAL_LEVELS[-1],
+)
 SCENARIO_SELECTION_MODES = ("all", "dev", "dev_all")
 REDUCED_EXECUTION_MODES = ("dev", "dev_all")
 
@@ -147,7 +153,8 @@ def parse_arguments() -> argparse.Namespace:
         help=(
             "Scenario ID, such as r_01, g_02, or e_01; use dev for "
             f"{', '.join(DEV_SCENARIO_IDS)}, dev_all for every scenario with "
-            "the reduced execution plan, or all for every scenario."
+            "the reduced execution plan; both development modes use only the "
+            "first, median, and last load bands; use all for every scenario."
         ),
     )
     parser.add_argument(
@@ -156,7 +163,15 @@ def parse_arguments() -> argparse.Namespace:
         choices=("grafana",),
         help="Optionally start Grafana for visualization.",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--no-validation",
+        action="store_true",
+        help="Skip validation-split regular runs in dev and dev_all modes.",
+    )
+    arguments = parser.parse_args()
+    if arguments.no_validation and arguments.scenario_id not in REDUCED_EXECUTION_MODES:
+        parser.error("--no-validation is only supported with dev and dev_all")
+    return arguments
 
 
 def plan_duration_seconds(plan: list[tuple[str, int, int]]) -> int:
@@ -826,25 +841,32 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     return path
 
 
-def build_experiment_plan(selection: str) -> list[tuple[str, int, int]]:
+def build_experiment_plan(
+    selection: str, no_validation: bool = False
+) -> list[tuple[str, int, int]]:
     """Expand the selection into one run per scenario, execution and load band.
 
     :param selection: Selection used by the operation.
+    :param no_validation: Whether development modes omit validation runs.
     :return: list[tuple[str, int, int]] produced by the operation.
     """
     scenario_ids = selected_scenario_ids(selection)
-    regular_execution_numbers = (
-        DEV_REGULAR_EXECUTION_NUMBERS
-        if selection in REDUCED_EXECUTION_MODES
-        else REGULAR_EXECUTION_NUMBERS
-    )
+    if selection in REDUCED_EXECUTION_MODES:
+        regular_execution_numbers = DEV_REGULAR_EXECUTION_NUMBERS
+        nominal_levels = DEV_LOAD_NOMINAL_LEVELS
+    else:
+        regular_execution_numbers = REGULAR_EXECUTION_NUMBERS
+        nominal_levels = LOAD_NOMINAL_LEVELS
     return [
         (scenario_id, execution_number, nominal_users)
         for scenario_id in scenario_ids
         for execution_number in (
             regular_execution_numbers if scenario_id.startswith("r_") else (1,)
         )
-        for nominal_users in LOAD_NOMINAL_LEVELS
+        if not no_validation
+        or not scenario_id.startswith("r_")
+        or REGULAR_SPLIT_SEQUENCE[execution_number - 1] != "validation"
+        for nominal_users in nominal_levels
     ]
 
 
@@ -1052,7 +1074,9 @@ def main() -> int:
     :return: int produced by the operation.
     """
     arguments = parse_arguments()
-    experiment_plan = build_experiment_plan(arguments.scenario_id)
+    experiment_plan = build_experiment_plan(
+        arguments.scenario_id, arguments.no_validation
+    )
     total_seconds = plan_duration_seconds(experiment_plan)
     output_dirs = []
     failures = []

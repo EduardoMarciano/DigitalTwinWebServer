@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import random
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -27,6 +28,7 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
         nominal_users=550,
         execution_number=1,
         grafana=None,
+        no_validation=False,
     )
 
 
@@ -70,7 +72,7 @@ class TestRunExperiment:
                 ("g_01", 1),
                 ("e_01", 1),
             )
-            for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
+            for nominal_users in run_experiment.DEV_LOAD_NOMINAL_LEVELS
         ]
 
     def test_dev_all_covers_every_scenario_with_the_reduced_execution_plan(
@@ -82,7 +84,7 @@ class TestRunExperiment:
 
         plan = run_experiment.build_experiment_plan("dev_all")
 
-        bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
+        bands = len(run_experiment.DEV_LOAD_NOMINAL_LEVELS)
         assert len(plan) == 100 * bands
         assert {
             execution_number
@@ -95,11 +97,61 @@ class TestRunExperiment:
             if not scenario_id.startswith("r_")
         } == {1}
         assert {nominal_users for _, _, nominal_users in plan} == set(
-            run_experiment.LOAD_NOMINAL_LEVELS
+            run_experiment.DEV_LOAD_NOMINAL_LEVELS
         )
+
+    def test_development_modes_use_first_upper_median_and_last_bands(self) -> None:
+        assert run_experiment.DEV_LOAD_NOMINAL_LEVELS == (62, 550, 950)
+
+    @pytest.mark.parametrize(
+        ("selection", "expected_runs"), (("dev", 24), ("dev_all", 210))
+    )
+    def test_no_validation_omits_only_regular_validation_runs(
+        self, selection: str, expected_runs: int
+    ) -> None:
+        plan = run_experiment.build_experiment_plan(selection, no_validation=True)
+
+        assert len(plan) == expected_runs
+        assert {
+            execution_number
+            for scenario_id, execution_number, _ in plan
+            if scenario_id.startswith("r_")
+        } == {1, 6}
+        assert {
+            execution_number
+            for scenario_id, execution_number, _ in plan
+            if not scenario_id.startswith("r_")
+        } == {1}
+        assert {nominal_users for _, _, nominal_users in plan} == {62, 550, 950}
 
     def test_dev_all_is_an_accepted_selection_mode(self) -> None:
         assert run_experiment.scenario_id("dev_all") == "dev_all"
+
+    @pytest.mark.parametrize("selection", ["dev", "dev_all"])
+    def test_no_validation_argument_is_accepted_for_development_modes(
+        self, monkeypatch, selection: str
+    ) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_experiment.py", selection, "--no-validation"]
+        )
+
+        parsed = run_experiment.parse_arguments()
+
+        assert parsed.scenario_id == selection
+        assert parsed.no_validation is True
+
+    @pytest.mark.parametrize("selection", ["all", "r_01", "g_01", "e_01"])
+    def test_no_validation_argument_rejects_non_development_modes(
+        self, monkeypatch, selection: str
+    ) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_experiment.py", selection, "--no-validation"]
+        )
+
+        with pytest.raises(SystemExit) as error:
+            run_experiment.parse_arguments()
+
+        assert error.value.code == 2
 
     def test_regular_scenarios_run_eight_times_outside_dev(self) -> None:
         bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
