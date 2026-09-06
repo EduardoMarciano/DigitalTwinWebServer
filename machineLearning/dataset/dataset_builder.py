@@ -21,51 +21,58 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from machineLearning.configuration import (
-    CONTEXT_FEATURE_COLUMNS,
     DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
-    IDENTIFIER_COLUMNS,
+    LOAD_LEVEL_LABEL_COLUMNS,
     RAW_DATASET_GROUPS,
-    STATE_FEATURE_COLUMNS,
+    FEATURE_COLUMNS,
+    IDENTIFIER_COLUMNS,
     TARGET_COLUMNS,
-    WINDOW_SECONDS,
+    AGGREGATION_INTERVAL_SECONDS,
 )
 from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
-from machineLearning.split_protocol import regular_split
 from utils.constants import REGULAR_SPLITS, SCENARIO_GROUPS
 from utils.functions import Utils
 
 parse_experiment_id = Utils.parse_experiment_id
 
+# Accepted directory syntax for one scenario, execution, and load-band run.
 RUN_DIRECTORY_PATTERN = re.compile(
     r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
     r"(?P<scenario>[rge]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
     r"_band(?P<band>[1-9][0-9]*)$"
 )
 
+# Raw Prometheus file containing cumulative CPU samples.
 CPU_FILE = "cpu_usage_seconds_total.json"
 
+# Raw Prometheus file containing working-set memory samples.
 MEMORY_FILE = "memory_working_set_bytes.json"
 
+# Relative path of the raw Nginx request log within a run directory.
 REQUEST_LOG = Path("nginx") / "requests.jsonl"
 
+# Prometheus label identifying the Compose replica number.
 REPLICA_LABEL = "container_label_com_docker_compose_container_number"
 
+# Scenario implementation name for Hibernate's second-level cache.
 HIBERNATE_SECOND_LEVEL_CACHE = "hibernate_second_level_cache"
 
+# Scenario implementation name when caching is disabled.
 NO_CACHE = "none"
 
+# Percentile calculated for the response-time target.
 RESPONSE_TIME_PERCENTILE = 95
 
+# NumPy interpolation method used for the response-time percentile.
 RESPONSE_TIME_PERCENTILE_METHOD = "linear"
 
+# Complete column order emitted by the dataset builder.
 FIELD_NAMES = (
-    IDENTIFIER_COLUMNS
-    + CONTEXT_FEATURE_COLUMNS
-    + STATE_FEATURE_COLUMNS
-    + TARGET_COLUMNS
+    IDENTIFIER_COLUMNS + LOAD_LEVEL_LABEL_COLUMNS + FEATURE_COLUMNS + TARGET_COLUMNS
 )
 
+# Request-log fields required for HTTP aggregation and auditability.
 REQUEST_LOG_FIELDS = {
     "request_id",
     "timestamp",
@@ -101,7 +108,7 @@ def parse_arguments() -> argparse.Namespace:
     :return: argparse.Namespace produced by the operation.
     """
     parser = ArgumentParser(
-        description="Build a five-second window dataset from raw executions."
+        description="Build an aggregation-interval dataset from raw executions."
     )
     parser.add_argument(
         "experiment_id",
@@ -311,7 +318,7 @@ def mean_memory_usage(
     return _mean_complete_replica_samples(samples_by_replica, "Memory")
 
 
-def group_by_window(
+def group_by_aggregation_interval(
     samples: dict[float, float], start: float, end: float
 ) -> dict[int, list[float]]:
     """
@@ -320,13 +327,13 @@ def group_by_window(
     :param end: End used by the operation.
     :return: dict[int, list[float]] produced by the operation.
     """
-    windows: defaultdict[int, list[float]] = defaultdict(list)
+    intervals: defaultdict[int, list[float]] = defaultdict(list)
     for timestamp, value in samples.items():
         if timestamp < start or timestamp >= end:
             continue
-        index = int((timestamp - start) // WINDOW_SECONDS)
-        windows[index].append(value)
-    return dict(windows)
+        index = int((timestamp - start) // AGGREGATION_INTERVAL_SECONDS)
+        intervals[index].append(value)
+    return dict(intervals)
 
 
 def iso_timestamp(timestamp: float) -> str:
@@ -344,14 +351,6 @@ def average(values: list[float]) -> float:
     :return: float produced by the operation.
     """
     return statistics.fmean(values)
-
-
-def standard_deviation(values: list[float]) -> float:
-    """
-    :param values: Values used by the operation.
-    :return: float produced by the operation.
-    """
-    return statistics.pstdev(values) if len(values) > 1 else 0.0
 
 
 def _request_number(record: dict[str, Any], field: str, line: int, path: Path) -> float:
@@ -374,18 +373,17 @@ def _request_number(record: dict[str, Any], field: str, line: int, path: Path) -
     return number
 
 
-def request_windows(
+def completions_by_aggregation_interval(
     path: Path, start: float, end: float
-) -> tuple[dict[int, list[dict[str, float]]], dict[int, list[dict[str, float]]]]:
-    """Align Nginx requests independently by arrival and completion time.
+) -> dict[int, list[dict[str, float]]]:
+    """Align Nginx requests by completion time inside the measured interval.
 
     :param path: Input or output path.
     :param start: Start used by the operation.
     :param end: End used by the operation.
-    :return: tuple[dict[int, list[dict[str, float]]], dict[int, list[dict[str, float]]]] produced by the operation.
+    :return: dict[int, list[dict[str, float]]] produced by the operation.
     """
-    arrival_windows: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
-    completion_windows: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
+    completions: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
     request_ids: set[str] = set()
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -434,38 +432,29 @@ def request_windows(
         duration_seconds = _request_number(
             record, "request_time_seconds", line_number, path
         )
-        request_size = _request_number(record, "request_size_bytes", line_number, path)
+        _request_number(record, "request_size_bytes", line_number, path)
         _request_number(record, "response_size_bytes", line_number, path)
-        duration_ms = duration_seconds * 1000
-        arrived_at = completed_at - duration_seconds
-        if start <= arrived_at < end:
-            arrival_index = int((arrived_at - start) // WINDOW_SECONDS)
-            arrival_windows[arrival_index].append({"request_size": request_size})
         if start <= completed_at < end:
-            completion_index = int((completed_at - start) // WINDOW_SECONDS)
-            completion_windows[completion_index].append({"duration_ms": duration_ms})
+            interval_index = int((completed_at - start) // AGGREGATION_INTERVAL_SECONDS)
+            completions[interval_index].append({"duration_ms": duration_seconds * 1000})
 
-    if not arrival_windows and not completion_windows:
+    if not completions:
         raise DatasetError("Nginx log contains no requests during the load interval")
-    return dict(arrival_windows), dict(completion_windows)
+    return dict(completions)
 
 
-def aggregate_request_window(
-    arrivals: list[dict[str, float]], completions: list[dict[str, float]]
+def aggregate_responses(
+    completions: list[dict[str, float]],
 ) -> dict[str, float]:
-    """
-    :param arrivals: Arrivals used by the operation.
+    """Summarize the responses completed inside one aggregation interval.
+
     :param completions: Completions used by the operation.
     :return: dict[str, float] produced by the operation.
     """
-    request_sizes = [request["request_size"] for request in arrivals]
     durations = [request["duration_ms"] for request in completions]
     return {
-        "request_arrival_rps_t": len(arrivals) / WINDOW_SECONDS,
-        "avg_request_size_bytes_t": average(request_sizes) if request_sizes else 0.0,
-        "response_time_avg_ms_t": average(durations) if durations else 0.0,
-        "response_time_std_ms_t": standard_deviation(durations),
-        "response_time_p95_ms_t": (
+        "response_time_avg_ms": average(durations) if durations else 0.0,
+        "response_time_p95_ms": (
             float(
                 np.percentile(
                     durations,
@@ -476,7 +465,7 @@ def aggregate_request_window(
             if durations
             else 0.0
         ),
-        "throughput_rps_t": len(completions) / WINDOW_SECONDS,
+        "throughput_rps": len(completions) / AGGREGATION_INTERVAL_SECONDS,
     }
 
 
@@ -495,16 +484,16 @@ def required_mapping(
     return value
 
 
-def load_users_by_window(
-    load: dict[str, Any], start: float, window_count: int, source: Path
-) -> list[int]:
-    """Map the canonical Locust schedule to complete measured windows.
+def load_levels_by_aggregation_interval(
+    load: dict[str, Any], start: float, interval_count: int, source: Path
+) -> list[dict[str, int]]:
+    """Map the canonical Locust schedule to complete aggregation intervals.
 
     :param load: Load metadata recorded by the experiment orchestrator.
-    :param start: Unix timestamp of the first measured window.
-    :param window_count: Number of complete measured windows.
+    :param start: Unix timestamp of the first measured interval.
+    :param interval_count: Number of complete aggregation intervals.
     :param source: Metadata path used in validation errors.
-    :return: Planned active-user count for each measured window.
+    :return: Planned load level and its position labels for each interval.
     """
     hold_value = load.get("hold_seconds")
     if isinstance(hold_value, bool) or not isinstance(hold_value, (int, float)):
@@ -514,15 +503,15 @@ def load_users_by_window(
         not math.isfinite(hold_seconds)
         or hold_seconds <= 0
         or not math.isclose(
-            hold_seconds / WINDOW_SECONDS,
-            round(hold_seconds / WINDOW_SECONDS),
+            hold_seconds / AGGREGATION_INTERVAL_SECONDS,
+            round(hold_seconds / AGGREGATION_INTERVAL_SECONDS),
             rel_tol=0,
             abs_tol=1e-9,
         )
     ):
         raise DatasetError(
-            f"load.hold_seconds must be a positive multiple of {WINDOW_SECONDS} "
-            f"seconds in {source}"
+            "load.hold_seconds must be a positive multiple of "
+            f"{AGGREGATION_INTERVAL_SECONDS} seconds in {source}"
         )
 
     warmup_value = load.get("warmup_seconds")
@@ -589,36 +578,49 @@ def load_users_by_window(
             f"load.schedule is not anchored to load.workload_started_at in {source}"
         )
 
-    measured_offset_windows = (start - anchor) / WINDOW_SECONDS
-    if measured_offset_windows < 0 or not math.isclose(
-        measured_offset_windows,
-        round(measured_offset_windows),
+    measured_offset_intervals = (start - anchor) / AGGREGATION_INTERVAL_SECONDS
+    if measured_offset_intervals < 0 or not math.isclose(
+        measured_offset_intervals,
+        round(measured_offset_intervals),
         rel_tol=0,
         abs_tol=1e-6,
     ):
         raise DatasetError(
             f"load.started_at is not aligned with the load schedule and "
-            f"{WINDOW_SECONDS}-second windows in {source}"
+            f"{AGGREGATION_INTERVAL_SECONDS}-second intervals in {source}"
         )
 
-    users_by_window: list[int] = []
-    for window_index in range(window_count):
-        window_start = start + window_index * WINDOW_SECONDS
+    levels_by_interval: list[dict[str, int]] = []
+    for interval_index in range(interval_count):
+        interval_start = start + interval_index * AGGREGATION_INTERVAL_SECONDS
         schedule_index = 1 + math.floor(
-            (window_start - anchor - warmup_seconds) / hold_seconds + 1e-9
+            (interval_start - anchor - warmup_seconds) / hold_seconds + 1e-9
         )
-        if schedule_index < 0 or schedule_index >= len(parsed_schedule):
-            raise DatasetError(f"load.schedule does not cover every window in {source}")
+        if schedule_index < 1 or schedule_index >= len(parsed_schedule):
+            raise DatasetError(
+                f"load.schedule does not cover every interval in {source}"
+            )
         level_start, users = parsed_schedule[schedule_index]
         level_end = level_start + hold_seconds
-        window_end = window_start + WINDOW_SECONDS
-        if window_start < level_start - 1e-6 or window_end > level_end + 1e-6:
+        interval_end = interval_start + AGGREGATION_INTERVAL_SECONDS
+        if interval_start < level_start - 1e-6 or interval_end > level_end + 1e-6:
             raise DatasetError(
-                f"A load transition occurs inside a {WINDOW_SECONDS}-second "
-                f"dataset window in {source}"
+                "A load transition occurs inside a "
+                f"{AGGREGATION_INTERVAL_SECONDS}-second interval in {source}"
             )
-        users_by_window.append(users)
-    return users_by_window
+        previous_users = parsed_schedule[schedule_index - 1][1]
+        levels_by_interval.append(
+            {
+                "users": users,
+                "level_index": schedule_index,
+                "aggregation_interval_in_level": round(
+                    (interval_start - level_start) / AGGREGATION_INTERVAL_SECONDS
+                ),
+                "previous_users": previous_users,
+                "users_step": users - previous_users,
+            }
+        )
+    return levels_by_interval
 
 
 def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
@@ -678,6 +680,11 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
         raise DatasetError(
             "execution_number is inconsistent between directory and metadata"
         )
+    nominal_users = int(directory_match.group("band"))
+    if load.get("nominal_users") != nominal_users:
+        raise DatasetError(
+            "nominal_users is inconsistent between directory and metadata"
+        )
     recorded_regular_split = metadata.get("regular_split")
     if scenario_id.startswith("r_") and recorded_regular_split not in REGULAR_SPLITS:
         raise DatasetError(
@@ -701,10 +708,10 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
         )
     except (argparse.ArgumentTypeError, KeyError, ValueError) as error:
         raise DatasetError("load.duration is invalid in metadata") from error
-    complete_window_count = requested_duration_seconds // WINDOW_SECONDS
-    end = start + complete_window_count * WINDOW_SECONDS
-    users_by_window = load_users_by_window(
-        load, start, complete_window_count, metadata_path
+    complete_interval_count = requested_duration_seconds // AGGREGATION_INTERVAL_SECONDS
+    end = start + complete_interval_count * AGGREGATION_INTERVAL_SECONDS
+    levels_by_interval = load_levels_by_aggregation_interval(
+        load, start, complete_interval_count, metadata_path
     )
 
     cpu_limit_value = resources.get("cpu_limit_cores")
@@ -737,62 +744,60 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
             f"{cache_enabled}"
         )
 
-    cpu_windows = group_by_window(
+    cpu_intervals = group_by_aggregation_interval(
         mean_cpu_rates(metric_series(cpu_path), replicas), start, end
     )
-    memory_windows = group_by_window(
+    memory_intervals = group_by_aggregation_interval(
         mean_memory_usage(metric_series(memory_path), replicas), start, end
     )
-    arrivals_by_window, completions_by_window = request_windows(
+    completions_by_interval = completions_by_aggregation_interval(
         request_log_path, start, end
     )
+    measured = cpu_intervals.keys() & memory_intervals.keys()
+    missing = sorted(set(range(complete_interval_count)) - measured)
+    if missing:
+        raise DatasetError(f"Execution is missing aggregation intervals {missing}")
+
     states: dict[int, dict[str, float]] = {}
-    for index in sorted(cpu_windows.keys() & memory_windows.keys()):
+    for index in sorted(measured):
         states[index] = {
-            "cpu_usage_percent_avg_t": average(cpu_windows[index]) / cpu_limit * 100,
-            "cpu_usage_percent_std_t": standard_deviation(cpu_windows[index])
-            / cpu_limit
-            * 100,
-            "memory_usage_bytes_avg_t": average(memory_windows[index]),
-            "users_t": users_by_window[index],
-            **aggregate_request_window(
-                arrivals_by_window.get(index, []),
-                completions_by_window.get(index, []),
-            ),
+            "cpu_usage_percent_avg": average(cpu_intervals[index]) / cpu_limit * 100,
+            "memory_usage_bytes_avg": average(memory_intervals[index]),
+            **aggregate_responses(completions_by_interval.get(index, [])),
         }
 
     rows: list[dict[str, Any]] = []
     for index in sorted(states):
-        next_index = index + 1
-        if next_index not in states:
-            continue
-        current = states[index]
-        target = states[next_index]
-        window_start = start + index * WINDOW_SECONDS
+        interval_start = start + index * AGGREGATION_INTERVAL_SECONDS
+        level = levels_by_interval[index]
         rows.append(
             {
                 "run_id": run_directory.name,
                 "scenario_id": scenario_id,
                 "execution_number": execution_number,
                 "_regular_split": recorded_regular_split,
-                "window_index": index,
-                "window_start_timestamp": iso_timestamp(window_start),
-                "window_end_timestamp": iso_timestamp(window_start + WINDOW_SECONDS),
+                "_hold_seconds": load["hold_seconds"],
+                "_warmup_seconds": load["warmup_seconds"],
+                "nominal_users": nominal_users,
+                "aggregation_interval_index": index,
+                "aggregation_interval_start": iso_timestamp(interval_start),
+                "aggregation_interval_end": iso_timestamp(
+                    interval_start + AGGREGATION_INTERVAL_SECONDS
+                ),
+                "level_index": level["level_index"],
+                "aggregation_interval_in_level": level["aggregation_interval_in_level"],
+                "previous_users": level["previous_users"],
+                "users_step": level["users_step"],
                 "cpu_limit_cores": resources["cpu_limit_cores"],
                 "memory_limit_bytes": resources["memory_limit_bytes"],
                 "replicas": replicas,
                 "cache_enabled": cache_enabled,
-                "users_t_plus_1": users_by_window[next_index],
-                **current,
-                "cpu_usage_percent_avg_t_plus_1": target["cpu_usage_percent_avg_t"],
-                "memory_usage_bytes_avg_t_plus_1": target["memory_usage_bytes_avg_t"],
-                "response_time_avg_ms_t_plus_1": target["response_time_avg_ms_t"],
-                "response_time_p95_ms_t_plus_1": target["response_time_p95_ms_t"],
-                "throughput_rps_t_plus_1": target["throughput_rps_t"],
+                "users": level["users"],
+                **states[index],
             }
         )
     if not rows:
-        raise DatasetError("Execution has fewer than two consecutive valid windows")
+        raise DatasetError("Execution has no complete aggregation interval")
     return rows
 
 
@@ -837,8 +842,8 @@ def split_regular_rows(
     :param rows: Rows to transform or write.
     :return: dict[str, list[dict[str, Any]]] produced by the operation.
     """
-    run_metadata: dict[str, tuple[str, int]] = {}
-    scenario_executions: dict[tuple[str, int], str] = {}
+    run_metadata: dict[str, tuple[str, int, int]] = {}
+    scenario_executions: dict[tuple[str, int, int], str] = {}
     rows_by_split = {
         f"regular_{split}": [] for split in ("train", "validation", "test")
     }
@@ -847,25 +852,62 @@ def split_regular_rows(
         run_id = str(row["run_id"])
         scenario_id = str(row["scenario_id"])
         execution_number = int(row["execution_number"])
+        nominal_users = int(row["nominal_users"])
         split = row.get("_regular_split")
-        if split is None:
-            split = regular_split(scenario_id, execution_number)
         if split not in REGULAR_SPLITS:
             raise DatasetError(f"Invalid recorded regular split: {split}")
         group = f"regular_{split}"
-        metadata = (scenario_id, execution_number)
+        metadata = (scenario_id, execution_number, nominal_users)
         previous_metadata = run_metadata.setdefault(run_id, metadata)
         if previous_metadata != metadata:
             raise DatasetError(
-                f"Run {run_id} has inconsistent scenario or execution metadata"
+                f"Run {run_id} has inconsistent scenario, execution, or band metadata"
             )
-        key = (scenario_id, execution_number)
-        previous_run = scenario_executions.setdefault(key, run_id)
+        previous_run = scenario_executions.setdefault(metadata, run_id)
         if previous_run != run_id:
-            raise DatasetError(f"Duplicate regular scenario execution: {key}")
+            raise DatasetError(f"Duplicate regular scenario execution: {metadata}")
         rows_by_split[group].append(row)
 
     return rows_by_split
+
+
+def cell_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    """Return the configuration and load combination the row measures.
+
+    :param row: Dataset row produced for one aggregation interval.
+    :return: tuple[Any, ...] produced by the operation.
+    """
+    return tuple(row[column] for column in FEATURE_COLUMNS)
+
+
+def require_disjoint_cells(rows_by_dataset: dict[str, list[dict[str, Any]]]) -> None:
+    """Reject a dataset whose groups measure the same configuration and load.
+
+    :param rows_by_dataset: Rows already assigned to each dataset group.
+    """
+    group_by_cell: dict[tuple[Any, ...], str] = {}
+    for group in DATASET_GROUPS:
+        for cell in {cell_key(row) for row in rows_by_dataset[group]}:
+            previous_group = group_by_cell.setdefault(cell, group)
+            if previous_group != group:
+                raise DatasetError(
+                    f"Cell {cell} appears in both {previous_group} and {group}"
+                )
+
+
+def collected_value(
+    rows_by_dataset: dict[str, list[dict[str, Any]]], column: str
+) -> Any:
+    """Return the single protocol value every run in the dataset recorded.
+
+    :param rows_by_dataset: Rows already assigned to each dataset group.
+    :param column: Row column holding the protocol value.
+    :return: Any produced by the operation.
+    """
+    values = {row[column] for rows in rows_by_dataset.values() for row in rows}
+    if len(values) != 1:
+        raise DatasetError(f"Runs disagree on {column.lstrip('_')}: {sorted(values)}")
+    return values.pop()
 
 
 def build_dataset(experiment_id: str, repository_directory: Path | None = None) -> Path:
@@ -915,6 +957,13 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
         "generalization": rows_by_group["generalization"],
         "extrapolation": rows_by_group["extrapolation"],
     }
+    for group in DATASET_GROUPS:
+        for row in rows_by_dataset[group]:
+            row["dataset_group"] = group
+    require_disjoint_cells(rows_by_dataset)
+    hold_seconds = collected_value(rows_by_dataset, "_hold_seconds")
+    warmup_seconds = collected_value(rows_by_dataset, "_warmup_seconds")
+
     datasets: dict[str, dict[str, Any]] = {}
     for group in DATASET_GROUPS:
         dataset_file = f"{group}.csv"
@@ -927,17 +976,18 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
         datasets[group] = {
             "dataset_file": dataset_file,
             "row_count": len(rows_by_dataset[group]),
+            "cell_count": len({cell_key(row) for row in rows_by_dataset[group]}),
             "included_executions": list(
                 dict.fromkeys(str(row["run_id"]) for row in rows_by_dataset[group])
             ),
         }
-    legacy_regular_path = output_directory / "regular.csv"
-    if legacy_regular_path.exists():
-        legacy_regular_path.unlink()
     manifest = {
         "schema_version": DATASET_SCHEMA_VERSION,
         "experiment_id": experiment_id,
-        "window_seconds": WINDOW_SECONDS,
+        "formulation": "steady_state",
+        "aggregation_interval_seconds": AGGREGATION_INTERVAL_SECONDS,
+        "hold_seconds": hold_seconds,
+        "warmup_seconds": warmup_seconds,
         "scenario_order": {
             group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in RAW_DATASET_GROUPS
         },
@@ -948,35 +998,44 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
             "unit": "complete_run_id",
             "overlap_policy": "forbidden",
         },
-        "features": CONTEXT_FEATURE_COLUMNS + STATE_FEATURE_COLUMNS,
+        "sample_unit": {
+            "unit": "cell",
+            "cell_key": list(FEATURE_COLUMNS),
+            "intervals_per_cell": "hold_seconds / aggregation_interval_seconds",
+            "replication_across_runs": "none",
+        },
+        "features": list(FEATURE_COLUMNS),
+        "labels": list(LOAD_LEVEL_LABEL_COLUMNS),
         "load_aggregation": {
             "source": "metadata.json:load.schedule",
             "schedule_timestamp": "timestamp_unix",
-            "window_policy": "one complete scheduled level per window",
-            "current_state": "users_t",
-            "known_next_window": "users_t_plus_1",
+            "interval_policy": "one complete scheduled level per interval",
+            "applied_level": "users",
+            "band_nominal": "nominal_users",
+            "warmup_level": "schedule entry zero, excluded from the measured interval",
         },
-        "targets": TARGET_COLUMNS,
+        "transient_policy": {
+            "discard": "none",
+            "labels": ["aggregation_interval_in_level", "previous_users", "users_step"],
+        },
+        "targets": list(TARGET_COLUMNS),
         "replica_aggregation": {
             "replica_label": REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
             "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
             "replica_aggregation": "arithmetic_mean_per_timestamp",
             "incomplete_timestamp_policy": "discard",
-            "window_aggregation": "arithmetic_mean_over_complete_timestamps",
+            "interval_aggregation": "arithmetic_mean_over_complete_timestamps",
         },
         "request_aggregation": {
             "source": str(REQUEST_LOG),
             "timestamp_semantics": "request_completion",
-            "arrival_timestamp": "timestamp_unix_seconds - request_time_seconds",
             "load_interval": "[started_at, finished_at)",
-            "arrival_window_assignment": "derived_request_arrival",
-            "service_output_window_assignment": "request_completion",
+            "interval_assignment": "request_completion",
             "duration_conversion": "request_time_seconds * 1000",
-            "standard_deviation": "population",
             "response_time_percentile": RESPONSE_TIME_PERCENTILE,
             "response_time_percentile_method": RESPONSE_TIME_PERCENTILE_METHOD,
-            "empty_window_values": 0,
+            "empty_interval_values": 0,
         },
         "skipped_executions": skipped,
     }

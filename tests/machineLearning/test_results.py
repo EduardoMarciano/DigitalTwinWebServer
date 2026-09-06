@@ -38,13 +38,14 @@ class TestResults:
             tmp_path, dataset, ResultModel(), predictions, 0.25
         )
 
-        result_directory = tmp_path / "lookbacks" / "10_seconds" / "result_model"
+        result_directory = tmp_path / "models" / "result_model"
         parameters = json.loads((result_directory / "parameters.json").read_text())
         metrics = json.loads(
             (result_directory / "regular_test" / "metrics.json").read_text()
         )
-        assert parameters["lookback_windows"] == 2
+        assert parameters == {"alpha": 1.0}
         assert metrics["sample_count"] == dataset.sample_count
+        assert metrics["cell_count"] == dataset.cell_count
         assert summary["status"] == "completed"
         assert all(
             target_metrics["mae"] == pytest.approx(1.0)
@@ -74,8 +75,6 @@ class TestResults:
             targets=np.empty((0, 2)),
             identifiers=None,
             sample_count=0,
-            lookback_windows=4,
-            lookback_seconds=20,
             group="generalization",
         )
 
@@ -91,18 +90,15 @@ class TestResults:
             {
                 "model": "ridge",
                 "dataset_group": "regular_test",
-                "lookback_windows": 1,
-                "lookback_seconds": 5,
                 "status": "completed",
                 "sample_count": 2,
+                "cell_count": 1,
                 "duration_seconds": 0.1,
                 "metrics_by_target": {"cpu": {"mae": 1.5}},
             },
             {
                 "model": "ridge",
                 "dataset_group": "generalization",
-                "lookback_windows": 1,
-                "lookback_seconds": 5,
                 "status": "insufficient_data",
                 "sample_count": 0,
                 "duration_seconds": 0.1,

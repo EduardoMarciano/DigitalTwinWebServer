@@ -1,1 +1,1 @@
-"""Machine learning experiments for next-state prediction."""
+"""Machine learning experiments for steady-state prediction."""

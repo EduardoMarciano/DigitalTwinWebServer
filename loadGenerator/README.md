@@ -8,7 +8,7 @@ Inicie primeiro um cenário da API. Esse processo cria a rede Docker compartilha
 
 ```bash
 cd ../webServer
-../.venv/bin/python run_scenario.py r_01
+python3 run_scenario.py r_01
 ```
 
 ## Executar a carga
@@ -17,16 +17,18 @@ Em outro terminal:
 
 ```bash
 cd ../loadGenerator
-../.venv/bin/python run_load_test.py 10 5m 1
+python3 workload_runner.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
 ```
 
 Os argumentos obrigatórios são:
 
-1. quantidade de usuários simultâneos;
-2. duração, com sufixo `s`, `m` ou `h`;
-3. período desejado entre o início das ações de cada usuário, em segundos.
+1. duração, com sufixo `s`, `m` ou `h`;
+2. `--nominal-users`: faixa em torno da qual o AR(1) varia;
+3. `--scenario-id` e `--execution-number`: escolhem a trajetória fixada.
 
-O exemplo executa 10 usuários, mantém a carga por 5 minutos e tenta iniciar uma ação por segundo para cada usuário. A taxa de subida não é informada: ela é sempre `usuários / 4`, de modo que a população completa seja criada em cerca de quatro segundos. O teste é executado em modo headless e termina automaticamente.
+A carga não é constante: o nível muda a cada 20 s e o aquecimento ocorre no nominal.
+
+A taxa de subida não é informada: é sempre `usuários / 4`, de modo que a população completa seja criada em cerca de quatro segundos. O teste roda em modo headless e termina automaticamente.
 
 ## Workload
 

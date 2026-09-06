@@ -11,23 +11,25 @@ import pandas as pd
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from machineLearning.configuration import (
-    LOOKBACK_WINDOWS,
-    TARGET_COLUMNS,
-    WINDOW_SECONDS,
-)
+from machineLearning.configuration import TARGET_COLUMNS
 
+# Dataset groups included in the comparison table.
 GROUPS = ("regular_test", "generalization", "extrapolation")
-LOOKBACKS = tuple(lookback * WINDOW_SECONDS for lookback in LOOKBACK_WINDOWS)
+
+# Human-readable labels used for target columns in the table.
 LABELS = {
-    "cpu_usage_percent_avg_t_plus_1": "CPU",
-    "memory_usage_bytes_avg_t_plus_1": "Memory",
-    "response_time_avg_ms_t_plus_1": "Response",
-    "response_time_p95_ms_t_plus_1": "Response P95",
-    "throughput_rps_t_plus_1": "Throughput",
+    "response_time_avg_ms": "Response",
+    "response_time_p95_ms": "Response P95",
+    "throughput_rps": "Throughput",
+    "cpu_usage_percent_avg": "CPU",
+    "memory_usage_bytes_avg": "Memory",
 }
-SORT_COLUMNS = ["mae", "rmse", "r2", "model", "lookback_seconds"]
-SORT_ASCENDING = [True, True, False, True, True]
+
+# Metric columns used to rank models in the comparison table.
+SORT_COLUMNS = ["mae", "rmse", "r2", "model"]
+
+# Whether each ranking column is sorted in ascending order.
+SORT_ASCENDING = [True, True, False, True]
 
 
 class TableError(Exception):
@@ -61,8 +63,8 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
             columns=[
                 "model",
                 "dataset_group",
-                "lookback_seconds",
                 "sample_count",
+                "cell_count",
                 "target",
                 "mae",
                 "rmse",
@@ -72,7 +74,7 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
     frames = []
     for target in TARGET_COLUMNS:
         frame = completed[
-            ["model", "dataset_group", "lookback_seconds", "sample_count"]
+            ["model", "dataset_group", "sample_count", "cell_count"]
         ].copy()
         frame["target"] = target
         for metric in ("mae", "rmse", "r2"):
@@ -81,34 +83,23 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def ranking(
-    long_format: pd.DataFrame,
-    dataset_group: str,
-    target: str,
-    lookback_seconds: int | None = None,
-) -> pd.DataFrame:
+def ranking(long_format: pd.DataFrame, dataset_group: str, target: str) -> pd.DataFrame:
     """Rank models by their aggregate evaluation metric.
 
     :param long_format: Long format used by the operation.
     :param dataset_group: Dataset group used by the operation.
     :param target: Target metric name.
-    :param lookback_seconds: Duration in seconds for the lookback.
     :return: pd.DataFrame produced by the operation.
     """
     selection = long_format[
         (long_format["dataset_group"] == dataset_group)
         & (long_format["target"] == target)
     ]
-    if lookback_seconds is not None:
-        selection = selection[selection["lookback_seconds"] == lookback_seconds]
     ordered = selection.sort_values(
         SORT_COLUMNS, ascending=SORT_ASCENDING, kind="mergesort"
     ).reset_index(drop=True)
     ordered.insert(0, "rank", range(1, len(ordered) + 1))
-    columns = ["rank", "model"]
-    if lookback_seconds is None:
-        columns.append("lookback_seconds")
-    return ordered[columns + ["mae", "rmse", "r2", "sample_count"]]
+    return ordered[["rank", "model", "mae", "rmse", "r2", "sample_count", "cell_count"]]
 
 
 def build(long_format: pd.DataFrame) -> str:
@@ -120,12 +111,8 @@ def build(long_format: pd.DataFrame) -> str:
     blocks = []
     for target in TARGET_COLUMNS:
         for dataset_group in GROUPS:
-            for lookback in LOOKBACKS:
-                frame = ranking(long_format, dataset_group, target, lookback)
-                title = f"{LABELS[target]} - {dataset_group} - lookback {lookback}s"
-                blocks.append(f"{title}\n{frame.to_string(index=False)}")
             frame = ranking(long_format, dataset_group, target)
-            title = f"{LABELS[target]} - {dataset_group} - all lookbacks"
+            title = f"{LABELS[target]} - {dataset_group}"
             blocks.append(f"{title}\n{frame.to_string(index=False)}")
     return "\n\n".join(blocks) + "\n"
 

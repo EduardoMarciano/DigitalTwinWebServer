@@ -7,13 +7,13 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.data import WindowDataset
+from machineLearning.data import SteadyStateDataset
 from machineLearning.models.svr import SVRModel
 
 
 class TestSVRModel:
     def test_trains_and_predicts_all_targets(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory("regular")
         model = SVRModel(c=2.0, epsilon=0.05)
@@ -33,31 +33,19 @@ class TestSVRModel:
         )
         assert predictions[:, 1].mean() > 100.0
         assert parameters["target_names"] == [
-            "cpu_usage_percent_avg_t_plus_1",
-            "memory_usage_bytes_avg_t_plus_1",
-            "response_time_avg_ms_t_plus_1",
-            "response_time_p95_ms_t_plus_1",
-            "throughput_rps_t_plus_1",
+            "response_time_avg_ms",
+            "response_time_p95_ms",
+            "throughput_rps",
+            "cpu_usage_percent_avg",
+            "memory_usage_bytes_avg",
         ]
         assert len(parameters["support_vector_counts"]) == 5
 
     def test_prediction_requires_training(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         with pytest.raises(RuntimeError):
             SVRModel().predict(regression_dataset_factory().prediction_input())
-
-    def test_rejects_a_different_prediction_lookback(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
-    ) -> None:
-        dataset = regression_dataset_factory()
-        model = SVRModel()
-        model.train(dataset)
-        prediction_input = dataset.prediction_input()
-        object.__setattr__(prediction_input, "lookback_windows", 1)
-
-        with pytest.raises(ValueError, match="lookback"):
-            model.predict(prediction_input)
 
     @pytest.mark.parametrize(
         ("arguments", "message"),

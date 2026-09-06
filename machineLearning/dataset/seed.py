@@ -11,6 +11,7 @@ from utils.constants import (
     REGULAR_SCENARIO_ORDER,
 )
 
+# Canonical scenario order used when materializing each dataset group.
 SCENARIO_ORDER_BY_GROUP = {
     "regular": REGULAR_SCENARIO_ORDER,
     "generalization": GENERALIZATION_SCENARIO_ORDER,
@@ -39,7 +40,7 @@ def scenario_order(group: str, combine_external: bool = False) -> tuple[str, ...
 def order_dataset_rows(
     rows: Sequence[dict[str, Any]], group: str
 ) -> list[dict[str, Any]]:
-    """Keep runs indivisible and order them by scenario, execution, then window.
+    """Keep runs indivisible and order them by scenario, execution, band, interval.
 
     :param rows: Rows to transform or write.
     :param group: Dataset group name.
@@ -58,7 +59,7 @@ def order_dataset_rows(
         key=lambda row: (
             positions[str(row["scenario_id"])],
             int(row["execution_number"]),
-            str(row["run_id"]),
-            int(row["window_index"]),
+            int(row["nominal_users"]),
+            int(row["aggregation_interval_index"]),
         ),
     )

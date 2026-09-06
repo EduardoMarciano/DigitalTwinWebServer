@@ -1,4 +1,4 @@
-"""Load an aggregated CSV and create one temporal dataset per lookback."""
+"""Load an aggregated CSV and create one steady-state dataset per group."""
 
 from __future__ import annotations
 
@@ -11,17 +11,20 @@ import numpy as np
 import pandas as pd
 
 from machineLearning.configuration import (
-    CONTEXT_FEATURE_COLUMNS,
-    DATASET_SCHEMA_VERSION,
+    AGGREGATION_INTERVAL_SECONDS,
     DATASET_GROUPS,
+    DATASET_SCHEMA_VERSION,
+    FEATURE_COLUMNS,
     IDENTIFIER_COLUMNS,
-    LOOKBACK_WINDOWS,
-    STATE_FEATURE_COLUMNS,
+    LOAD_LEVEL_LABEL_COLUMNS,
     TARGET_COLUMNS,
-    TARGET_STATE_FEATURE_COLUMNS,
-    WINDOW_SECONDS,
 )
 from utils.constants import REGULAR_SPLITS
+
+# Regular dataset groups required before model training can proceed.
+REQUIRED_REGULAR_GROUPS = [
+    f"regular_{split}" for split in REGULAR_SPLITS if split != "validation"
+]
 
 
 class DatasetError(RuntimeError):
@@ -30,28 +33,17 @@ class DatasetError(RuntimeError):
 
 @dataclass(frozen=True)
 class PredictionInput:
-    lookback_windows: int
-    lookback_seconds: int
     identifiers: pd.DataFrame
-    static_features: np.ndarray
-    state_sequences: np.ndarray
+    features: np.ndarray
     group: str = "regular"
-    static_feature_names: tuple[str, ...] = tuple(CONTEXT_FEATURE_COLUMNS)
-    state_feature_names: tuple[str, ...] = tuple(STATE_FEATURE_COLUMNS)
+    feature_names: tuple[str, ...] = tuple(FEATURE_COLUMNS)
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
-    target_state_feature_names: tuple[str, ...] = tuple(TARGET_STATE_FEATURE_COLUMNS)
 
     def __post_init__(self) -> None:
-        if self.static_features.ndim == 2 and self.static_features.shape[1] != len(
-            self.static_feature_names
-        ):
-            raise ValueError("Static feature names must match the feature matrix")
-        if self.state_sequences.ndim == 3 and self.state_sequences.shape[2] != len(
-            self.state_feature_names
-        ):
-            raise ValueError("State feature names must match the sequence tensor")
-        if not set(self.target_state_feature_names).issubset(self.state_feature_names):
-            raise ValueError("Target state features must exist in state feature names")
+        if self.features.ndim != 2:
+            raise ValueError("Features must be a two-dimensional sample matrix")
+        if self.features.shape[1] != len(self.feature_names):
+            raise ValueError("Feature names must match the feature matrix")
 
     @property
     def sample_count(self) -> int:
@@ -62,34 +54,25 @@ class PredictionInput:
 
 
 @dataclass(frozen=True)
-class WindowDataset:
-    lookback_windows: int
-    lookback_seconds: int
+class SteadyStateDataset:
     identifiers: pd.DataFrame
-    static_features: np.ndarray
-    state_sequences: np.ndarray
+    features: np.ndarray
     targets: np.ndarray
     group: str = "regular"
-    static_feature_names: tuple[str, ...] = tuple(CONTEXT_FEATURE_COLUMNS)
-    state_feature_names: tuple[str, ...] = tuple(STATE_FEATURE_COLUMNS)
+    feature_names: tuple[str, ...] = tuple(FEATURE_COLUMNS)
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
-    target_state_feature_names: tuple[str, ...] = tuple(TARGET_STATE_FEATURE_COLUMNS)
 
     def __post_init__(self) -> None:
-        if self.static_features.ndim == 2 and self.static_features.shape[1] != len(
-            self.static_feature_names
-        ):
-            raise ValueError("Static feature names must match the feature matrix")
-        if self.state_sequences.ndim == 3 and self.state_sequences.shape[2] != len(
-            self.state_feature_names
-        ):
-            raise ValueError("State feature names must match the sequence tensor")
-        if self.targets.ndim == 2 and self.targets.shape[1] != len(self.target_names):
+        if self.features.ndim != 2:
+            raise ValueError("Features must be a two-dimensional sample matrix")
+        if self.features.shape[1] != len(self.feature_names):
+            raise ValueError("Feature names must match the feature matrix")
+        if self.targets.ndim != 2:
+            raise ValueError("Targets must be a two-dimensional sample matrix")
+        if self.targets.shape[1] != len(self.target_names):
             raise ValueError("Target names must match the target matrix")
-        if len(self.target_names) != len(self.target_state_feature_names):
-            raise ValueError("Targets must map one-to-one to target state features")
-        if not set(self.target_state_feature_names).issubset(self.state_feature_names):
-            raise ValueError("Target state features must exist in state feature names")
+        if self.features.shape[0] != self.targets.shape[0]:
+            raise ValueError("Features and targets must contain the same sample count")
 
     @property
     def sample_count(self) -> int:
@@ -98,6 +81,14 @@ class WindowDataset:
         """
         return len(self.identifiers)
 
+    @property
+    def cell_count(self) -> int:
+        """Return the number of distinct configuration and load combinations.
+
+        :return: int produced by the operation.
+        """
+        return len(np.unique(self.features, axis=0)) if self.sample_count else 0
+
     def prediction_input(self) -> PredictionInput:
         """Return the features-only object accepted by model prediction methods.
 
@@ -105,15 +96,10 @@ class WindowDataset:
         """
         return PredictionInput(
             group=self.group,
-            lookback_windows=self.lookback_windows,
-            lookback_seconds=self.lookback_seconds,
             identifiers=self.identifiers,
-            static_features=self.static_features,
-            state_sequences=self.state_sequences,
-            static_feature_names=self.static_feature_names,
-            state_feature_names=self.state_feature_names,
+            features=self.features,
+            feature_names=self.feature_names,
             target_names=self.target_names,
-            target_state_feature_names=self.target_state_feature_names,
         )
 
 
@@ -126,6 +112,31 @@ def require_prediction_input(dataset: object) -> PredictionInput:
     if not isinstance(dataset, PredictionInput):
         raise TypeError("predict() requires a targets-free PredictionInput")
     return dataset
+
+
+def require_features(
+    dataset: PredictionInput | SteadyStateDataset,
+    model_name: str,
+    expected_names: list[str] | None = None,
+):
+    """Return the feature matrix after checking its shape and column order.
+
+    :param dataset: Dataset used by the model.
+    :param model_name: Model name used by the operation.
+    :param expected_names: Feature names recorded when the model was trained.
+    :return: np.ndarray produced by the operation.
+    """
+    if dataset.features.ndim != 2:
+        raise ValueError(f"{model_name} requires a two-dimensional feature matrix")
+    if dataset.features.shape[0] != dataset.sample_count:
+        raise ValueError(f"{model_name} features must match the sample count")
+    if expected_names is not None and list(dataset.feature_names) != list(
+        expected_names
+    ):
+        raise ValueError(
+            f"{model_name} prediction features must match the training features"
+        )
+    return dataset.features
 
 
 def _read_source_dataset(
@@ -162,8 +173,12 @@ def _read_source_dataset(
         )
     if manifest.get("schema_version") != DATASET_SCHEMA_VERSION:
         raise DatasetError(f"Dataset must use schema version {DATASET_SCHEMA_VERSION}")
-    if manifest.get("window_seconds") != WINDOW_SECONDS:
-        raise DatasetError(f"Dataset must use {WINDOW_SECONDS}-second windows")
+    if manifest.get("formulation") != "steady_state":
+        raise DatasetError("Dataset must use the steady-state formulation")
+    if manifest.get("aggregation_interval_seconds") != AGGREGATION_INTERVAL_SECONDS:
+        raise DatasetError(
+            f"Dataset must use {AGGREGATION_INTERVAL_SECONDS}-second intervals"
+        )
     datasets = manifest.get("datasets")
     dataset_metadata = datasets.get(group) if isinstance(datasets, dict) else None
     if not isinstance(dataset_metadata, dict):
@@ -172,12 +187,16 @@ def _read_source_dataset(
         raise DatasetError(f"Manifest dataset_file does not match {group}.csv")
     if dataset_metadata.get("row_count") != len(frame):
         raise DatasetError(f"Manifest row_count does not match {group}.csv")
+    for key, expected in (
+        ("features", FEATURE_COLUMNS),
+        ("targets", TARGET_COLUMNS),
+        ("labels", LOAD_LEVEL_LABEL_COLUMNS),
+    ):
+        if manifest.get(key) != expected:
+            raise DatasetError(f"Manifest {key} do not match the expected columns")
 
     required_columns = set(
-        IDENTIFIER_COLUMNS
-        + CONTEXT_FEATURE_COLUMNS
-        + STATE_FEATURE_COLUMNS
-        + TARGET_COLUMNS
+        IDENTIFIER_COLUMNS + LOAD_LEVEL_LABEL_COLUMNS + FEATURE_COLUMNS + TARGET_COLUMNS
     )
     missing_columns = sorted(required_columns.difference(frame.columns))
     if missing_columns:
@@ -186,74 +205,81 @@ def _read_source_dataset(
         raise DatasetError(f"The {group} dataset contains no rows")
     if frame[list(required_columns)].isnull().any().any():
         raise DatasetError("Dataset contains null values in required columns")
-    if frame.duplicated(["run_id", "window_index"]).any():
-        raise DatasetError("Dataset contains duplicate run_id/window_index pairs")
+    if frame.duplicated(["run_id", "aggregation_interval_index"]).any():
+        raise DatasetError(
+            "Dataset contains duplicate run_id/aggregation_interval_index pairs"
+        )
+    if set(frame["dataset_group"].astype(str)) != {group}:
+        raise DatasetError(f"The {group} dataset carries a different dataset_group")
+    cells = len(frame[FEATURE_COLUMNS].drop_duplicates())
+    if dataset_metadata.get("cell_count") != cells:
+        raise DatasetError(f"Manifest cell_count does not match {group}.csv")
+    executions = list(dict.fromkeys(frame["run_id"].astype(str)))
+    if dataset_metadata.get("included_executions") != executions:
+        raise DatasetError(f"Manifest included_executions does not match {group}.csv")
     return frame
 
 
-def _create_window_dataset(
-    frame: pd.DataFrame, lookback_windows: int, group: str = "regular"
-) -> WindowDataset:
-    """
+def create_dataset(frame: pd.DataFrame, group: str = "regular") -> SteadyStateDataset:
+    """Build the feature and target matrices of one dataset group.
+
     :param frame: Input pandas DataFrame.
-    :param lookback_windows: Number of lookback windows.
     :param group: Dataset group name.
-    :return: WindowDataset produced by the operation.
+    :return: SteadyStateDataset produced by the operation.
     """
-    identifiers: list[dict[str, Any]] = []
-    static_features: list[list[float]] = []
-    state_sequences: list[list[list[float]]] = []
-    targets: list[list[float]] = []
-
-    for _, run_frame in frame.groupby("run_id", sort=False):
-        ordered = run_frame.sort_values("window_index", kind="stable").reset_index(
-            drop=True
-        )
-        indices = ordered["window_index"].astype(int).tolist()
-        for position in range(lookback_windows - 1, len(ordered)):
-            first_position = position - lookback_windows + 1
-            observed_indices = indices[first_position : position + 1]
-            expected_indices = list(
-                range(indices[first_position], indices[position] + 1)
-            )
-            if observed_indices != expected_indices:
-                continue
-
-            current = ordered.iloc[position]
-            history = ordered.iloc[first_position : position + 1]
-            identifiers.append(
-                {column: current[column] for column in IDENTIFIER_COLUMNS}
-            )
-            static_features.append(
-                [float(current[column]) for column in CONTEXT_FEATURE_COLUMNS]
-            )
-            state_sequences.append(
-                history[STATE_FEATURE_COLUMNS].astype(float).to_numpy().tolist()
-            )
-            targets.append([float(current[column]) for column in TARGET_COLUMNS])
-
-    return WindowDataset(
+    return SteadyStateDataset(
         group=group,
-        lookback_windows=lookback_windows,
-        lookback_seconds=lookback_windows * WINDOW_SECONDS,
-        identifiers=pd.DataFrame(identifiers, columns=IDENTIFIER_COLUMNS),
-        static_features=np.asarray(static_features, dtype=float).reshape(
-            -1, len(CONTEXT_FEATURE_COLUMNS)
-        ),
-        state_sequences=np.asarray(state_sequences, dtype=float).reshape(
-            -1, lookback_windows, len(STATE_FEATURE_COLUMNS)
-        ),
-        targets=np.asarray(targets, dtype=float).reshape(-1, len(TARGET_COLUMNS)),
+        identifiers=frame[IDENTIFIER_COLUMNS].reset_index(drop=True),
+        features=frame[FEATURE_COLUMNS].astype(float).to_numpy(),
+        targets=frame[TARGET_COLUMNS].astype(float).to_numpy(),
     )
 
 
-def load_window_datasets(
-    repository_directory: Path, experiment_id: str
-) -> dict[str, list[WindowDataset]]:
+def _require_run_integrity(frame: pd.DataFrame) -> dict[tuple[str, int, int], str]:
+    """Reject a regular group whose runs disagree with their own identifiers.
+
+    :param frame: Input pandas DataFrame.
+    :return: dict[tuple[str, int, int], str] produced by the operation.
     """
+    runs: dict[tuple[str, int, int], str] = {}
+    for run_id, run_frame in frame.groupby("run_id", sort=False):
+        scenarios = run_frame["scenario_id"].astype(str).unique().tolist()
+        executions = run_frame["execution_number"].astype(int).unique().tolist()
+        bands = run_frame["nominal_users"].astype(int).unique().tolist()
+        if len(scenarios) != 1 or len(executions) != 1 or len(bands) != 1:
+            raise DatasetError(
+                f"Run {run_id} has inconsistent scenario, execution, or band metadata"
+            )
+        key = (scenarios[0], executions[0], bands[0])
+        previous_run = runs.setdefault(key, str(run_id))
+        if previous_run != str(run_id):
+            raise DatasetError(f"Duplicate regular scenario execution: {key}")
+    return runs
+
+
+def _require_disjoint_cells(frames: dict[str, pd.DataFrame]) -> None:
+    """Reject a dataset whose groups measure the same configuration and load.
+
+    :param frames: Source frame of each available dataset group.
+    """
+    group_by_cell: dict[tuple[Any, ...], str] = {}
+    for group, frame in frames.items():
+        for cell in frame[FEATURE_COLUMNS].drop_duplicates().itertuples(index=False):
+            previous_group = group_by_cell.setdefault(tuple(cell), group)
+            if previous_group != group:
+                raise DatasetError(
+                    f"Cell {tuple(cell)} appears in both {previous_group} and {group}"
+                )
+
+
+def load_datasets(
+    repository_directory: Path, experiment_id: str
+) -> dict[str, SteadyStateDataset]:
+    """Load every materialized dataset group of an experiment.
+
     :param repository_directory: Repository root directory.
     :param experiment_id: Experiment identifier.
-    :return: dict[str, list[WindowDataset]] produced by the operation.
+    :return: dict[str, SteadyStateDataset] produced by the operation.
     """
     manifest_path = (
         repository_directory
@@ -271,69 +297,40 @@ def load_window_datasets(
     datasets = manifest.get("datasets") if isinstance(manifest, dict) else None
     if not isinstance(datasets, dict):
         raise DatasetError("Dataset manifest must describe the available datasets")
-    if "regular" in datasets:
-        raise DatasetError(
-            "Legacy regular.csv is not supported; rebuild the dataset to materialize "
-            "regular_train.csv, regular_validation.csv, and regular_test.csv"
-        )
     available_groups = [group for group in DATASET_GROUPS if group in datasets]
     if not available_groups:
         raise DatasetError(f"Dataset manifest contains no datasets for {experiment_id}")
-    available_regular_groups = [
-        f"regular_{split}"
-        for split in REGULAR_SPLITS
-        if f"regular_{split}" in available_groups
+    regular_groups = [
+        group for group in available_groups if group.startswith("regular_")
     ]
-    expected_regular_groups = [f"regular_{split}" for split in REGULAR_SPLITS]
-    if available_regular_groups and available_regular_groups != expected_regular_groups:
-        missing = [
-            group
-            for group in expected_regular_groups
-            if group not in available_regular_groups
-        ]
+    missing = [
+        group
+        for group in REQUIRED_REGULAR_GROUPS
+        if regular_groups and group not in regular_groups
+    ]
+    if missing:
         raise DatasetError(
             f"Regular dataset has missing materialized splits: {', '.join(missing)}"
         )
 
-    loaded: dict[str, list[WindowDataset]] = {}
-    regular_run_sets: dict[str, set[str]] = {}
-    regular_scenario_executions: dict[tuple[str, int], str] = {}
-    for group in available_groups:
-        frame = _read_source_dataset(repository_directory, experiment_id, group)
+    frames = {
+        group: _read_source_dataset(repository_directory, experiment_id, group)
+        for group in available_groups
+    }
+    regular_runs: dict[str, set[str]] = {}
+    for group, frame in frames.items():
         if group.startswith("regular_"):
-            for run_id, run_frame in frame.groupby("run_id", sort=False):
-                scenarios = run_frame["scenario_id"].astype(str).unique().tolist()
-                executions = run_frame["execution_number"].astype(int).unique().tolist()
-                if len(scenarios) != 1 or len(executions) != 1:
-                    raise DatasetError(
-                        f"Run {run_id} has inconsistent scenario or execution metadata"
-                    )
-                key = (scenarios[0], executions[0])
-                previous_run = regular_scenario_executions.setdefault(key, str(run_id))
-                if previous_run != str(run_id):
-                    raise DatasetError(f"Duplicate regular scenario execution: {key}")
-            regular_run_sets[group] = set(frame["run_id"].astype(str))
-        loaded[group] = create_window_datasets(frame, group)
+            _require_run_integrity(frame)
+            regular_runs[group] = set(frame["run_id"].astype(str))
+    _require_disjoint_cells(frames)
 
-    regular_groups = list(regular_run_sets)
+    regular_groups = list(regular_runs)
     for left_index, left in enumerate(regular_groups):
         for right in regular_groups[left_index + 1 :]:
-            overlap = regular_run_sets[left] & regular_run_sets[right]
+            overlap = regular_runs[left] & regular_runs[right]
             if overlap:
                 raise DatasetError(
-                    f"Regular split leakage between {left} and {right}: {sorted(overlap)}"
+                    f"Regular split leakage between {left} and {right}: "
+                    f"{sorted(overlap)}"
                 )
-    return loaded
-
-
-def create_window_datasets(
-    frame: pd.DataFrame, group: str = "regular"
-) -> list[WindowDataset]:
-    """
-    :param frame: Input pandas DataFrame.
-    :param group: Dataset group name.
-    :return: list[WindowDataset] produced by the operation.
-    """
-    return [
-        _create_window_dataset(frame, lookback, group) for lookback in LOOKBACK_WINDOWS
-    ]
+    return {group: create_dataset(frame, group) for group, frame in frames.items()}

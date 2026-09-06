@@ -1,4 +1,4 @@
-"""Multitarget Random Forest model for next-state prediction."""
+"""Multitarget Random Forest model for steady-state prediction."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from sklearn.preprocessing import StandardScaler
 from machineLearning.configuration import RANDOM_SEED
 from machineLearning.data import (
     PredictionInput,
-    WindowDataset,
+    SteadyStateDataset,
+    require_features,
     require_prediction_input,
 )
-from machineLearning.features import flattened_features, temporal_feature_names
 
 
 class RandomForestModel:
@@ -46,11 +46,11 @@ class RandomForestModel:
             n_jobs=1,
         )
         self._target_scaler = StandardScaler()
-        self._lookback_windows: int | None = None
+        self._trained = False
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: WindowDataset) -> None:
+    def train(self, dataset: SteadyStateDataset) -> None:
         """Train the random-forest model on the supplied dataset.
 
         :param dataset: Dataset used by the model.
@@ -65,11 +65,9 @@ class RandomForestModel:
                 "Random Forest targets must be a two-dimensional sample matrix"
             )
         scaled_targets = self._target_scaler.fit_transform(dataset.targets)
-        self._regressor.fit(
-            flattened_features(dataset, "Random Forest"), scaled_targets
-        )
-        self._lookback_windows = dataset.lookback_windows
-        self._feature_names = temporal_feature_names(dataset)
+        self._regressor.fit(require_features(dataset, "Random Forest"), scaled_targets)
+        self._trained = True
+        self._feature_names = list(dataset.feature_names)
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
@@ -79,14 +77,12 @@ class RandomForestModel:
         :return: np.ndarray produced by the operation.
         """
         dataset = require_prediction_input(dataset)
-        if self._lookback_windows is None:
+        if not self._trained:
             raise RuntimeError("RandomForestModel must be trained before prediction")
-        if dataset.lookback_windows != self._lookback_windows:
-            raise ValueError("Random Forest prediction lookback must match training")
         if dataset.sample_count == 0:
             return np.empty((0, len(self._target_names)), dtype=float)
         scaled_predictions = self._regressor.predict(
-            flattened_features(dataset, "Random Forest")
+            require_features(dataset, "Random Forest", self._feature_names)
         )
         return np.asarray(
             self._target_scaler.inverse_transform(scaled_predictions), dtype=float
@@ -106,9 +102,9 @@ class RandomForestModel:
             "n_jobs": 1,
             "feature_scaling": "none",
             "target_scaling": "standard_scaler",
-            "fitted_parameters": self._lookback_windows is not None,
+            "fitted_parameters": self._trained,
         }
-        if self._lookback_windows is not None:
+        if self._trained:
             parameters.update(
                 {
                     "feature_names": self._feature_names,
@@ -125,7 +121,7 @@ class RandomForestModel:
 
         :param directory: Input or output directory.
         """
-        if self._lookback_windows is None:
+        if not self._trained:
             raise RuntimeError(
                 "RandomForestModel must be trained before it can be saved"
             )

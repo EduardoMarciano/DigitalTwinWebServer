@@ -7,17 +7,14 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.configuration import (
-    CONTEXT_FEATURE_COLUMNS,
-    STATE_FEATURE_COLUMNS,
-)
-from machineLearning.data import WindowDataset
+from machineLearning.configuration import FEATURE_COLUMNS
+from machineLearning.data import SteadyStateDataset
 from machineLearning.models.random_forest import RandomForestModel
 
 
 class TestRandomForestModel:
     def test_trains_and_predicts_all_targets(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory("regular")
         model = RandomForestModel(n_estimators=10)
@@ -36,12 +33,12 @@ class TestRandomForestModel:
             parameters["target_scaler_means"], dataset.targets.mean(axis=0)
         )
         assert predictions[:, 1].mean() > 100.0
-        feature_count = len(CONTEXT_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
+        feature_count = len(FEATURE_COLUMNS)
         assert len(parameters["feature_names"]) == feature_count
         assert len(parameters["feature_importances"]) == feature_count
 
     def test_is_reproducible_with_the_same_seed(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory("regular")
         first = RandomForestModel(n_estimators=10, random_state=312)
@@ -55,7 +52,7 @@ class TestRandomForestModel:
         )
 
     def test_prediction_requires_training(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         with pytest.raises(RuntimeError):
             RandomForestModel(n_estimators=10).predict(

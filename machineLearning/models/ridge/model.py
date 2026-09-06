@@ -1,4 +1,4 @@
-"""Multitarget Ridge regression model for next-state prediction."""
+"""Multitarget Ridge regression model for steady-state prediction."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ from sklearn.preprocessing import StandardScaler
 
 from machineLearning.data import (
     PredictionInput,
-    WindowDataset,
+    SteadyStateDataset,
+    require_features,
     require_prediction_input,
 )
-from machineLearning.features import flattened_features, temporal_feature_names
 
 
 class RidgeModel:
-    """Fit L2-regularized linear regressions to all next-state targets."""
+    """Fit L2-regularized linear regressions to all steady-state targets."""
 
     name = "ridge"
 
@@ -37,11 +37,11 @@ class RidgeModel:
             ]
         )
         self._target_scaler = StandardScaler()
-        self._lookback_windows: int | None = None
+        self._trained = False
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: WindowDataset) -> None:
+    def train(self, dataset: SteadyStateDataset) -> None:
         """Train the ridge model on the supplied dataset.
 
         :param dataset: Dataset used by the model.
@@ -53,11 +53,11 @@ class RidgeModel:
             or dataset.targets.shape[0] != dataset.sample_count
         ):
             raise ValueError("Ridge targets must be a two-dimensional sample matrix")
-        features = flattened_features(dataset, "Ridge")
+        features = require_features(dataset, "Ridge")
         scaled_targets = self._target_scaler.fit_transform(dataset.targets)
         self._pipeline.fit(features, scaled_targets)
-        self._lookback_windows = dataset.lookback_windows
-        self._feature_names = temporal_feature_names(dataset)
+        self._trained = True
+        self._feature_names = list(dataset.feature_names)
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
@@ -67,16 +67,12 @@ class RidgeModel:
         :return: np.ndarray produced by the operation.
         """
         dataset = require_prediction_input(dataset)
-        if self._lookback_windows is None:
+        if not self._trained:
             raise RuntimeError("RidgeModel must be trained before prediction")
-        if dataset.lookback_windows != self._lookback_windows:
-            raise ValueError(
-                "Ridge prediction lookback must match the training lookback"
-            )
         if dataset.sample_count == 0:
             return np.empty((0, len(self._target_names)), dtype=float)
         scaled_predictions = self._pipeline.predict(
-            flattened_features(dataset, "Ridge")
+            require_features(dataset, "Ridge", self._feature_names)
         )
         return np.asarray(
             self._target_scaler.inverse_transform(scaled_predictions), dtype=float
@@ -93,9 +89,9 @@ class RidgeModel:
             "fit_intercept": True,
             "feature_scaling": "standard_scaler",
             "target_scaling": "standard_scaler",
-            "fitted_parameters": self._lookback_windows is not None,
+            "fitted_parameters": self._trained,
         }
-        if self._lookback_windows is None:
+        if not self._trained:
             return parameters
         regressor = self._pipeline.named_steps["regressor"]
         parameters.update(
@@ -115,7 +111,7 @@ class RidgeModel:
 
         :param directory: Input or output directory.
         """
-        if self._lookback_windows is None:
+        if not self._trained:
             raise RuntimeError("RidgeModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
         joblib.dump(self, directory / "ridge.joblib", compress=3)

@@ -1,4 +1,4 @@
-"""Keras multi-target MLP model for next-state prediction."""
+"""Keras multi-target MLP model for steady-state prediction."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ os.environ.setdefault("TF_DETERMINISTIC_OPS", "1")
 os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
+import joblib
 import keras
 import numpy as np
 from sklearn.preprocessing import StandardScaler
@@ -18,10 +19,10 @@ from sklearn.preprocessing import StandardScaler
 from machineLearning.configuration import RANDOM_SEED
 from machineLearning.data import (
     PredictionInput,
-    WindowDataset,
+    SteadyStateDataset,
+    require_features,
     require_prediction_input,
 )
-from machineLearning.features import flattened_features, temporal_feature_names
 
 
 class MLPModel:
@@ -72,7 +73,7 @@ class MLPModel:
         self._feature_scaler = StandardScaler()
         self._target_scaler = StandardScaler()
         self._model: keras.Model | None = None
-        self._lookback_windows: int | None = None
+        self._trained = False
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
         self._epochs_ran = 0
@@ -96,8 +97,8 @@ class MLPModel:
             values = keras.layers.Dense(
                 units, activation=self.activation, name=f"hidden_{index}"
             )(values)
-        outputs = keras.layers.Dense(target_count, name="next_state")(values)
-        model = keras.Model(inputs=inputs, outputs=outputs, name="mlp_next_state")
+        outputs = keras.layers.Dense(target_count, name="steady_state")(values)
+        model = keras.Model(inputs=inputs, outputs=outputs, name="mlp_steady_state")
         model.compile(
             optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
             loss="mean_squared_error",
@@ -106,8 +107,8 @@ class MLPModel:
 
     def train(
         self,
-        dataset: WindowDataset,
-        validation_dataset: WindowDataset | None = None,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
     ) -> None:
         """Train the feed-forward model on the supplied dataset.
 
@@ -121,16 +122,14 @@ class MLPModel:
             or dataset.targets.shape[0] != dataset.sample_count
         ):
             raise ValueError("MLP targets must be a two-dimensional sample matrix")
-        features = flattened_features(dataset, "MLP")
+        features = require_features(dataset, "MLP")
         scaled_features = self._feature_scaler.fit_transform(features)
         scaled_targets = self._target_scaler.fit_transform(dataset.targets)
         validation_data: tuple[np.ndarray, np.ndarray] | None = None
         if validation_dataset is not None and validation_dataset.sample_count > 0:
-            if validation_dataset.lookback_windows != dataset.lookback_windows:
-                raise ValueError("MLP validation lookback must match training")
             validation_data = (
                 self._feature_scaler.transform(
-                    flattened_features(validation_dataset, "MLP validation")
+                    require_features(validation_dataset, "MLP validation")
                 ),
                 self._target_scaler.transform(validation_dataset.targets),
             )
@@ -161,8 +160,8 @@ class MLPModel:
         self._best_epoch = int(early_stopping.best_epoch) + 1
         self._best_monitored_loss = float(early_stopping.best)
         self._stopped_early = self._epochs_ran < self.epochs
-        self._lookback_windows = dataset.lookback_windows
-        self._feature_names = temporal_feature_names(dataset)
+        self._trained = True
+        self._feature_names = list(dataset.feature_names)
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
@@ -172,14 +171,12 @@ class MLPModel:
         :return: np.ndarray produced by the operation.
         """
         dataset = require_prediction_input(dataset)
-        if self._model is None or self._lookback_windows is None:
+        if self._model is None or not self._trained:
             raise RuntimeError("MLPModel must be trained before prediction")
-        if dataset.lookback_windows != self._lookback_windows:
-            raise ValueError("MLP prediction lookback must match training")
         if dataset.sample_count == 0:
             return np.empty((0, len(self._target_names)), dtype=float)
         scaled_features = self._feature_scaler.transform(
-            flattened_features(dataset, "MLP")
+            require_features(dataset, "MLP", self._feature_names)
         )
         scaled_predictions = self._model.predict(scaled_features, verbose=0)
         return np.asarray(
@@ -187,23 +184,33 @@ class MLPModel:
         )
 
     def save_model(self, directory: Path) -> None:
-        """Save the trained model to the target directory.
+        """Save the network and the state needed to reproduce its predictions.
 
         :param directory: Input or output directory.
         """
-        if self._model is None or self._lookback_windows is None:
+        if self._model is None or not self._trained:
             raise RuntimeError("MLPModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
         self._model.save(directory / "mlp.keras")
+        network = self._model
+        self._model = None
+        try:
+            joblib.dump(self, directory / "mlp.joblib", compress=3)
+        finally:
+            self._model = network
 
     @classmethod
-    def load_model(cls, directory: Path) -> keras.Model:
+    def load_model(cls, directory: Path) -> MLPModel:
         """Load a trained model from the target directory.
 
         :param directory: Input or output directory.
-        :return: keras.Model produced by the operation.
+        :return: MLPModel produced by the operation.
         """
-        return keras.models.load_model(directory / "mlp.keras")
+        model = joblib.load(directory / "mlp.joblib")
+        if not isinstance(model, cls):
+            raise ValueError("Artifact does not contain an MLPModel")
+        model._model = keras.models.load_model(directory / "mlp.keras")
+        return model
 
     def parameters(self) -> dict[str, object]:
         """Return the model configuration parameters.

@@ -17,7 +17,7 @@ from utils.constants import (
 )
 from utils.functions import Utils
 
-# Frozen trajectory file this program writes and verifies.
+# Path of the frozen trajectory file generated and verified by this program.
 TRAJECTORY_FILE = Path(__file__).resolve().parent / "load_trajectories.json"
 
 # Pull of the AR(1) process towards the nominal load on each step.

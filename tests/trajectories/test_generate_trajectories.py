@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+
+import pytest
 
 from trajectories import generate_trajectories
 from trajectories.generate_trajectories import LOAD_TRAJECTORIES_PER_BAND
@@ -71,3 +74,99 @@ class TestFrozenTrajectories:
                 assert len(set(levels)) == len(levels)
                 union |= set(levels)
             assert len(union) == band["distinct_levels"]
+
+
+class TestPackDisjoint:
+    def test_selects_mutually_disjoint_trajectories(self) -> None:
+        candidates = [(seed, frozenset({seed, seed + 100})) for seed in range(20)]
+
+        selected = generate_trajectories.pack_disjoint(candidates, 5, seed=1)
+
+        assert len(selected) == 5
+        assert selected == sorted(selected)
+        levels = [dict(candidates)[seed] for seed in selected]
+        assert len(set().union(*levels)) == sum(len(item) for item in levels)
+
+    def test_returns_nothing_when_the_band_cannot_be_packed(self) -> None:
+        candidates = [(seed, frozenset({1, 2})) for seed in range(5)]
+
+        assert generate_trajectories.pack_disjoint(candidates, 2, seed=1) == []
+
+
+class TestBandCandidates:
+    def test_keeps_only_seeds_that_visit_every_level_once(self, monkeypatch) -> None:
+        monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 200)
+
+        candidates = generate_trajectories.band_candidates(550, 10)
+
+        assert candidates
+        for seed, levels in candidates:
+            assert len(levels) == 10
+            drawn = generate_trajectories.load_trajectory(
+                550, seed=seed, level_count=10
+            )
+            assert frozenset(drawn) == levels
+
+
+class TestBuild:
+    def test_assembles_one_band_with_disjoint_and_held_out_trajectories(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 4_000)
+        monkeypatch.setattr(generate_trajectories, "LOAD_TRAJECTORIES_PER_BAND", 3)
+        monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (550,))
+
+        document = generate_trajectories.build()
+
+        band = document["bands"]["550"]
+        assert list(document["bands"]) == ["550"]
+        assert document["trajectories_per_band"] == 3
+        assert (band["lowest_users"], band["highest_users"]) == Utils.load_band(550)
+        assert list(band["levels"]) == ["1", "2", "3"]
+        drawn = [
+            level for trajectory in band["levels"].values() for level in trajectory
+        ]
+        assert len(set(drawn)) == len(drawn) == band["distinct_levels"]
+        assert band["held_out"]["seed"] not in set(band["seeds"].values())
+
+    def test_rejects_a_band_it_cannot_pack(self, monkeypatch) -> None:
+        monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 4_000)
+        monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (550,))
+        monkeypatch.setattr(
+            generate_trajectories, "pack_disjoint", lambda *arguments: []
+        )
+
+        with pytest.raises(SystemExit, match="No 8 disjoint trajectories"):
+            generate_trajectories.build()
+
+
+class TestMain:
+    def test_writes_the_frozen_document(self, monkeypatch, tmp_path, capsys) -> None:
+        target = tmp_path / "load_trajectories.json"
+        monkeypatch.setattr(generate_trajectories, "TRAJECTORY_FILE", target)
+        monkeypatch.setattr(generate_trajectories, "build", lambda: {"bands": {}})
+        monkeypatch.setattr(sys, "argv", ["generate_trajectories.py"])
+
+        assert generate_trajectories.main() == 0
+        assert json.loads(target.read_text()) == {"bands": {}}
+        assert f"Wrote {target}" in capsys.readouterr().out
+
+    def test_check_accepts_a_current_file(self, monkeypatch, tmp_path, capsys) -> None:
+        target = tmp_path / "load_trajectories.json"
+        target.write_text(json.dumps({"bands": {}}, indent=2) + "\n")
+        monkeypatch.setattr(generate_trajectories, "TRAJECTORY_FILE", target)
+        monkeypatch.setattr(generate_trajectories, "build", lambda: {"bands": {}})
+        monkeypatch.setattr(sys, "argv", ["generate_trajectories.py", "--check"])
+
+        assert generate_trajectories.main() == 0
+        assert "up to date" in capsys.readouterr().out
+
+    def test_check_rejects_a_stale_file(self, monkeypatch, tmp_path, capsys) -> None:
+        target = tmp_path / "load_trajectories.json"
+        target.write_text("{}\n")
+        monkeypatch.setattr(generate_trajectories, "TRAJECTORY_FILE", target)
+        monkeypatch.setattr(generate_trajectories, "build", lambda: {"bands": {}})
+        monkeypatch.setattr(sys, "argv", ["generate_trajectories.py", "--check"])
+
+        assert generate_trajectories.main() == 1
+        assert "out of date" in capsys.readouterr().err

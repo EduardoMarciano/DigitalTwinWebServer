@@ -6,7 +6,7 @@ import pytest
 from machineLearning.report import matrix
 
 
-def window(
+def aggregation_interval(
     run_id: str,
     scenario_id: str,
     cpu: float,
@@ -24,9 +24,9 @@ def window(
         "memory_limit_bytes": memory_mb * 1024 * 1024,
         "replicas": replicas,
         "cache_enabled": cache,
-        "throughput_rps_t": throughput,
-        "response_time_avg_ms_t": response,
-        "cpu_usage_percent_avg_t": cpu_percent,
+        "throughput_rps": throughput,
+        "response_time_avg_ms": response,
+        "cpu_usage_percent_avg": cpu_percent,
         "dataset_group": "regular_train",
     }
 
@@ -42,7 +42,9 @@ def frame() -> pd.DataFrame:
     ):
         for index in range(3):
             rows.append(
-                window(run, scenario, cpu, 1024, 1, cache, throughput, 10.0, 50.0)
+                aggregation_interval(
+                    run, scenario, cpu, 1024, 1, cache, throughput, 10.0, 50.0
+                )
             )
     return pd.DataFrame(rows)
 
@@ -50,7 +52,9 @@ def frame() -> pd.DataFrame:
 class TestMatrixReport:
     def test_derives_cpu_per_request_from_the_deployment_total(self) -> None:
         derived = matrix.with_derived_columns(
-            pd.DataFrame([window("r", "s", 2.0, 1024, 3, True, 1000.0, 5.0, 50.0)])
+            pd.DataFrame(
+                [aggregation_interval("r", "s", 2.0, 1024, 3, True, 1000.0, 5.0, 50.0)]
+            )
         )
 
         # 50% de 2 cores em 3 replicas = 3 cores para 1000 req/s = 3 ms por requisicao.
@@ -58,7 +62,9 @@ class TestMatrixReport:
 
     def test_leaves_cpu_per_request_undefined_without_throughput(self) -> None:
         derived = matrix.with_derived_columns(
-            pd.DataFrame([window("r", "s", 1.0, 512, 1, True, 0.0, 5.0, 50.0)])
+            pd.DataFrame(
+                [aggregation_interval("r", "s", 1.0, 512, 1, True, 0.0, 5.0, 50.0)]
+            )
         )
 
         assert derived["cpu_per_request_ms"].isna().all()
@@ -66,15 +72,15 @@ class TestMatrixReport:
     def test_reports_only_the_indices_the_dataset_carries(self, frame) -> None:
         names = [name for name, _, _ in matrix.available_indices(frame)]
 
-        assert "response_time_p95_ms_t" not in names
-        assert "throughput_rps_t" in names
+        assert "response_time_p95_ms" not in names
+        assert "throughput_rps" in names
 
     def test_includes_p95_when_the_dataset_carries_it(self, frame) -> None:
-        frame = frame.assign(response_time_p95_ms_t=20.0)
+        frame = frame.assign(response_time_p95_ms=20.0)
 
         names = [name for name, _, _ in matrix.available_indices(frame)]
 
-        assert "response_time_p95_ms_t" in names
+        assert "response_time_p95_ms" in names
 
     def test_isolates_a_factor_only_on_pairs_that_share_the_others(self, frame) -> None:
         report = matrix.build(frame)
@@ -85,8 +91,10 @@ class TestMatrixReport:
 
     def test_reports_transitions_without_pairs_instead_of_estimating_them(self) -> None:
         rows = [
-            window("run_a", "r_01", 1.0, 512, 1, True, 500.0, 10.0, 50.0),
-            window("run_b", "r_02", 2.0, 1024, 2, False, 900.0, 5.0, 50.0),
+            aggregation_interval("run_a", "r_01", 1.0, 512, 1, True, 500.0, 10.0, 50.0),
+            aggregation_interval(
+                "run_b", "r_02", 2.0, 1024, 2, False, 900.0, 5.0, 50.0
+            ),
         ]
 
         report = matrix.build(pd.DataFrame(rows))
@@ -101,9 +109,9 @@ class TestMatrixReport:
     def test_rejects_a_dataset_without_any_index(self, frame) -> None:
         without_indices = frame.drop(
             columns=[
-                "throughput_rps_t",
-                "response_time_avg_ms_t",
-                "cpu_usage_percent_avg_t",
+                "throughput_rps",
+                "response_time_avg_ms",
+                "cpu_usage_percent_avg",
             ]
         )
 
@@ -111,7 +119,7 @@ class TestMatrixReport:
             matrix.build(without_indices)
 
     def test_reports_saturation_only_when_throughput_was_collected(self, frame) -> None:
-        report = matrix.build(frame.drop(columns=["throughput_rps_t"]))
+        report = matrix.build(frame.drop(columns=["throughput_rps"]))
 
         assert "saturation cannot be reported" in report
 

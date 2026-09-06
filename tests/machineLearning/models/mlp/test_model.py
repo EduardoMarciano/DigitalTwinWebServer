@@ -7,13 +7,13 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.data import WindowDataset
+from machineLearning.data import SteadyStateDataset
 from machineLearning.models.mlp import MLPModel
 
 
 class TestMLPModel:
     def test_trains_and_predicts_all_targets(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory("regular")
         model = MLPModel(hidden_layer_sizes=(8,), epochs=10, batch_size=4)
@@ -31,7 +31,7 @@ class TestMLPModel:
         assert parameters["trainable_parameters"] > 0
 
     def test_is_reproducible_with_the_same_seed(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory()
         first = MLPModel(hidden_layer_sizes=(4,), epochs=5)
@@ -44,13 +44,13 @@ class TestMLPModel:
         )
 
     def test_prediction_requires_training(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         with pytest.raises(RuntimeError):
             MLPModel().predict(regression_dataset_factory().prediction_input())
 
     def test_uses_regular_validation_for_early_stopping(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         training = regression_dataset_factory("regular_train")
         validation = regression_dataset_factory("regular_validation")

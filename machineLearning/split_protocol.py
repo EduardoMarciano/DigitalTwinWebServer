@@ -9,6 +9,7 @@ from utils.constants import (
     REGULAR_SPLIT_SEQUENCE,
 )
 
+# Accepted syntax for regular scenario identifiers in the split protocol.
 REGULAR_SCENARIO_PATTERN = re.compile(r"^r_(?P<number>[0-9]{2})$")
 
 

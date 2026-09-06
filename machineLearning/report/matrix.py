@@ -12,7 +12,7 @@ import pandas as pd
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from machineLearning.configuration import WINDOW_SECONDS
+from machineLearning.configuration import AGGREGATION_INTERVAL_SECONDS
 
 # Dataset files that together cover the complete factor space.
 SPLITS = (
@@ -25,6 +25,8 @@ SPLITS = (
 
 # Scenario factors, in the order they are reported.
 FACTORS = ("cpu_limit_cores", "memory_limit_bytes", "replicas", "cache_enabled")
+
+# Display labels corresponding to the reported scenario factors.
 FACTOR_LABELS = {
     "cpu_limit_cores": "CPU",
     "memory_limit_bytes": "Memory (MB)",
@@ -34,9 +36,9 @@ FACTOR_LABELS = {
 
 # Performance indices. The flag states whether a higher value is better.
 INDICES = (
-    ("throughput_rps_t", "Throughput (req/s)", True),
-    ("response_time_avg_ms_t", "Response avg (ms)", False),
-    ("response_time_p95_ms_t", "Response p95 (ms)", False),
+    ("throughput_rps", "Throughput (req/s)", True),
+    ("response_time_avg_ms", "Response avg (ms)", False),
+    ("response_time_p95_ms", "Response p95 (ms)", False),
     ("cpu_per_request_ms", "CPU per request (ms)", False),
 )
 
@@ -95,27 +97,27 @@ def with_derived_columns(frame: pd.DataFrame) -> pd.DataFrame:
     """
     frame = frame.copy()
     required = {
-        "cpu_usage_percent_avg_t",
+        "cpu_usage_percent_avg",
         "cpu_limit_cores",
         "replicas",
-        "throughput_rps_t",
+        "throughput_rps",
     }
     if not required.issubset(frame.columns):
         return frame
     cores = (
-        frame["cpu_usage_percent_avg_t"]
+        frame["cpu_usage_percent_avg"]
         / 100
         * frame["cpu_limit_cores"]
         * frame["replicas"]
     )
-    frame["cpu_per_request_ms"] = (cores / frame["throughput_rps_t"] * 1000).where(
-        frame["throughput_rps_t"] > 0
+    frame["cpu_per_request_ms"] = (cores / frame["throughput_rps"] * 1000).where(
+        frame["throughput_rps"] > 0
     )
     return frame
 
 
 def per_run(frame: pd.DataFrame, indices) -> pd.DataFrame:
-    """Reduce the windows of each execution to one row.
+    """Reduce the aggregation intervals of each execution to one row.
 
     :param frame: Dataset frame with the derived columns.
     :param indices: Index definitions to aggregate.
@@ -312,9 +314,9 @@ def saturation(configurations: pd.DataFrame) -> str:
     :param configurations: One row per configuration.
     :return: str produced by the operation.
     """
-    if "throughput_rps_t" not in configurations.columns:
+    if "throughput_rps" not in configurations.columns:
         return "Throughput was not collected, so saturation cannot be reported."
-    throughput = configurations["throughput_rps_t"]
+    throughput = configurations["throughput_rps"]
     ceiling = throughput.max()
     following = throughput >= ceiling * SATURATION_THRESHOLD
     lines = [
@@ -342,7 +344,8 @@ def build(frame: pd.DataFrame) -> str:
     groups = ", ".join(sorted(frame["dataset_group"].unique()))
     header = (
         "Factor space characterisation of the collected system.\n"
-        f"Aggregated from {WINDOW_SECONDS}s windows, median within each execution "
+        f"Aggregated from {AGGREGATION_INTERVAL_SECONDS}s aggregation intervals, "
+        "median within each execution "
         "and then across the executions of a configuration.\n"
         f"Covers every split ({groups}) because pairs that isolate a factor may "
         "fall on opposite sides of the split protocol.\n"

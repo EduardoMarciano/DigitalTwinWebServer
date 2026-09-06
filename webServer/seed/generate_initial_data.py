@@ -8,6 +8,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+# Repository root used to locate the generated seed-data output directory.
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_DIRECTORY))
 
@@ -22,10 +23,14 @@ from utils.constants import (  # noqa: E402
 )
 from utils.functions import Utils  # noqa: E402
 
+# Total number of initial articles derived from the author distribution.
 ARTICLE_COUNT = INITIAL_AUTHOR_COUNT * INITIAL_ARTICLES_PER_AUTHOR
+# Total number of initial comments derived from the article distribution.
 COMMENT_COUNT = ARTICLE_COUNT * INITIAL_COMMENTS_PER_ARTICLE
 
+# Fixed origin timestamp used to make generated rows reproducible.
 BASE_TIMESTAMP = datetime(2026, 1, 1)
+# Directory containing the versioned CSV files consumed by Liquibase.
 OUTPUT_DIRECTORY = (
     REPOSITORY_DIRECTORY
     / "webServer"

@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 
 from machineLearning.configuration import TARGET_COLUMNS
-from machineLearning.data import WindowDataset
+from machineLearning.data import SteadyStateDataset
 from utils.functions import Utils
 
 utc_now = Utils.utc_timestamp
@@ -62,7 +62,7 @@ def _metrics(
 
 def save_results(
     results_directory: Path,
-    dataset: WindowDataset,
+    dataset: SteadyStateDataset,
     model: Any,
     predictions: np.ndarray,
     duration_seconds: float,
@@ -81,19 +81,9 @@ def save_results(
             f"expected {dataset.targets.shape}"
         )
 
-    model_directory = (
-        results_directory
-        / "lookbacks"
-        / f"{dataset.lookback_seconds}_seconds"
-        / model.name
-    )
+    model_directory = results_directory / "models" / model.name
     model_directory.mkdir(parents=True, exist_ok=True)
-    parameters = {
-        **model.parameters(),
-        "lookback_windows": dataset.lookback_windows,
-        "lookback_seconds": dataset.lookback_seconds,
-    }
-    write_json(model_directory / "parameters.json", parameters)
+    write_json(model_directory / "parameters.json", model.parameters())
     evaluation_directory = model_directory / dataset.group
     evaluation_directory.mkdir(parents=True, exist_ok=False)
 
@@ -101,8 +91,6 @@ def save_results(
         summary = {
             "model": model.name,
             "dataset_group": dataset.group,
-            "lookback_windows": dataset.lookback_windows,
-            "lookback_seconds": dataset.lookback_seconds,
             "status": "insufficient_data",
             "sample_count": 0,
             "duration_seconds": duration_seconds,
@@ -123,16 +111,16 @@ def save_results(
         evaluation_directory / "metrics.json",
         {
             "sample_count": dataset.sample_count,
+            "cell_count": dataset.cell_count,
             "metrics_by_target": metrics,
         },
     )
     return {
         "model": model.name,
         "dataset_group": dataset.group,
-        "lookback_windows": dataset.lookback_windows,
-        "lookback_seconds": dataset.lookback_seconds,
         "status": "completed",
         "sample_count": dataset.sample_count,
+        "cell_count": dataset.cell_count,
         "duration_seconds": duration_seconds,
         "metrics_by_target": metrics,
     }
@@ -156,10 +144,9 @@ def save_experiment_summary(
         row = {
             "model": summary["model"],
             "dataset_group": summary["dataset_group"],
-            "lookback_windows": summary["lookback_windows"],
-            "lookback_seconds": summary["lookback_seconds"],
             "status": summary["status"],
             "sample_count": summary["sample_count"],
+            "cell_count": summary.get("cell_count"),
             "duration_seconds": summary["duration_seconds"],
         }
         metrics = summary.get("metrics_by_target")

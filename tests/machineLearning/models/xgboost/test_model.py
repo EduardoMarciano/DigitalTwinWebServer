@@ -7,17 +7,14 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.configuration import (
-    CONTEXT_FEATURE_COLUMNS,
-    STATE_FEATURE_COLUMNS,
-)
-from machineLearning.data import WindowDataset
+from machineLearning.configuration import FEATURE_COLUMNS
+from machineLearning.data import SteadyStateDataset
 from machineLearning.models.xgboost import XGBoostModel
 
 
 class TestXGBoostModel:
     def test_uses_native_multioutput_regression(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory("regular")
         model = XGBoostModel(n_estimators=10, max_depth=3)
@@ -36,12 +33,10 @@ class TestXGBoostModel:
             parameters["target_scaler_means"], dataset.targets.mean(axis=0)
         )
         assert predictions[:, 1].mean() > 100.0
-        assert len(parameters["feature_importances"]) == (
-            len(CONTEXT_FEATURE_COLUMNS) + 2 * len(STATE_FEATURE_COLUMNS)
-        )
+        assert len(parameters["feature_importances"]) == len(FEATURE_COLUMNS)
 
     def test_is_reproducible_with_the_same_seed(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         dataset = regression_dataset_factory("regular")
         first = XGBoostModel(n_estimators=10, random_state=312)
@@ -55,7 +50,7 @@ class TestXGBoostModel:
         )
 
     def test_prediction_requires_training(
-        self, regression_dataset_factory: Callable[[str], WindowDataset]
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         with pytest.raises(RuntimeError):
             XGBoostModel(n_estimators=10).predict(

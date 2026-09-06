@@ -43,29 +43,18 @@ class RecordingValidationModel(RecordingModel):
         )
 
 
-def grouped_datasets() -> dict[str, list[SimpleNamespace]]:
-    def dataset(
-        group: str, lookback_windows: int, lookback_seconds: int, sample_count: int
-    ):
-        prediction_input = SimpleNamespace(
-            group=group,
-            lookback_windows=lookback_windows,
-            lookback_seconds=lookback_seconds,
-            sample_count=sample_count,
-        )
+def grouped_datasets() -> dict[str, SimpleNamespace]:
+    def dataset(group: str, sample_count: int = 4):
+        prediction_input = SimpleNamespace(group=group, sample_count=sample_count)
         return SimpleNamespace(
             group=group,
-            lookback_windows=lookback_windows,
-            lookback_seconds=lookback_seconds,
             sample_count=sample_count,
+            cell_count=sample_count,
             prediction_input=lambda: prediction_input,
         )
 
     return {
-        group: [
-            dataset(group, 1, 5, 1),
-            dataset(group, 2, 10, 1),
-        ]
+        group: dataset(group)
         for group in (
             "regular_train",
             "regular_validation",
@@ -93,7 +82,7 @@ def configure_run(monkeypatch, tmp_path: Path, datasets):
     monkeypatch.setattr(run_models, "build_dataset", lambda experiment_id: None)
     monkeypatch.setattr(
         run_models,
-        "load_window_datasets",
+        "load_datasets",
         lambda root, experiment_id: datasets,
     )
     monkeypatch.setattr(
@@ -136,13 +125,10 @@ class TestRunModels:
 
     def test_registers_all_implemented_models(self) -> None:
         assert [model.name for model in run_models.MODEL_CLASSES] == [
-            "persistence",
+            "dummy",
             "ridge",
             "svr",
             "mlp",
-            "gru",
-            "lstm",
-            "tcn",
             "random_forest",
             "xgboost",
         ]
@@ -156,13 +142,8 @@ class TestRunModels:
         output_directory = run_models.run("experiment_1")
 
         assert output_directory == results_directory
-        assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
+        assert RecordingModel.trained_groups == ["regular_train"]
         assert RecordingModel.predicted_groups == [
-            "regular_train",
-            "regular_validation",
-            "regular_test",
-            "generalization",
-            "extrapolation",
             "regular_train",
             "regular_validation",
             "regular_test",
@@ -178,50 +159,11 @@ class TestRunModels:
             "generalization",
             "extrapolation",
         ]
-        assert manifest["lookbacks_seconds"] == [5, 10]
-        assert manifest["skipped_lookbacks"] == []
+        assert manifest["sample_count"] == 4
+        assert manifest["cell_count"] == 4
         assert manifest["experiment_id"] == "experiment_1"
         assert RecordingModel.saved_directories == [
-            results_directory / "lookbacks" / "5_seconds" / "recording",
-            results_directory / "lookbacks" / "10_seconds" / "recording",
-        ]
-
-    def test_skips_every_lookback_without_training_samples(
-        self, monkeypatch, tmp_path: Path
-    ) -> None:
-        datasets = grouped_datasets()
-        for group_datasets in datasets.values():
-            group = group_datasets[0].group
-            prediction_input = SimpleNamespace(
-                group=group,
-                lookback_windows=16,
-                lookback_seconds=80,
-                sample_count=0,
-            )
-            group_datasets.append(
-                SimpleNamespace(
-                    group=group,
-                    lookback_windows=16,
-                    lookback_seconds=80,
-                    sample_count=0,
-                    prediction_input=lambda value=prediction_input: value,
-                )
-            )
-        _, saved = configure_run(monkeypatch, tmp_path, datasets)
-
-        run_models.run("experiment_1")
-
-        assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
-        assert len(RecordingModel.predicted_groups) == 10
-        manifest = saved["manifest"]
-        assert manifest["configured_lookbacks_seconds"] == [5, 10, 80]
-        assert manifest["lookbacks_seconds"] == [5, 10]
-        assert manifest["skipped_lookbacks"] == [
-            {
-                "lookback_windows": 16,
-                "lookback_seconds": 80,
-                "reason": "regular_train has no samples for this lookback",
-            }
+            results_directory / "models" / "recording"
         ]
 
     def test_passes_only_regular_validation_to_models_that_use_it(
@@ -233,14 +175,8 @@ class TestRunModels:
 
         run_models.run("experiment_1")
 
-        assert RecordingValidationModel.trained_groups == [
-            "regular_train",
-            "regular_train",
-        ]
-        assert RecordingValidationModel.validation_groups == [
-            "regular_validation",
-            "regular_validation",
-        ]
+        assert RecordingValidationModel.trained_groups == ["regular_train"]
+        assert RecordingValidationModel.validation_groups == ["regular_validation"]
 
     def test_runs_only_regular_when_other_groups_have_no_data_for_the_experiment(
         self, monkeypatch, tmp_path: Path
@@ -252,11 +188,8 @@ class TestRunModels:
         _, saved = configure_run(monkeypatch, tmp_path, regular_only)
         run_models.run("experiment_1")
 
-        assert RecordingModel.trained_groups == ["regular_train", "regular_train"]
+        assert RecordingModel.trained_groups == ["regular_train"]
         assert RecordingModel.predicted_groups == [
-            "regular_train",
-            "regular_validation",
-            "regular_test",
             "regular_train",
             "regular_validation",
             "regular_test",

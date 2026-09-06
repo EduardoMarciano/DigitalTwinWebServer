@@ -24,12 +24,12 @@ python3 -m pip install -r requirements-dev.txt
 Para executa um ou mais cenários, carga e coleta de métricas de ponta a ponta. Use:
 
 ```bash
-python3 run_experiment.py r_01 100 10 10m 1
+python3 run_experiment.py r_01
 ```
 
-Argumentos: cenário, usuários, usuários por segundo na subida, duração (`s`, `m` ou `h`) e período entre ações de cada usuário em segundos. Use `dev` no lugar do cenário para uma amostra dos três grupos, ou `all` para os 40. Acrescente `grafana` ao final para subir o Grafana.
+Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 40 com plano reduzido, ou `all` para todos. Acrescente `grafana` ao final para subir o Grafana e `--no-validation` para pular a validação nos modos de desenvolvimento.
 
-Cada execução grava em `data/raw/<experiment_id>/<cenário>/`.
+Cada cenário é coletado uma vez por faixa, em `data/raw/<experiment_id>/<cenário>/`.
 
 ## Servidor e carga isolados
 
@@ -45,12 +45,12 @@ Em outro, com o cenário já no ar, execute:
 
 ```bash
 cd loadGenerator
-python3 run_load_test.py 10 2 5m 1
+python3 workload_runner.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
 ```
 
 ## Dataset e modelos
 
-Agrega as execuções em janelas de 5 segundos e treina os 10 modelos, rode:
+Agrega as execuções em intervalos de 5 segundos e treina os modelos:
 
 ```bash
 python3 machineLearning/run_models.py experiment_1

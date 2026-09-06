@@ -14,14 +14,14 @@ from sklearn.svm import SVR
 
 from machineLearning.data import (
     PredictionInput,
-    WindowDataset,
+    SteadyStateDataset,
+    require_features,
     require_prediction_input,
 )
-from machineLearning.features import flattened_features, temporal_feature_names
 
 
 class SVRModel:
-    """Fit one scaled epsilon-SVR per next-state target."""
+    """Fit one scaled epsilon-SVR per steady-state target."""
 
     name = "svr"
 
@@ -75,11 +75,11 @@ class SVRModel:
             ]
         )
         self._target_scaler = StandardScaler()
-        self._lookback_windows: int | None = None
+        self._trained = False
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: WindowDataset) -> None:
+    def train(self, dataset: SteadyStateDataset) -> None:
         """Train the support-vector regression model on the supplied dataset.
 
         :param dataset: Dataset used by the model.
@@ -92,9 +92,9 @@ class SVRModel:
         ):
             raise ValueError("SVR targets must be a two-dimensional sample matrix")
         scaled_targets = self._target_scaler.fit_transform(dataset.targets)
-        self._pipeline.fit(flattened_features(dataset, "SVR"), scaled_targets)
-        self._lookback_windows = dataset.lookback_windows
-        self._feature_names = temporal_feature_names(dataset)
+        self._pipeline.fit(require_features(dataset, "SVR"), scaled_targets)
+        self._trained = True
+        self._feature_names = list(dataset.feature_names)
         self._target_names = dataset.target_names
 
     def predict(self, dataset: PredictionInput) -> np.ndarray:
@@ -104,13 +104,13 @@ class SVRModel:
         :return: np.ndarray produced by the operation.
         """
         dataset = require_prediction_input(dataset)
-        if self._lookback_windows is None:
+        if not self._trained:
             raise RuntimeError("SVRModel must be trained before prediction")
-        if dataset.lookback_windows != self._lookback_windows:
-            raise ValueError("SVR prediction lookback must match training")
         if dataset.sample_count == 0:
             return np.empty((0, len(self._target_names)), dtype=float)
-        scaled_predictions = self._pipeline.predict(flattened_features(dataset, "SVR"))
+        scaled_predictions = self._pipeline.predict(
+            require_features(dataset, "SVR", self._feature_names)
+        )
         return np.asarray(
             self._target_scaler.inverse_transform(scaled_predictions), dtype=float
         )
@@ -131,9 +131,9 @@ class SVRModel:
             "target_scaling": "standard_scaler",
             "multi_target_strategy": "one_svr_per_target",
             "n_jobs": 1,
-            "fitted_parameters": self._lookback_windows is not None,
+            "fitted_parameters": self._trained,
         }
-        if self._lookback_windows is None:
+        if not self._trained:
             return parameters
         regressor = self._pipeline.named_steps["regressor"]
         parameters.update(
@@ -154,7 +154,7 @@ class SVRModel:
 
         :param directory: Input or output directory.
         """
-        if self._lookback_windows is None:
+        if not self._trained:
             raise RuntimeError("SVRModel must be trained before it can be saved")
         directory.mkdir(parents=True, exist_ok=True)
         joblib.dump(self, directory / "svr.joblib", compress=3)

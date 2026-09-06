@@ -48,48 +48,81 @@ utc_now = Utils.utc_now
 timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
 
+# Scenarios covered by the reduced development selection.
 DEV_SCENARIO_IDS = ("r_01", "r_16", "r_28", "g_01", "e_01")
+
+# Representative load-band nominals used by the reduced development selection.
 DEV_LOAD_NOMINAL_LEVELS = (
     LOAD_NOMINAL_LEVELS[0],
     LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2],
     LOAD_NOMINAL_LEVELS[-1],
 )
+# Command-line selections accepted for scenario execution.
 SCENARIO_SELECTION_MODES = ("all", "dev", "dev_all")
+
+# Selections that use reduced execution numbers for regular scenarios.
 REDUCED_EXECUTION_MODES = ("dev", "dev_all")
 
+# Local Prometheus endpoint queried during orchestration.
 PROMETHEUS_URL = "http://localhost:9090"
+
+# Local Nginx health endpoint used for readiness checks.
 API_HEALTH_URL = "http://localhost:8080/api/health"
+
+# Relative path of the raw Nginx request log within an execution directory.
 NGINX_RAW_REQUEST_LOG = Path("nginx") / "requests.jsonl"
+
+# File used as the monotonic experiment identifier counter.
 EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
 
+# Maximum time allowed for service readiness checks.
 READINESS_TIMEOUT_SECONDS = 300
+
+# Consecutive successful API checks required before starting the workload.
 WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
+
+# Successful Prometheus checks required before starting the workload.
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
+
+# Estimated per-run orchestration overhead included in plan-duration reporting.
 RUN_OVERHEAD_SECONDS = 100
+
+# Step used when querying Prometheus time series.
 PROMETHEUS_STEP_SECONDS = 1
+
+# Maximum tolerated ratio of server-error requests in a run.
 MAX_SERVER_ERROR_RATIO = 0.25
 
+# Range-vector window used to derive CPU usage rates.
 CPU_RATE_WINDOW = "5s"
+
+# PromQL query selecting CPU usage for API replicas.
 CPU_USAGE_SECONDS_TOTAL_QUERY = (
     "irate(container_cpu_usage_seconds_total{"
     'container_label_com_docker_compose_service="web-server"}'
     f"[{CPU_RATE_WINDOW}])"
 )
+
+# PromQL query selecting working-set memory for API replicas.
 MEMORY_WORKING_SET_BYTES_QUERY = (
     "container_memory_working_set_bytes{"
     'container_label_com_docker_compose_service="web-server"}'
 )
 
+# PromQL selector excluding API replicas from infrastructure diagnostics.
 SUPPORTING_CONTAINERS_SELECTOR = (
     'container_label_com_docker_compose_service!="",'
     'container_label_com_docker_compose_service!="web-server"'
 )
+
+# PromQL query selecting CPU usage for supporting containers only.
 SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY = (
     "irate(container_cpu_usage_seconds_total{"
     f"{SUPPORTING_CONTAINERS_SELECTOR}}}"
     f"[{CPU_RATE_WINDOW}])"
 )
 
+# ASCII art printed by the experiment orchestrator at startup.
 DIGITAL_TWIN_BANNER = r"""
                          DIGITAL TWIN
   ____  _       _ _        _   _____          _
@@ -1078,6 +1111,7 @@ def main() -> int:
         arguments.scenario_id, arguments.no_validation
     )
     total_seconds = plan_duration_seconds(experiment_plan)
+    elapsed_seconds = 0
     output_dirs = []
     failures = []
     try:
@@ -1092,8 +1126,11 @@ def main() -> int:
                 len(experiment_plan),
                 execution_number,
                 nominal_users,
-                plan_duration_seconds(experiment_plan[: position - 1]),
+                elapsed_seconds,
                 total_seconds,
+            )
+            elapsed_seconds += (
+                load_duration_seconds(nominal_users) + RUN_OVERHEAD_SECONDS
             )
             scenario_arguments = argparse.Namespace(**vars(arguments))
             scenario_arguments.experiment_id = experiment_id

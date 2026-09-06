@@ -7,46 +7,81 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from machineLearning.configuration import DATASET_SCHEMA_VERSION
-from machineLearning.data import (
-    DatasetError,
-    create_window_datasets,
-    load_window_datasets,
+from machineLearning.configuration import (
+    AGGREGATION_INTERVAL_SECONDS,
+    DATASET_SCHEMA_VERSION,
+    FEATURE_COLUMNS,
+    LOAD_LEVEL_LABEL_COLUMNS,
+    TARGET_COLUMNS,
 )
+from machineLearning.data import DatasetError, create_dataset, load_datasets
 from machineLearning.split_protocol import regular_split
 
 
-def source_frame(window_indices: list[int]) -> pd.DataFrame:
-    values = [float(index + 1) for index in window_indices]
+def source_frame(
+    interval_indices: list[int], users: list[int] | None = None
+) -> pd.DataFrame:
+    values = [float(index + 1) for index in interval_indices]
+    if users is None:
+        users = [500 + index for index in interval_indices]
     return pd.DataFrame(
         {
             "run_id": ["run_1"] * len(values),
             "scenario_id": ["r_01"] * len(values),
             "execution_number": [1] * len(values),
-            "window_index": window_indices,
-            "window_start_timestamp": [f"start_{index}" for index in window_indices],
-            "window_end_timestamp": [f"end_{index}" for index in window_indices],
+            "dataset_group": ["regular_train"] * len(values),
+            "nominal_users": [550] * len(values),
+            "aggregation_interval_index": interval_indices,
+            "aggregation_interval_start": [
+                f"start_{index}" for index in interval_indices
+            ],
+            "aggregation_interval_end": [f"end_{index}" for index in interval_indices],
+            "level_index": [index + 1 for index in interval_indices],
+            "aggregation_interval_in_level": [0] * len(values),
+            "previous_users": [550] * len(values),
+            "users_step": [user - 550 for user in users],
             "cpu_limit_cores": [1.0] * len(values),
             "memory_limit_bytes": [512.0] * len(values),
             "replicas": [1] * len(values),
             "cache_enabled": [True] * len(values),
-            "users_t_plus_1": [value + 1 for value in values],
-            "cpu_usage_percent_avg_t": values,
-            "cpu_usage_percent_std_t": values,
-            "memory_usage_bytes_avg_t": values,
-            "users_t": values,
-            "request_arrival_rps_t": values,
-            "avg_request_size_bytes_t": values,
-            "response_time_avg_ms_t": values,
-            "response_time_std_ms_t": values,
-            "response_time_p95_ms_t": values,
-            "throughput_rps_t": values,
-            "cpu_usage_percent_avg_t_plus_1": values,
-            "memory_usage_bytes_avg_t_plus_1": values,
-            "response_time_avg_ms_t_plus_1": values,
-            "response_time_p95_ms_t_plus_1": values,
-            "throughput_rps_t_plus_1": values,
+            "users": users,
+            "response_time_avg_ms": values,
+            "response_time_p95_ms": values,
+            "throughput_rps": values,
+            "cpu_usage_percent_avg": values,
+            "memory_usage_bytes_avg": values,
         }
+    )
+
+
+def write_manifest(
+    dataset_directory: Path,
+    groups: dict[str, int],
+    schema_version: int = DATASET_SCHEMA_VERSION,
+) -> None:
+    datasets = {}
+    for group in groups:
+        frame = pd.read_csv(dataset_directory / f"{group}.csv")
+        datasets[group] = {
+            "dataset_file": f"{group}.csv",
+            "row_count": len(frame),
+            "cell_count": len(frame[FEATURE_COLUMNS].drop_duplicates()),
+            "included_executions": list(dict.fromkeys(frame["run_id"].astype(str))),
+        }
+    (dataset_directory / "manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": schema_version,
+                "experiment_id": "experiment_1",
+                "formulation": "steady_state",
+                "aggregation_interval_seconds": AGGREGATION_INTERVAL_SECONDS,
+                "features": FEATURE_COLUMNS,
+                "targets": TARGET_COLUMNS,
+                "labels": LOAD_LEVEL_LABEL_COLUMNS,
+                "datasets": datasets,
+            }
+        ),
+        encoding="utf-8",
     )
 
 
@@ -73,118 +108,59 @@ class TestDataset:
     @pytest.mark.parametrize(
         ("changes", "message"),
         [
-            ({"static_feature_names": ("cpu",)}, "Static feature names"),
-            ({"state_feature_names": ("cpu",)}, "State feature names"),
+            ({"feature_names": ("cpu",)}, "Feature names"),
             ({"target_names": ("cpu",)}, "Target names"),
-            ({"target_state_feature_names": ("cpu",)}, "one-to-one"),
-            (
-                {
-                    "target_state_feature_names": (
-                        "missing_cpu",
-                        "missing_memory",
-                        "missing_response_time",
-                        "missing_response_time_p95",
-                        "missing_throughput",
-                    )
-                },
-                "must exist",
-            ),
         ],
     )
-    def test_rejects_inconsistent_dataset_feature_metadata(
+    def test_rejects_inconsistent_dataset_metadata(
         self, changes: dict[str, tuple[str, ...]], message: str
     ) -> None:
-        dataset = create_window_datasets(source_frame([0, 1]))[0]
+        dataset = create_dataset(source_frame([0, 1]))
 
         with pytest.raises(ValueError, match=message):
             replace(dataset, **changes)
 
-    @pytest.mark.parametrize(
-        ("changes", "message"),
-        [
-            ({"static_feature_names": ("cpu",)}, "Static feature names"),
-            ({"state_feature_names": ("cpu",)}, "State feature names"),
-            (
-                {
-                    "target_state_feature_names": (
-                        "missing_cpu",
-                        "missing_memory",
-                        "missing_response_time",
-                        "missing_response_time_p95",
-                        "missing_throughput",
-                    )
-                },
-                "must exist",
-            ),
-        ],
-    )
-    def test_rejects_inconsistent_prediction_feature_metadata(
-        self, changes: dict[str, tuple[str, ...]], message: str
-    ) -> None:
-        prediction_input = create_window_datasets(source_frame([0, 1]))[
-            0
-        ].prediction_input()
+    def test_rejects_inconsistent_prediction_metadata(self) -> None:
+        prediction_input = create_dataset(source_frame([0, 1])).prediction_input()
 
-        with pytest.raises(ValueError, match=message):
-            replace(prediction_input, **changes)
+        with pytest.raises(ValueError, match="Feature names"):
+            replace(prediction_input, feature_names=("cpu",))
 
-    def test_creates_the_three_lookback_datasets(self) -> None:
-        datasets = create_window_datasets(source_frame(list(range(20))))
+    def test_creates_one_row_per_aggregation_interval(self) -> None:
+        dataset = create_dataset(source_frame(list(range(20))))
 
-        assert [dataset.lookback_windows for dataset in datasets] == [1, 4, 16]
-        assert [dataset.sample_count for dataset in datasets] == [20, 17, 5]
+        assert dataset.sample_count == 20
+        assert dataset.features.shape == (20, 5)
+        assert dataset.targets.shape == (20, 5)
 
-    def test_separates_current_load_state_from_known_next_load_context(self) -> None:
-        dataset = create_window_datasets(source_frame([0, 1]))[0]
-        users_state_index = dataset.state_feature_names.index("users_t")
+    def test_counts_cells_instead_of_rows(self) -> None:
+        dataset = create_dataset(source_frame([0, 1, 2, 3], users=[510, 510, 520, 520]))
 
-        assert dataset.static_feature_names[-1] == "users_t_plus_1"
-        assert dataset.static_features[:, -1].tolist() == [2.0, 3.0]
-        assert dataset.state_sequences[:, 0, users_state_index].tolist() == [
-            1.0,
-            2.0,
-        ]
-        assert "users_t_plus_1" not in dataset.target_names
+        assert dataset.sample_count == 4
+        assert dataset.cell_count == 2
+
+    def test_exposes_the_load_as_the_last_feature(self) -> None:
+        dataset = create_dataset(source_frame([0, 1], users=[510, 520]))
+
+        assert dataset.feature_names[-1] == "users"
+        assert dataset.features[:, -1].tolist() == [510.0, 520.0]
 
     def test_prediction_input_does_not_expose_targets(self) -> None:
-        dataset = create_window_datasets(source_frame([0, 1]))[0]
+        dataset = create_dataset(source_frame([0, 1]))
 
         prediction_input = dataset.prediction_input()
 
         assert not hasattr(prediction_input, "targets")
         assert prediction_input.sample_count == dataset.sample_count
 
-    @pytest.mark.parametrize(
-        ("row_count", "expected_sample_counts"),
-        [
-            (3, [3, 0, 0]),
-            (6, [6, 3, 0]),
-            (10, [10, 7, 0]),
-            (13, [13, 10, 0]),
-        ],
-    )
-    def test_short_execution_keeps_only_feasible_lookbacks_non_empty(
-        self, row_count: int, expected_sample_counts: list[int]
-    ) -> None:
-        datasets = create_window_datasets(source_frame(list(range(row_count))))
-
-        assert [dataset.sample_count for dataset in datasets] == expected_sample_counts
-
-    def test_does_not_create_sequences_across_a_gap(self) -> None:
-        datasets = create_window_datasets(source_frame([0, 1, 2, 3, 5, 6, 7, 8]))
-
-        assert datasets[1].sample_count == 2
-        assert datasets[1].identifiers["window_index"].tolist() == [3, 8]
-
     def test_preserves_the_dataset_group(self) -> None:
-        datasets = create_window_datasets(source_frame([0, 1]), "generalization")
+        dataset = create_dataset(source_frame([0, 1]), "generalization")
 
-        assert all(dataset.group == "generalization" for dataset in datasets)
+        assert dataset.group == "generalization"
 
     def test_loads_the_five_materialized_datasets(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
-        frame = source_frame([0, 1])
         groups = [
             "regular_train",
             "regular_validation",
@@ -192,8 +168,12 @@ class TestDataset:
             "generalization",
             "extrapolation",
         ]
-        for group in groups:
-            group_frame = frame.copy()
+        row_counts: dict[str, int] = {}
+        for offset, group in enumerate(groups):
+            group_frame = source_frame(
+                [0, 1], users=[600 + offset * 10, 601 + offset * 10]
+            )
+            group_frame["dataset_group"] = group
             if group.startswith("regular_"):
                 execution_number = {
                     "regular_train": 1,
@@ -202,58 +182,98 @@ class TestDataset:
                 }[group]
                 group_frame["execution_number"] = execution_number
                 group_frame["run_id"] = f"r_01_exec{execution_number}"
+            else:
+                group_frame["scenario_id"] = group[0]
+                group_frame["run_id"] = f"{group}_run"
             group_frame.to_csv(dataset_directory / f"{group}.csv", index=False)
-        (dataset_directory / "manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": DATASET_SCHEMA_VERSION,
-                    "experiment_id": "experiment_1",
-                    "window_seconds": 5,
-                    "datasets": {
-                        group: {
-                            "dataset_file": f"{group}.csv",
-                            "row_count": len(frame),
-                        }
-                        for group in groups
-                    },
-                }
-            ),
-            encoding="utf-8",
-        )
+            row_counts[group] = len(group_frame)
+        write_manifest(dataset_directory, row_counts)
 
-        datasets = load_window_datasets(tmp_path, "experiment_1")
+        datasets = load_datasets(tmp_path, "experiment_1")
 
-        assert list(datasets) == [
-            "regular_train",
-            "regular_validation",
-            "regular_test",
-            "generalization",
-            "extrapolation",
-        ]
+        assert list(datasets) == groups
+        assert all(dataset.sample_count == 2 for dataset in datasets.values())
+
+    def test_rejects_a_cell_shared_between_groups(self, tmp_path: Path) -> None:
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory.mkdir(parents=True)
+        for group in ("generalization", "extrapolation"):
+            frame = source_frame([0, 1])
+            frame["dataset_group"] = group
+            frame["run_id"] = f"{group}_run"
+            frame.to_csv(dataset_directory / f"{group}.csv", index=False)
+        write_manifest(dataset_directory, {"generalization": 2, "extrapolation": 2})
+
+        with pytest.raises(DatasetError, match="appears in both"):
+            load_datasets(tmp_path, "experiment_1")
+
+    @pytest.mark.parametrize(
+        ("key", "value", "message"),
+        [
+            ("features", ["users"], "Manifest features"),
+            ("targets", ["throughput_rps"], "Manifest targets"),
+            ("labels", ["level_index"], "Manifest labels"),
+        ],
+    )
+    def test_rejects_a_manifest_declaring_other_columns(
+        self, tmp_path: Path, key: str, value: list[str], message: str
+    ) -> None:
+        dataset_directory = self._single_group(tmp_path)
+        manifest_path = dataset_directory / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest[key] = value
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        with pytest.raises(DatasetError, match=message):
+            load_datasets(tmp_path, "experiment_1")
+
+    @pytest.mark.parametrize(
+        ("key", "value", "message"),
+        [
+            ("cell_count", 99, "cell_count"),
+            ("included_executions", ["other_run"], "included_executions"),
+        ],
+    )
+    def test_rejects_a_manifest_that_disagrees_with_the_csv(
+        self, tmp_path: Path, key: str, value: object, message: str
+    ) -> None:
+        dataset_directory = self._single_group(tmp_path)
+        manifest_path = dataset_directory / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["datasets"]["generalization"][key] = value
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        with pytest.raises(DatasetError, match=message):
+            load_datasets(tmp_path, "experiment_1")
+
+    def test_rejects_a_csv_labelled_with_another_group(self, tmp_path: Path) -> None:
+        dataset_directory = self._single_group(tmp_path)
+        frame = pd.read_csv(dataset_directory / "generalization.csv")
+        frame["dataset_group"] = "extrapolation"
+        frame.to_csv(dataset_directory / "generalization.csv", index=False)
+
+        with pytest.raises(DatasetError, match="different dataset_group"):
+            load_datasets(tmp_path, "experiment_1")
+
+    @staticmethod
+    def _single_group(tmp_path: Path) -> Path:
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory.mkdir(parents=True)
+        frame = source_frame([0, 1])
+        frame["dataset_group"] = "generalization"
+        frame.to_csv(dataset_directory / "generalization.csv", index=False)
+        write_manifest(dataset_directory, {"generalization": len(frame)})
+        return dataset_directory
 
     def test_loads_only_groups_described_by_the_manifest(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
+        frame["dataset_group"] = "generalization"
         frame.to_csv(dataset_directory / "generalization.csv", index=False)
-        (dataset_directory / "manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": DATASET_SCHEMA_VERSION,
-                    "experiment_id": "experiment_1",
-                    "window_seconds": 5,
-                    "datasets": {
-                        "generalization": {
-                            "dataset_file": "generalization.csv",
-                            "row_count": len(frame),
-                        }
-                    },
-                }
-            ),
-            encoding="utf-8",
-        )
+        write_manifest(dataset_directory, {"generalization": len(frame)})
 
-        datasets = load_window_datasets(tmp_path, "experiment_1")
+        datasets = load_datasets(tmp_path, "experiment_1")
 
         assert list(datasets) == ["generalization"]
 
@@ -261,64 +281,45 @@ class TestDataset:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
+        frame["dataset_group"] = "generalization"
         frame.to_csv(dataset_directory / "generalization.csv", index=False)
-        (dataset_directory / "manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": DATASET_SCHEMA_VERSION - 1,
-                    "experiment_id": "experiment_1",
-                    "window_seconds": 5,
-                    "datasets": {
-                        "generalization": {
-                            "dataset_file": "generalization.csv",
-                            "row_count": len(frame),
-                        }
-                    },
-                }
-            ),
-            encoding="utf-8",
+        write_manifest(
+            dataset_directory,
+            {"generalization": len(frame)},
+            schema_version=DATASET_SCHEMA_VERSION - 1,
         )
 
         with pytest.raises(
             DatasetError, match=f"schema version {DATASET_SCHEMA_VERSION}"
         ):
-            load_window_datasets(tmp_path, "experiment_1")
+            load_datasets(tmp_path, "experiment_1")
+
+    def test_loads_a_collection_without_the_validation_split(
+        self, tmp_path: Path
+    ) -> None:
+        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory.mkdir(parents=True)
+        groups = ("regular_train", "regular_test")
+        for offset, group in enumerate(groups):
+            frame = source_frame([0, 1], users=[700 + offset * 10, 701 + offset * 10])
+            frame["dataset_group"] = group
+            frame["run_id"] = f"r_01_{group}"
+            frame.to_csv(dataset_directory / f"{group}.csv", index=False)
+        write_manifest(dataset_directory, {group: 2 for group in groups})
+
+        datasets = load_datasets(tmp_path, "experiment_1")
+
+        assert list(datasets) == ["regular_train", "regular_test"]
 
     def test_rejects_missing_materialized_regular_splits(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
         frame.to_csv(dataset_directory / "regular_train.csv", index=False)
-        (dataset_directory / "manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": DATASET_SCHEMA_VERSION,
-                    "experiment_id": "experiment_1",
-                    "window_seconds": 5,
-                    "datasets": {
-                        "regular_train": {
-                            "dataset_file": "regular_train.csv",
-                            "row_count": len(frame),
-                        }
-                    },
-                }
-            ),
-            encoding="utf-8",
-        )
+        write_manifest(dataset_directory, {"regular_train": len(frame)})
 
         with pytest.raises(DatasetError, match="missing materialized splits"):
-            load_window_datasets(tmp_path, "experiment_1")
-
-    def test_rejects_the_legacy_regular_dataset(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
-        dataset_directory.mkdir(parents=True)
-        (dataset_directory / "manifest.json").write_text(
-            json.dumps({"datasets": {"regular": {"dataset_file": "regular.csv"}}}),
-            encoding="utf-8",
-        )
-
-        with pytest.raises(DatasetError, match="Legacy regular.csv"):
-            load_window_datasets(tmp_path, "experiment_1")
+            load_datasets(tmp_path, "experiment_1")
 
     @pytest.mark.parametrize(
         ("scenario_id", "execution_number", "message"),
