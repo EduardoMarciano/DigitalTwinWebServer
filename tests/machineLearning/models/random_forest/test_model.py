@@ -36,6 +36,13 @@ class TestRandomForestModel:
         feature_count = len(FEATURE_COLUMNS)
         assert len(parameters["feature_names"]) == feature_count
         assert len(parameters["feature_importances"]) == feature_count
+        assert parameters["multi_strategy"] == "one_forest_per_target"
+        assert parameters["forests"] == dataset.targets.shape[1]
+        assert len(parameters["feature_importances_by_target"]) == 5
+        np.testing.assert_allclose(
+            parameters["feature_importances"],
+            np.mean(parameters["feature_importances_by_target"], axis=0),
+        )
 
     def test_is_reproducible_with_the_same_seed(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]

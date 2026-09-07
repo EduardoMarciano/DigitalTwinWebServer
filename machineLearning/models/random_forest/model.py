@@ -7,6 +7,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.multioutput import MultiOutputRegressor
 from sklearn.preprocessing import StandardScaler
 
 from machineLearning.configuration import RANDOM_SEED
@@ -19,6 +20,8 @@ from machineLearning.data import (
 
 
 class RandomForestModel:
+    """Fit one bagged forest per target, matching the XGBoost strategy."""
+
     name = "random_forest"
 
     def __init__(
@@ -38,12 +41,14 @@ class RandomForestModel:
         self.max_depth = max_depth
         self.min_samples_leaf = min_samples_leaf
         self.random_state = random_state
-        self._regressor = RandomForestRegressor(
-            n_estimators=n_estimators,
-            max_depth=max_depth,
-            min_samples_leaf=min_samples_leaf,
-            random_state=random_state,
-            n_jobs=1,
+        self._regressor = MultiOutputRegressor(
+            RandomForestRegressor(
+                n_estimators=n_estimators,
+                max_depth=max_depth,
+                min_samples_leaf=min_samples_leaf,
+                random_state=random_state,
+                n_jobs=1,
+            )
         )
         self._target_scaler = StandardScaler()
         self._trained = False
@@ -100,6 +105,7 @@ class RandomForestModel:
             "min_samples_leaf": self.min_samples_leaf,
             "random_state": self.random_state,
             "n_jobs": 1,
+            "multi_strategy": "one_forest_per_target",
             "feature_scaling": "none",
             "target_scaling": "standard_scaler",
             "fitted_parameters": self._trained,
@@ -111,10 +117,25 @@ class RandomForestModel:
                     "target_names": list(self._target_names),
                     "target_scaler_means": self._target_scaler.mean_.tolist(),
                     "target_scaler_scales": self._target_scaler.scale_.tolist(),
-                    "feature_importances": self._regressor.feature_importances_.tolist(),
+                    "feature_importances": self._mean_feature_importances(),
+                    "feature_importances_by_target": [
+                        forest.feature_importances_.tolist()
+                        for forest in self._regressor.estimators_
+                    ],
+                    "forests": len(self._regressor.estimators_),
                 }
             )
         return parameters
+
+    def _mean_feature_importances(self) -> list[float]:
+        """Average the importances the per-target forests assigned.
+
+        :return: list[float] produced by the operation.
+        """
+        return np.mean(
+            [forest.feature_importances_ for forest in self._regressor.estimators_],
+            axis=0,
+        ).tolist()
 
     def save_model(self, directory: Path) -> None:
         """Save the trained model to the target directory.

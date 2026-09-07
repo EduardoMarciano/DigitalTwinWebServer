@@ -14,7 +14,10 @@ if __package__ in (None, ""):
 
 from machineLearning.data import DatasetError, load_datasets
 from machineLearning.dataset import build_dataset
+from machineLearning.models.decision_tree import DecisionTreeModel
 from machineLearning.models.dummy import DummyRegressor
+from machineLearning.models.gam import GAMModel
+from machineLearning.models.knn import KNearestNeighboursModel
 from machineLearning.models.mlp import MLPModel
 from machineLearning.models.random_forest import RandomForestModel
 from machineLearning.models.ridge import RidgeModel
@@ -35,9 +38,12 @@ parse_experiment_id = Utils.parse_experiment_id
 # Model implementations executed by the training and evaluation pipeline.
 MODEL_CLASSES = [
     DummyRegressor,
+    KNearestNeighboursModel,
+    GAMModel,
     RidgeModel,
     SVRModel,
     MLPModel,
+    DecisionTreeModel,
     RandomForestModel,
     XGBoostModel,
 ]
@@ -55,17 +61,24 @@ def parse_arguments() -> argparse.Namespace:
         type=parse_experiment_id,
         help="Incremental experiment ID, such as experiment_1.",
     )
+    parser.add_argument(
+        "--skip-build",
+        action="store_true",
+        help="Train on the dataset already materialized, without rebuilding it.",
+    )
     return parser.parse_args()
 
 
-def run(experiment_id: str) -> Path:
+def run(experiment_id: str, skip_build: bool = False) -> Path:
     """Train and evaluate all configured models for an experiment.
 
     :param experiment_id: Experiment identifier.
+    :param skip_build: Whether to reuse the dataset already materialized.
     :return: Path produced by the operation.
     """
     repository_directory = Path(__file__).resolve().parent.parent
-    build_dataset(experiment_id)
+    if not skip_build:
+        build_dataset(experiment_id)
     datasets_by_group = load_datasets(repository_directory, experiment_id)
     if "regular_train" not in datasets_by_group:
         raise DatasetError(
@@ -111,6 +124,7 @@ def run(experiment_id: str) -> Path:
             group: f"machineLearning/dataset/{experiment_id}/{group}.csv"
             for group in datasets_by_group
         },
+        "dataset_rebuilt": not skip_build,
         "training_dataset_group": "regular_train",
         "model_selection_dataset_group": (
             "regular_validation" if "regular_validation" in datasets_by_group else None
@@ -172,7 +186,7 @@ def main() -> int:
     """
     arguments = parse_arguments()
     try:
-        output_directory = run(arguments.experiment_id)
+        output_directory = run(arguments.experiment_id, arguments.skip_build)
     except (DatasetError, OSError, ValueError) as error:
         print(f"Machine learning run failed: {error}", file=sys.stderr)
         return 1

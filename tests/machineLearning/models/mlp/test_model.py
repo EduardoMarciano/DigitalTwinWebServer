@@ -24,7 +24,7 @@ class TestMLPModel:
         parameters = model.parameters()
         assert parameters["fitted_parameters"] is True
         assert parameters["hidden_layer_sizes"] == [8]
-        assert parameters["backend"] == "tensorflow"
+        assert parameters["backend"] == "scikit-learn"
         assert parameters["epochs_ran"] == 10
         assert parameters["early_stopping_patience"] == 15
         assert parameters["early_stopping_monitor"] == "loss"
@@ -57,7 +57,7 @@ class TestMLPModel:
         model = MLPModel(hidden_layer_sizes=(4,), epochs=20, patience=3)
         model.train(training, validation)
         parameters = model.parameters()
-        assert parameters["early_stopping_monitor"] == "val_loss"
+        assert parameters["early_stopping_monitor"] == "validation_mae"
         assert parameters["early_stopping_patience"] == 3
         assert 1 <= parameters["best_epoch"] <= parameters["epochs_ran"]
 

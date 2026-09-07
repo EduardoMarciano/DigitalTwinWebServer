@@ -79,7 +79,13 @@ def configure_run(monkeypatch, tmp_path: Path, datasets):
     saved: dict[str, object] = {}
 
     monkeypatch.setattr(run_models, "MODEL_CLASSES", [RecordingModel])
-    monkeypatch.setattr(run_models, "build_dataset", lambda experiment_id: None)
+    construidos: list[str] = []
+    monkeypatch.setattr(
+        run_models,
+        "build_dataset",
+        lambda experiment_id: construidos.append(experiment_id),
+    )
+    saved["construidos"] = construidos
     monkeypatch.setattr(
         run_models,
         "load_datasets",
@@ -126,9 +132,12 @@ class TestRunModels:
     def test_registers_all_implemented_models(self) -> None:
         assert [model.name for model in run_models.MODEL_CLASSES] == [
             "dummy",
+            "knn",
+            "gam",
             "ridge",
             "svr",
             "mlp",
+            "decision_tree",
             "random_forest",
             "xgboost",
         ]
@@ -195,14 +204,39 @@ class TestRunModels:
             "regular_test",
         ]
 
+    def test_skip_build_reuses_the_materialized_dataset(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        _, saved = configure_run(monkeypatch, tmp_path, grouped_datasets())
+
+        run_models.run("experiment_1", skip_build=True)
+
+        assert saved["construidos"] == []
+        assert saved["manifest"]["dataset_rebuilt"] is False
+
+    def test_builds_the_dataset_by_default(self, monkeypatch, tmp_path: Path) -> None:
+        _, saved = configure_run(monkeypatch, tmp_path, grouped_datasets())
+
+        run_models.run("experiment_1")
+
+        assert saved["construidos"] == ["experiment_1"]
+        assert saved["manifest"]["dataset_rebuilt"] is True
+
+    def test_skip_build_argument_is_accepted(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_models.py", "experiment_1", "--skip-build"]
+        )
+
+        assert run_models.parse_arguments().skip_build is True
+
     def test_main_reports_a_dataset_failure(self, monkeypatch) -> None:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(experiment_id="experiment_1"),
+            lambda: SimpleNamespace(experiment_id="experiment_1", skip_build=False),
         )
 
-        def fail(experiment_id):
+        def fail(experiment_id, skip_build=False):
             raise run_models.DatasetError("invalid dataset")
 
         monkeypatch.setattr(run_models, "run", fail)
@@ -214,9 +248,11 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(experiment_id="experiment_1"),
+            lambda: SimpleNamespace(experiment_id="experiment_1", skip_build=False),
         )
-        monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
+        monkeypatch.setattr(
+            run_models, "run", lambda experiment_id, skip_build=False: tmp_path
+        )
         observed = []
         monkeypatch.setattr(
             run_models,
@@ -236,9 +272,11 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(experiment_id="experiment_1"),
+            lambda: SimpleNamespace(experiment_id="experiment_1", skip_build=False),
         )
-        monkeypatch.setattr(run_models, "run", lambda experiment_id: tmp_path)
+        monkeypatch.setattr(
+            run_models, "run", lambda experiment_id, skip_build=False: tmp_path
+        )
 
         def explode(results_directory):
             raise IndexError("boom")
