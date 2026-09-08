@@ -11,7 +11,7 @@ services:
   mariadb:
     image: mariadb:11.8
     container_name: digital-twin-mariadb
-    cpus: 1.0
+    cpus: 3.0
     env_file:
       - .env
     environment:
@@ -24,6 +24,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  database-latency:
+    image: mariadb:11.8
+    network_mode: "service:mariadb"
+    cap_add:
+      - NET_ADMIN
+    command:
+      - sh
+      - -c
+      - tc qdisc replace dev eth0 root netem delay 1ms
+    depends_on:
+      mariadb:
+        condition: service_healthy
 
   database-migration:
     build: .
@@ -40,8 +53,8 @@ services:
     volumes:
       - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
     depends_on:
-      mariadb:
-        condition: service_healthy
+      database-latency:
+        condition: service_completed_successfully
     networks:
       - default
 

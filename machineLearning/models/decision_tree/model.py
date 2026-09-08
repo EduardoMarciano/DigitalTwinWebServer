@@ -6,6 +6,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+from sklearn.multioutput import MultiOutputRegressor
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
@@ -51,12 +52,14 @@ class DecisionTreeModel:
         self.min_samples_split = min_samples_split
         self.ccp_alpha = float(ccp_alpha)
         self.random_state = random_state
-        self._regressor = DecisionTreeRegressor(
-            max_depth=max_depth,
-            min_samples_leaf=min_samples_leaf,
-            min_samples_split=min_samples_split,
-            ccp_alpha=self.ccp_alpha,
-            random_state=random_state,
+        self._regressor = MultiOutputRegressor(
+            DecisionTreeRegressor(
+                max_depth=max_depth,
+                min_samples_leaf=min_samples_leaf,
+                min_samples_split=min_samples_split,
+                ccp_alpha=self.ccp_alpha,
+                random_state=random_state,
+            )
         )
         self._target_scaler = StandardScaler()
         self._trained = False
@@ -126,12 +129,31 @@ class DecisionTreeModel:
                 "target_names": list(self._target_names),
                 "target_scaler_means": self._target_scaler.mean_.tolist(),
                 "target_scaler_scales": self._target_scaler.scale_.tolist(),
-                "feature_importances": self._regressor.feature_importances_.tolist(),
-                "grown_depth": int(self._regressor.get_depth()),
-                "leaves": int(self._regressor.get_n_leaves()),
+                "feature_importances": self._mean_feature_importances(),
+                "feature_importances_by_target": [
+                    tree.feature_importances_.tolist()
+                    for tree in self._regressor.estimators_
+                ],
+                "trees": len(self._regressor.estimators_),
+                "grown_depth": [
+                    int(tree.get_depth()) for tree in self._regressor.estimators_
+                ],
+                "leaves": [
+                    int(tree.get_n_leaves()) for tree in self._regressor.estimators_
+                ],
             }
         )
         return parameters
+
+    def _mean_feature_importances(self) -> list[float]:
+        """Average the importances the per-target trees assigned.
+
+        :return: list[float] produced by the operation.
+        """
+        return np.mean(
+            [tree.feature_importances_ for tree in self._regressor.estimators_],
+            axis=0,
+        ).tolist()
 
     def save_model(self, directory: Path) -> None:
         """Save the trained model to the target directory.

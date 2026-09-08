@@ -25,11 +25,11 @@ LABELS = {
     "memory_usage_bytes_avg": "Memory",
 }
 
-# Metric columns used to rank models in the comparison table.
-SORT_COLUMNS = ["mae", "rmse", "r2", "model"]
+# Metric used to rank models, with the name breaking exact ties.
+SORT_COLUMNS = ["mape", "model"]
 
 # Whether each ranking column is sorted in ascending order.
-SORT_ASCENDING = [True, True, False, True]
+SORT_ASCENDING = [True, True]
 
 
 class TableError(Exception):
@@ -66,9 +66,9 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
                 "sample_count",
                 "cell_count",
                 "target",
+                "mape",
+                "mdape",
                 "mae",
-                "rmse",
-                "r2",
             ]
         )
     frames = []
@@ -77,7 +77,7 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
             ["model", "dataset_group", "sample_count", "cell_count"]
         ].copy()
         frame["target"] = target
-        for metric in ("mae", "rmse", "r2"):
+        for metric in ("mape", "mdape", "mae"):
             frame[metric] = completed[f"{target}_{metric}"]
         frames.append(frame)
     return pd.concat(frames, ignore_index=True)
@@ -99,7 +99,9 @@ def ranking(long_format: pd.DataFrame, dataset_group: str, target: str) -> pd.Da
         SORT_COLUMNS, ascending=SORT_ASCENDING, kind="mergesort"
     ).reset_index(drop=True)
     ordered.insert(0, "rank", range(1, len(ordered) + 1))
-    return ordered[["rank", "model", "mae", "rmse", "r2", "sample_count", "cell_count"]]
+    return ordered[
+        ["rank", "model", "mape", "mdape", "mae", "sample_count", "cell_count"]
+    ]
 
 
 def build(long_format: pd.DataFrame) -> str:

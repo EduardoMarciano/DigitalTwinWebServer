@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -47,15 +46,17 @@ def _metrics(
         target_actual = actual[:, column_index]
         target_predicted = predicted[:, column_index]
         errors = target_actual - target_predicted
-        denominator = float(np.sum(np.square(target_actual - np.mean(target_actual))))
+        positive = target_actual > 0
+        percentage_errors = np.abs(errors[positive]) / target_actual[positive] * 100.0
         metrics[target] = {
-            "mae": float(np.mean(np.abs(errors))),
-            "rmse": float(math.sqrt(float(np.mean(np.square(errors))))),
-            "r2": (
-                float(1.0 - np.sum(np.square(errors)) / denominator)
-                if denominator > 0
-                else None
+            "mape": (
+                float(np.mean(percentage_errors)) if percentage_errors.size else None
             ),
+            "mdape": (
+                float(np.median(percentage_errors)) if percentage_errors.size else None
+            ),
+            "mae": float(np.mean(np.abs(errors))),
+            "positive_sample_count": int(positive.sum()),
         }
     return metrics
 

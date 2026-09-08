@@ -104,7 +104,7 @@ class TestRunScenario:
 
         mariadb = services["mariadb"]
 
-        assert mariadb["cpus"] == 1.0
+        assert mariadb["cpus"] == 3.0
         migration = services["database-migration"]
         web_server = services["web-server"]
 
@@ -113,7 +113,15 @@ class TestRunScenario:
             "mariadb-admin ping --protocol=tcp -h 127.0.0.1 -u root "
             "-p$${MARIADB_ROOT_PASSWORD} --silent",
         ]
-        assert migration["depends_on"]["mariadb"]["condition"] == "service_healthy"
+        latency = services["database-latency"]
+
+        assert latency["depends_on"]["mariadb"]["condition"] == "service_healthy"
+        assert latency["network_mode"] == "service:mariadb"
+        assert latency["cap_add"] == ["NET_ADMIN"]
+        assert (
+            migration["depends_on"]["database-latency"]["condition"]
+            == "service_completed_successfully"
+        )
         assert migration["environment"]["SPRING_MAIN_WEB_APPLICATION_TYPE"] == "none"
         assert (
             web_server["depends_on"]["database-migration"]["condition"]

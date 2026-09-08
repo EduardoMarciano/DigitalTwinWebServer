@@ -41,8 +41,9 @@ class TestDecisionTreeModel:
         model.train(dataset)
         parameters = model.parameters()
 
-        assert 1 <= parameters["grown_depth"] <= 3
-        assert parameters["leaves"] >= 2
+        assert parameters["trees"] == len(dataset.target_names)
+        assert all(1 <= depth <= 3 for depth in parameters["grown_depth"])
+        assert all(leaves >= 2 for leaves in parameters["leaves"])
 
     def test_pruning_produces_a_smaller_tree(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
@@ -54,7 +55,7 @@ class TestDecisionTreeModel:
         full.train(dataset)
         pruned.train(dataset)
 
-        assert pruned.parameters()["leaves"] < full.parameters()["leaves"]
+        assert sum(pruned.parameters()["leaves"]) < sum(full.parameters()["leaves"])
 
     def test_is_reproducible_with_the_same_seed(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]

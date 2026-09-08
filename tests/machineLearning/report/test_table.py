@@ -11,7 +11,7 @@ from machineLearning.report import table
 RESPONSE = TARGET_COLUMNS[0]
 
 
-def summary_row(model, group, mae, rmse=None, r2=0.9):
+def summary_row(model, group, mape, mdape=None, mae=1.0):
     row = {
         "model": model,
         "dataset_group": group,
@@ -21,9 +21,9 @@ def summary_row(model, group, mae, rmse=None, r2=0.9):
         "status": "completed",
     }
     for target in TARGET_COLUMNS:
+        row[f"{target}_mape"] = mape
+        row[f"{target}_mdape"] = mape / 2 if mdape is None else mdape
         row[f"{target}_mae"] = mae
-        row[f"{target}_rmse"] = mae * 2 if rmse is None else rmse
-        row[f"{target}_r2"] = r2
     return row
 
 
@@ -86,20 +86,20 @@ class TestLongFormat:
             "sample_count",
             "cell_count",
             "target",
+            "mape",
+            "mdape",
             "mae",
-            "rmse",
-            "r2",
         }
 
 
 class TestRanking:
-    def test_orders_by_mae_then_rmse_then_r2_then_model(self) -> None:
+    def test_orders_by_mape_alone_then_model(self) -> None:
         summary = pd.DataFrame(
             [
-                summary_row("svr", "regular_test", 1.0, rmse=2.0, r2=0.5),
-                summary_row("ridge", "regular_test", 1.0, rmse=2.0, r2=0.9),
-                summary_row("mlp", "regular_test", 1.0, rmse=1.0, r2=0.1),
-                summary_row("xgboost", "regular_test", 0.5, rmse=9.0, r2=0.0),
+                summary_row("svr", "regular_test", 4.0, mdape=0.1, mae=1.0),
+                summary_row("ridge", "regular_test", 2.0, mdape=9.0, mae=9.0),
+                summary_row("mlp", "regular_test", 2.0, mdape=5.0, mae=5.0),
+                summary_row("xgboost", "regular_test", 1.0, mdape=0.2, mae=3.0),
             ]
         )
 

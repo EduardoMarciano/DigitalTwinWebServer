@@ -1,0 +1,41 @@
+Factor space characterisation of the collected system.
+Aggregated from 5s aggregation intervals, median within each execution and then across the executions of a configuration.
+Covers every split (extrapolation, generalization, regular_test, regular_train) because pairs that isolate a factor may fall on opposite sides of the split protocol.
+24 executions over 5 configurations.
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Response avg (ms)  Response p95 (ms)  CPU per request (ms)
+    1     r_26 1.5cpu 1024MB 1rep cache_off     6              785.00             714.73             742.61                  1.27
+    2     r_16   1cpu 1024MB 2rep cache_off     6             1184.00             440.42             493.26                  1.66
+    3     r_30 1.5cpu 1536MB 2rep cache_off     6             1439.75             323.52             361.64                  1.73
+    4     g_06  1.5cpu 1024MB 2rep cache_on     3             1635.00             188.98             311.50                  1.79
+    5     e_04    2cpu 2048MB 3rep cache_on     3             1675.00              20.08              50.50                  2.12
+
+Factor impact - pairs differing in a single factor
+     factor   transition  n Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+        CPU     1 -> 1.5  0                  -                 -                 -                    -
+        CPU       1 -> 2  0                  -                 -                 -                    -
+        CPU     1.5 -> 2  0                  -                 -                 -                    -
+Memory (MB) 1024 -> 1536  0                  -                 -                 -                    -
+Memory (MB) 1024 -> 2048  0                  -                 -                 -                    -
+Memory (MB) 1536 -> 2048  0                  -                 -                 -                    -
+   Replicas       1 -> 2  0                  -                 -                 -                    -
+   Replicas       1 -> 3  0                  -                 -                 -                    -
+   Replicas       2 -> 3  0                  -                 -                 -                    -
+      Cache    off -> on  0                  -                 -                 -                    -
+
+Cache comparison - identical configurations
+No configuration pair differs only in the cache.
+
+Reproducibility - spread between executions of the same configuration
+scenario                configuration  runs Throughput (req/s) CV Response avg (ms) CV Response p95 (ms) CV CPU per request (ms) CV
+    e_04    2cpu 2048MB 3rep cache_on     3                   62%                 126%                 122%                      8%
+    r_30 1.5cpu 1536MB 2rep cache_off     6                   60%                  81%                  78%                      6%
+    g_06  1.5cpu 1024MB 2rep cache_on     3                   58%                  91%                  85%                      8%
+    r_16   1cpu 1024MB 2rep cache_off     6                   58%                  78%                  75%                      3%
+    r_26 1.5cpu 1024MB 1rep cache_off     6                   52%                  75%                  74%                      2%
+
+Saturation
+Highest observed throughput: 1675 req/s
+Configurations within 95% of it: 2 of 5
+Lowest observed throughput: 785 req/s (47% of the highest)

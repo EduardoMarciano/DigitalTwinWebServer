@@ -53,13 +53,17 @@ class TestResults:
         )
         assert (result_directory / "regular_test" / "predictions.csv").is_file()
 
-    def test_constant_targets_have_no_r2(self, regression_dataset_factory) -> None:
+    def test_non_positive_targets_have_no_percentage(
+        self, regression_dataset_factory
+    ) -> None:
         dataset = regression_dataset_factory()
-        actual = np.ones_like(dataset.targets)
+        actual = np.zeros_like(dataset.targets)
 
         metrics = results._metrics(actual, actual)
 
-        assert all(item["r2"] is None for item in metrics.values())
+        assert all(item["mdape"] is None for item in metrics.values())
+        assert all(item["mape"] is None for item in metrics.values())
+        assert all(item["positive_sample_count"] == 0 for item in metrics.values())
 
     def test_rejects_prediction_shape_mismatch(
         self, tmp_path: Path, regression_dataset_factory
