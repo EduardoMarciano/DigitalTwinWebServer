@@ -10,16 +10,25 @@ from sklearn.preprocessing import StandardScaler
 from xgboost import XGBRegressor
 
 from machineLearning.configuration import RANDOM_SEED
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 
-class XGBoostModel:
+class XGBoostModel(SteadyStateModel):
     name = "xgboost"
+
+    SEARCH_SPACE = {
+        "n_estimators": [100, 200, 300, 600, 1000, 1500, 2000],
+        "max_depth": [2, 3, 4, 5, 6, 8, 10],
+        "learning_rate": [0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.3],
+        "min_child_weight": [1, 2, 5, 10, 20, 50],
+        "reg_lambda": [0.01, 0.1, 0.5, 1, 5, 10, 50, 100],
+    }
 
     def __init__(
         self,
@@ -27,13 +36,19 @@ class XGBoostModel:
         max_depth: int = 6,
         learning_rate: float = 0.05,
         random_state: int = RANDOM_SEED,
+        min_child_weight: float = 1.0,
+        reg_lambda: float = 1.0,
     ) -> None:
         """
         :param n_estimators: N estimators used by the operation.
         :param max_depth: Max depth used by the operation.
         :param learning_rate: Optimizer learning rate.
+        :param min_child_weight: Minimum Hessian weight in a child.
+        :param reg_lambda: L2 penalty applied to leaf weights.
         :param random_state: Deterministic initialization seed.
         """
+        self.min_child_weight = min_child_weight
+        self.reg_lambda = reg_lambda
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.learning_rate = learning_rate
@@ -44,7 +59,8 @@ class XGBoostModel:
             learning_rate=learning_rate,
             subsample=1.0,
             colsample_bytree=1.0,
-            reg_lambda=1.0,
+            reg_lambda=reg_lambda,
+            min_child_weight=min_child_weight,
             objective="reg:squarederror",
             tree_method="hist",
             multi_strategy="one_output_per_tree",
@@ -57,10 +73,15 @@ class XGBoostModel:
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Train the gradient-boosting model on the supplied dataset.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count == 0:
             raise ValueError("XGBoost requires at least one training sample")
@@ -105,7 +126,8 @@ class XGBoostModel:
             "learning_rate": self.learning_rate,
             "subsample": 1.0,
             "colsample_bytree": 1.0,
-            "reg_lambda": 1.0,
+            "reg_lambda": self.reg_lambda,
+            "min_child_weight": self.min_child_weight,
             "objective": "reg:squarederror",
             "tree_method": "hist",
             "random_state": self.random_state,

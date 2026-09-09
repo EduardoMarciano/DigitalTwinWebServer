@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from machineLearning.configuration import IDENTIFIER_COLUMNS
-from machineLearning.data import SteadyStateDataset
+from machineLearning.dataset import SteadyStateDataset
 
 
 @pytest.fixture

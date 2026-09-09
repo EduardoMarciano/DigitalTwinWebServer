@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from machineLearning.split_protocol import regular_split
+from machineLearning.dataset import regular_split
 from utils.constants import (
     LOAD_GENERATOR_CONTAINER_NAME,
     LOAD_GENERATOR_PROCESS_COUNT,
@@ -85,7 +85,7 @@ WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
 
 # Estimated per-run orchestration overhead included in plan-duration reporting.
-RUN_OVERHEAD_SECONDS = 100
+RUN_OVERHEAD_SECONDS = 110
 
 # Step used when querying Prometheus time series.
 PROMETHEUS_STEP_SECONDS = 1
@@ -479,7 +479,7 @@ def run_load_generator(
     """
     command = [
         sys.executable,
-        str(repository_dir / "loadGenerator" / "workload_runner.py"),
+        str(repository_dir / "loadGenerator" / "run_workload.py"),
         arguments.duration,
         "--nominal-users",
         str(arguments.nominal_users),

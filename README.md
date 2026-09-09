@@ -45,7 +45,7 @@ Em outro, com o cenário já no ar, execute:
 
 ```bash
 cd loadGenerator
-python3 workload_runner.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
+python3 run_workload.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
 ```
 
 ## Dataset e modelos
@@ -59,7 +59,7 @@ python3 machineLearning/run_models.py experiment_1
 O dataset é construído automaticamente. Para gerar apenas ele, use:
 
 ```bash
-python3 machineLearning/dataset/dataset_builder.py experiment_1
+python3 machineLearning/dataset/builder.py experiment_1
 ```
 
 Resultados em `machineLearning/results/<experiment_id>/`.

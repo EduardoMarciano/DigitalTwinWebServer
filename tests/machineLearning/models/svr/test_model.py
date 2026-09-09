@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from machineLearning.data import SteadyStateDataset
+from machineLearning.dataset import SteadyStateDataset
 from machineLearning.models.svr import SVRModel
 
 

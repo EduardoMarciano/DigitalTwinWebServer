@@ -1,0 +1,59 @@
+"""Contract implemented by every model the experiment pipeline runs."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from machineLearning.dataset.prediction_input import PredictionInput
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+
+
+class SteadyStateModel(ABC):
+    """Uniform surface the training, tuning and reporting code relies on.
+
+    Subclasses declare ``name`` and, when they can be tuned, ``SEARCH_SPACE``.
+    An empty search space means the model is evaluated with its defaults only,
+    which is how baselines opt out of the hyperparameter search.
+    """
+
+    name: str
+    SEARCH_SPACE: dict[str, list[Any]] = {}
+
+    @abstractmethod
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
+        """Fit the model on the training dataset.
+
+        :param dataset: Dataset used by the model.
+        :param validation_dataset: Optional validation dataset, used only by
+            models that stop early; ignored by every other implementation.
+        """
+
+    @abstractmethod
+    def predict(self, dataset: PredictionInput) -> np.ndarray:
+        """Generate predictions for the supplied dataset.
+
+        :param dataset: Dataset used by the model.
+        :return: np.ndarray produced by the operation.
+        """
+
+    @abstractmethod
+    def parameters(self) -> dict[str, object]:
+        """Describe the configuration recorded alongside the results.
+
+        :return: dict[str, object] produced by the operation.
+        """
+
+    @abstractmethod
+    def save_model(self, directory: Path) -> None:
+        """Persist the trained model.
+
+        :param directory: Directory receiving the serialized model.
+        """

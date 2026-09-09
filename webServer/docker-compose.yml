@@ -25,19 +25,6 @@ services:
       timeout: 5s
       retries: 20
 
-  database-latency:
-    image: mariadb:11.8
-    network_mode: "service:mariadb"
-    cap_add:
-      - NET_ADMIN
-    command:
-      - sh
-      - -c
-      - tc qdisc replace dev eth0 root netem delay 1ms
-    depends_on:
-      mariadb:
-        condition: service_healthy
-
   database-migration:
     build: .
     env_file:
@@ -53,10 +40,23 @@ services:
     volumes:
       - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
     depends_on:
-      database-latency:
-        condition: service_completed_successfully
+      mariadb:
+        condition: service_healthy
     networks:
       - default
+
+  database-latency:
+    image: mariadb:11.8
+    network_mode: "service:mariadb"
+    cap_add:
+      - NET_ADMIN
+    command:
+      - sh
+      - -c
+      - tc qdisc replace dev eth0 root netem delay 1ms
+    depends_on:
+      database-migration:
+        condition: service_completed_successfully
 
   web-server:
     build: .
@@ -77,7 +77,7 @@ services:
     expose:
       - "8080"
     depends_on:
-      database-migration:
+      database-latency:
         condition: service_completed_successfully
     networks:
       - default

@@ -17,7 +17,7 @@ Em outro terminal:
 
 ```bash
 cd ../loadGenerator
-python3 workload_runner.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
+python3 run_workload.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
 ```
 
 Os argumentos obrigatórios são:

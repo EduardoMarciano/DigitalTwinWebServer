@@ -11,18 +11,26 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from machineLearning.configuration import RANDOM_SEED
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 
-class DecisionTreeModel:
+class DecisionTreeModel(SteadyStateModel):
     """Fit a single regression tree to all steady-state targets."""
 
     name = "decision_tree"
+
+    SEARCH_SPACE = {
+        "max_depth": [3, 5, 8, 12, 16, 24, 32, None],
+        "min_samples_leaf": [1, 2, 4, 8, 16, 32, 64, 128],
+        "min_samples_split": [2, 4, 8, 16, 32, 64],
+        "ccp_alpha": [0.0, 1e-6, 1e-5, 1e-4, 1e-3, 0.01, 0.1],
+    }
 
     def __init__(
         self,
@@ -66,10 +74,15 @@ class DecisionTreeModel:
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Grow the tree on the supplied dataset.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count == 0:
             raise ValueError("Decision tree requires at least one training sample")

@@ -10,18 +10,25 @@ import numpy as np
 from pygam import LinearGAM, s
 from sklearn.preprocessing import StandardScaler
 
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 
-class GAMModel:
+class GAMModel(SteadyStateModel):
     """Fit one penalised-spline additive model per steady-state target."""
 
     name = "gam"
+
+    SEARCH_SPACE = {
+        "lam": [10.0 ** (power / 2) for power in range(-8, 13)],
+        "n_splines": [5, 8, 10, 15, 20, 30, 40, 60, 80],
+        "spline_order": [2, 3],
+    }
 
     def __init__(
         self, n_splines: int = 20, spline_order: int = 3, lam: float = 0.6
@@ -60,10 +67,15 @@ class GAMModel:
             )
         return terms
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Fit one additive model per target.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count == 0:
             raise ValueError("GAM requires at least one training sample")

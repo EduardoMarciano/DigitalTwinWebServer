@@ -73,17 +73,6 @@ def load_dataset(dataset_directory: Path) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def available_indices(frame: pd.DataFrame) -> tuple[tuple[str, str, bool], ...]:
-    """Return the indices the dataset can supply.
-
-    Datasets built before a metric existed simply omit its column.
-
-    :param frame: Dataset frame.
-    :return: tuple of index definitions present in the frame.
-    """
-    return tuple(index for index in INDICES if index[0] in frame.columns)
-
-
 def with_derived_columns(frame: pd.DataFrame) -> pd.DataFrame:
     """Add the indices that are computed from the collected ones.
 
@@ -96,14 +85,6 @@ def with_derived_columns(frame: pd.DataFrame) -> pd.DataFrame:
     :return: pd.DataFrame produced by the operation.
     """
     frame = frame.copy()
-    required = {
-        "cpu_usage_percent_avg",
-        "cpu_limit_cores",
-        "replicas",
-        "throughput_rps",
-    }
-    if not required.issubset(frame.columns):
-        return frame
     cores = (
         frame["cpu_usage_percent_avg"]
         / 100
@@ -314,8 +295,6 @@ def saturation(configurations: pd.DataFrame) -> str:
     :param configurations: One row per configuration.
     :return: str produced by the operation.
     """
-    if "throughput_rps" not in configurations.columns:
-        return "Throughput was not collected, so saturation cannot be reported."
     throughput = configurations["throughput_rps"]
     ceiling = throughput.max()
     following = throughput >= ceiling * SATURATION_THRESHOLD
@@ -336,11 +315,8 @@ def build(frame: pd.DataFrame) -> str:
     :return: str produced by the operation.
     """
     prepared = with_derived_columns(frame)
-    indices = available_indices(prepared)
-    if not indices:
-        raise MatrixError("The dataset carries none of the reported indices")
-    runs = per_run(prepared, indices)
-    configurations = per_configuration(runs, indices)
+    runs = per_run(prepared, INDICES)
+    configurations = per_configuration(runs, INDICES)
     groups = ", ".join(sorted(frame["dataset_group"].unique()))
     header = (
         "Factor space characterisation of the collected system.\n"
@@ -353,14 +329,14 @@ def build(frame: pd.DataFrame) -> str:
     )
     blocks = [
         header,
-        f"Configuration ranking - worst to best by {indices[0][1]}\n"
-        f"{configuration_ranking(configurations, indices)}",
+        f"Configuration ranking - worst to best by {INDICES[0][1]}\n"
+        f"{configuration_ranking(configurations, INDICES)}",
         f"Factor impact - pairs differing in a single factor\n"
-        f"{factor_impact(configurations, indices)}",
+        f"{factor_impact(configurations, INDICES)}",
         f"Cache comparison - identical configurations\n"
-        f"{cache_pairs(configurations, indices)}",
+        f"{cache_pairs(configurations, INDICES)}",
         f"Reproducibility - spread between executions of the same configuration\n"
-        f"{reproducibility(runs, indices)}",
+        f"{reproducibility(runs, INDICES)}",
         f"Saturation\n{saturation(configurations)}",
     ]
     return "\n\n".join(blocks) + "\n"

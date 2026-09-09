@@ -11,19 +11,33 @@ from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
 from machineLearning.configuration import RANDOM_SEED
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
+
+MLP_TOPOLOGIES = [
+    tuple(width // 2**layer for layer in range(depth))
+    for width in (16, 64, 128, 256)
+    for depth in range(1, 5)
+]
 
 
-class MLPModel:
+class MLPModel(SteadyStateModel):
     """Fit a deterministic feed-forward network to all targets."""
 
     name = "mlp"
-    uses_validation_data = True
+
+    SEARCH_SPACE = {
+        "hidden_layer_sizes": MLP_TOPOLOGIES,
+        "learning_rate": [0.00001, 0.00003, 0.0001, 0.0003, 0.001, 0.003, 0.01],
+        "alpha": [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 0.01, 0.1],
+        "batch_size": [16, 32, 64, 128, 256],
+        "activation": ["relu", "tanh"],
+    }
 
     def __init__(
         self,

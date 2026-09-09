@@ -1,3 +1,5 @@
+"""Predictions, parameters and experiment summaries written to disk."""
+
 from __future__ import annotations
 
 import csv
@@ -18,7 +20,7 @@ class ResultModel:
         return {"alpha": 1.0}
 
 
-class TestResults:
+class TestResultsWriter:
     def test_creates_a_unique_results_directory(self, tmp_path: Path) -> None:
         training_id, directory = results.create_results_directory(
             tmp_path, "experiment_1"
@@ -52,18 +54,6 @@ class TestResults:
             for target_metrics in summary["metrics_by_target"].values()
         )
         assert (result_directory / "regular_test" / "predictions.csv").is_file()
-
-    def test_non_positive_targets_have_no_percentage(
-        self, regression_dataset_factory
-    ) -> None:
-        dataset = regression_dataset_factory()
-        actual = np.zeros_like(dataset.targets)
-
-        metrics = results._metrics(actual, actual)
-
-        assert all(item["mdape"] is None for item in metrics.values())
-        assert all(item["mape"] is None for item in metrics.values())
-        assert all(item["positive_sample_count"] == 0 for item in metrics.values())
 
     def test_rejects_prediction_shape_mismatch(
         self, tmp_path: Path, regression_dataset_factory

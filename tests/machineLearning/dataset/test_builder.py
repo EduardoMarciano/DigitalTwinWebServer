@@ -13,9 +13,9 @@ from machineLearning.configuration import (
     FEATURE_COLUMNS,
     TARGET_COLUMNS,
 )
-from machineLearning.dataset import dataset_builder
-from machineLearning.dataset.dataset_builder import DatasetError, build_dataset
-from machineLearning.split_protocol import regular_split
+from machineLearning.dataset import builder
+from machineLearning.dataset.builder import DatasetError, build_dataset
+from machineLearning.dataset import regular_split
 from machineLearning.dataset.seed import (
     COMBINED_EXTERNAL_SCENARIO_ORDER,
     order_dataset_rows,
@@ -33,7 +33,7 @@ def prometheus_document(
     values: list[list[float | str]], *, replica: int = 1, cpu: str | None = None
 ) -> dict[str, object]:
     metric = {
-        dataset_builder.REPLICA_LABEL: str(replica),
+        builder.REPLICA_LABEL: str(replica),
         "id": f"/docker/web-server-{replica}",
     }
     if cpu is not None:
@@ -200,10 +200,10 @@ class TestDatasetBuilder:
     )
     def test_rejects_invalid_experiment_ids(self, value: str) -> None:
         with pytest.raises(Exception):
-            dataset_builder.parse_experiment_id(value)
+            builder.parse_experiment_id(value)
 
     def test_parses_a_valid_experiment_id(self) -> None:
-        assert dataset_builder.parse_experiment_id("experiment_1") == "experiment_1"
+        assert builder.parse_experiment_id("experiment_1") == "experiment_1"
 
     def test_creates_only_datasets_with_executions_for_the_experiment(
         self, tmp_path: Path
@@ -257,7 +257,7 @@ class TestDatasetBuilder:
             ),
         }
         assert manifest["replica_aggregation"] == {
-            "replica_label": dataset_builder.REPLICA_LABEL,
+            "replica_label": builder.REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
             "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
             "replica_aggregation": "arithmetic_mean_per_timestamp",
@@ -381,9 +381,9 @@ class TestDatasetBuilder:
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular["aggregation_interval_index"].min() == 0
-        assert regular.iloc[0][
-            "aggregation_interval_start"
-        ] == dataset_builder.iso_timestamp(measurement_started_at.timestamp())
+        assert regular.iloc[0]["aggregation_interval_start"] == builder.iso_timestamp(
+            measurement_started_at.timestamp()
+        )
 
     def test_maps_the_canonical_schedule_to_the_level_in_force(
         self, tmp_path: Path
@@ -433,7 +433,7 @@ class TestDatasetBuilder:
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
         with pytest.raises(DatasetError, match="nominal_users is inconsistent"):
-            dataset_builder.build_execution_rows(run_directory)
+            builder.build_execution_rows(run_directory)
 
     def test_rejects_an_execution_without_the_canonical_schedule(
         self, tmp_path: Path
@@ -448,7 +448,7 @@ class TestDatasetBuilder:
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
         with pytest.raises(DatasetError, match="load.schedule is missing"):
-            dataset_builder.build_execution_rows(run_directory)
+            builder.build_execution_rows(run_directory)
 
     def test_rejects_a_measurement_interval_misaligned_with_the_schedule(
         self, tmp_path: Path
@@ -480,7 +480,7 @@ class TestDatasetBuilder:
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
         with pytest.raises(DatasetError, match="not aligned"):
-            dataset_builder.build_execution_rows(run_directory)
+            builder.build_execution_rows(run_directory)
 
     def test_discards_a_partial_interval_after_the_requested_duration(
         self, tmp_path: Path
@@ -497,8 +497,8 @@ class TestDatasetBuilder:
         ).isoformat()
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
         for metric_name in (
-            dataset_builder.CPU_FILE,
-            dataset_builder.MEMORY_FILE,
+            builder.CPU_FILE,
+            builder.MEMORY_FILE,
         ):
             metric_path = run_directory / "prometheus" / metric_name
             document = json.loads(metric_path.read_text(encoding="utf-8"))
@@ -558,7 +558,7 @@ class TestDatasetBuilder:
     ) -> None:
         completions = [{"duration_ms": duration} for duration in durations]
 
-        aggregated = dataset_builder.aggregate_responses(completions)
+        aggregated = builder.aggregate_responses(completions)
 
         assert aggregated["response_time_p95_ms"] == pytest.approx(expected_p95)
 
@@ -719,7 +719,7 @@ class TestDatasetBuilder:
         second = {**first, "run_id": "second"}
 
         with pytest.raises(DatasetError, match="Duplicate regular scenario execution"):
-            dataset_builder.split_regular_rows([first, second])
+            builder.split_regular_rows([first, second])
 
     def test_accepts_the_same_execution_collected_in_different_bands(self) -> None:
         first = {
@@ -731,18 +731,18 @@ class TestDatasetBuilder:
         }
         second = {**first, "run_id": "second", "nominal_users": 650}
 
-        rows_by_split = dataset_builder.split_regular_rows([first, second])
+        rows_by_split = builder.split_regular_rows([first, second])
 
         assert rows_by_split["regular_train"] == [first, second]
 
     def test_rejects_a_cell_shared_between_dataset_groups(self) -> None:
         cell = dict.fromkeys(FEATURE_COLUMNS, 1)
-        rows_by_dataset = {group: [] for group in dataset_builder.DATASET_GROUPS}
+        rows_by_dataset = {group: [] for group in builder.DATASET_GROUPS}
         rows_by_dataset["regular_train"] = [cell]
         rows_by_dataset["regular_test"] = [dict(cell)]
 
         with pytest.raises(DatasetError, match="appears in both"):
-            dataset_builder.require_disjoint_cells(rows_by_dataset)
+            builder.require_disjoint_cells(rows_by_dataset)
 
     def test_rejects_runs_that_disagree_on_a_protocol_value(self) -> None:
         rows_by_dataset = {
@@ -750,7 +750,7 @@ class TestDatasetBuilder:
         }
 
         with pytest.raises(DatasetError, match="disagree on hold_seconds"):
-            dataset_builder.collected_value(rows_by_dataset, "_hold_seconds")
+            builder.collected_value(rows_by_dataset, "_hold_seconds")
 
     def test_preserves_a_valid_dataset_when_a_later_run_disagrees(
         self, tmp_path: Path
@@ -795,7 +795,7 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "r_02")
         metric_path = next(
             (tmp_path / "data" / "raw" / "experiment_1" / "r_02").glob(
-                f"*/prometheus/{dataset_builder.CPU_FILE}"
+                f"*/prometheus/{builder.CPU_FILE}"
             )
         )
         document = json.loads(metric_path.read_text(encoding="utf-8"))
@@ -826,7 +826,7 @@ class TestDatasetBuilder:
         with pytest.raises(
             DatasetError, match="Execution failed: database migration failed"
         ):
-            dataset_builder.build_execution_rows(run_directory)
+            builder.build_execution_rows(run_directory)
 
     def test_exposes_the_selected_combined_external_order(self) -> None:
         assert COMBINED_EXTERNAL_SCENARIO_ORDER == (
@@ -869,18 +869,18 @@ class TestDatasetBuilder:
         invalid = tmp_path / "invalid.json"
         invalid.write_text("{")
         with pytest.raises(DatasetError, match="Unable to read"):
-            dataset_builder.read_json(invalid)
+            builder.read_json(invalid)
 
         array = tmp_path / "array.json"
         array.write_text("[]")
         with pytest.raises(DatasetError, match="JSON object"):
-            dataset_builder.read_json(array)
+            builder.read_json(array)
 
     def test_rejects_invalid_metric_documents(self, tmp_path: Path) -> None:
         metric = tmp_path / "metric.json"
         metric.write_text(json.dumps({"response": {"status": "error"}}))
         with pytest.raises(DatasetError, match="not successful"):
-            dataset_builder.metric_series(metric)
+            builder.metric_series(metric)
 
         metric.write_text(
             json.dumps(
@@ -888,7 +888,7 @@ class TestDatasetBuilder:
             )
         )
         with pytest.raises(DatasetError, match="matrix"):
-            dataset_builder.metric_series(metric)
+            builder.metric_series(metric)
 
         metric.write_text(
             json.dumps(
@@ -901,29 +901,29 @@ class TestDatasetBuilder:
             )
         )
         with pytest.raises(DatasetError, match="No Prometheus series"):
-            dataset_builder.metric_series(metric)
+            builder.metric_series(metric)
 
     def test_rejects_invalid_yaml_and_required_mappings(self, tmp_path: Path) -> None:
         invalid = tmp_path / "invalid.yaml"
         invalid.write_text("mapping: [")
         with pytest.raises(DatasetError, match="Unable to read"):
-            dataset_builder.read_scenario(invalid)
+            builder.read_scenario(invalid)
 
         sequence = tmp_path / "sequence.yaml"
         sequence.write_text("- item\n")
         with pytest.raises(DatasetError, match="YAML mapping"):
-            dataset_builder.read_scenario(sequence)
+            builder.read_scenario(sequence)
 
         with pytest.raises(DatasetError, match="Missing mapping"):
-            dataset_builder.required_mapping({}, "resources", sequence)
+            builder.required_mapping({}, "resources", sequence)
 
     def test_rejects_metric_series_without_valid_samples(self) -> None:
         with pytest.raises(DatasetError, match="CPU series"):
-            dataset_builder.mean_cpu_rates(
+            builder.mean_cpu_rates(
                 [
                     {
                         "metric": {
-                            dataset_builder.REPLICA_LABEL: "1",
+                            builder.REPLICA_LABEL: "1",
                             "cpu": "total",
                         },
                         "values": [[1, "invalid"]],
@@ -932,10 +932,10 @@ class TestDatasetBuilder:
                 1,
             )
         with pytest.raises(DatasetError, match="Memory series"):
-            dataset_builder.mean_memory_usage(
+            builder.mean_memory_usage(
                 [
                     {
-                        "metric": {dataset_builder.REPLICA_LABEL: "1"},
+                        "metric": {builder.REPLICA_LABEL: "1"},
                         "values": "invalid",
                     }
                 ],
@@ -943,11 +943,11 @@ class TestDatasetBuilder:
             )
 
     def test_sums_cpu_cores_and_averages_replicas(self) -> None:
-        cpu = dataset_builder.mean_cpu_rates(
+        cpu = builder.mean_cpu_rates(
             [
                 {
                     "metric": {
-                        dataset_builder.REPLICA_LABEL: str(replica),
+                        builder.REPLICA_LABEL: str(replica),
                         "cpu": core,
                     },
                     "values": [[1, str(increment)], [2, str(increment)]],
@@ -957,14 +957,14 @@ class TestDatasetBuilder:
             ],
             2,
         )
-        memory = dataset_builder.mean_memory_usage(
+        memory = builder.mean_memory_usage(
             [
                 {
-                    "metric": {dataset_builder.REPLICA_LABEL: "1"},
+                    "metric": {builder.REPLICA_LABEL: "1"},
                     "values": [[1, "100"], [2, "200"]],
                 },
                 {
-                    "metric": {dataset_builder.REPLICA_LABEL: "2"},
+                    "metric": {builder.REPLICA_LABEL: "2"},
                     "values": [[1, "300"], [2, "400"]],
                 },
             ],
@@ -976,42 +976,42 @@ class TestDatasetBuilder:
 
     def test_rejects_missing_duplicate_or_ambiguous_replica_series(self) -> None:
         memory = {
-            "metric": {dataset_builder.REPLICA_LABEL: "1"},
+            "metric": {builder.REPLICA_LABEL: "1"},
             "values": [[1, "100"]],
         }
         with pytest.raises(DatasetError, match="deployment.replicas"):
-            dataset_builder.mean_memory_usage([memory], 2)
+            builder.mean_memory_usage([memory], 2)
         with pytest.raises(DatasetError, match="expected exactly one"):
-            dataset_builder.mean_memory_usage([memory, memory], 1)
+            builder.mean_memory_usage([memory, memory], 1)
 
         total_cpu = {
             "metric": {
-                dataset_builder.REPLICA_LABEL: "1",
+                builder.REPLICA_LABEL: "1",
                 "cpu": "total",
             },
             "values": [[1, "0"], [2, "1"]],
         }
         core_cpu = {
             "metric": {
-                dataset_builder.REPLICA_LABEL: "1",
+                builder.REPLICA_LABEL: "1",
                 "cpu": "cpu00",
             },
             "values": [[1, "0"], [2, "1"]],
         }
         with pytest.raises(DatasetError, match="mixes total and per-core"):
-            dataset_builder.mean_cpu_rates([total_cpu, core_cpu], 1)
+            builder.mean_cpu_rates([total_cpu, core_cpu], 1)
         with pytest.raises(DatasetError, match="duplicate cpu series"):
-            dataset_builder.mean_cpu_rates([core_cpu, core_cpu], 1)
+            builder.mean_cpu_rates([core_cpu, core_cpu], 1)
 
     def test_discards_incomplete_replica_timestamps(self) -> None:
-        memory = dataset_builder.mean_memory_usage(
+        memory = builder.mean_memory_usage(
             [
                 {
-                    "metric": {dataset_builder.REPLICA_LABEL: "1"},
+                    "metric": {builder.REPLICA_LABEL: "1"},
                     "values": [[1, "100"], [2, "200"]],
                 },
                 {
-                    "metric": {dataset_builder.REPLICA_LABEL: "2"},
+                    "metric": {builder.REPLICA_LABEL: "2"},
                     "values": [[2, "400"], [3, "500"]],
                 },
             ],
@@ -1021,7 +1021,7 @@ class TestDatasetBuilder:
         assert memory == {2.0: 300.0}
 
     def test_grouping_uses_a_half_open_load_interval(self) -> None:
-        intervals = dataset_builder.group_by_aggregation_interval(
+        intervals = builder.group_by_aggregation_interval(
             {
                 -0.001: 1.0,
                 0.0: 2.0,
@@ -1036,11 +1036,9 @@ class TestDatasetBuilder:
         assert intervals == {0: [2.0], 1: [3.0]}
 
     def test_numeric_aggregation_helpers(self) -> None:
-        assert dataset_builder.average([1.0, 3.0]) == 2.0
-        assert dataset_builder.group_by_aggregation_interval(
-            {1.0: 2.0, 6.0: 3.0}, 0, 10
-        ) == {
+        assert builder.average([1.0, 3.0]) == 2.0
+        assert builder.group_by_aggregation_interval({1.0: 2.0, 6.0: 3.0}, 0, 10) == {
             0: [2.0],
             1: [3.0],
         }
-        assert dataset_builder.iso_timestamp(0).endswith("Z")
+        assert builder.iso_timestamp(0).endswith("Z")

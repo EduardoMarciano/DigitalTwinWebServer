@@ -10,18 +10,23 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 
-class RidgeModel:
+class RidgeModel(SteadyStateModel):
     """Fit L2-regularized linear regressions to all steady-state targets."""
 
     name = "ridge"
+
+    SEARCH_SPACE = {
+        "alpha": [10.0 ** (power / 4) for power in range(-24, 33)],
+    }
 
     def __init__(self, alpha: float = 1.0) -> None:
         """
@@ -41,10 +46,15 @@ class RidgeModel:
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Train the ridge model on the supplied dataset.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count == 0:
             raise ValueError("Ridge requires at least one training sample")

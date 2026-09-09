@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from machineLearning.configuration import FEATURE_COLUMNS
-from machineLearning.data import SteadyStateDataset
+from machineLearning.dataset import SteadyStateDataset
 from machineLearning.models.gam import GAMModel
 
 

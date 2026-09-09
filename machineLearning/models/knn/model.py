@@ -10,20 +10,27 @@ from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 WEIGHTS = ("uniform", "distance")
 
 
-class KNearestNeighboursModel:
+class KNearestNeighboursModel(SteadyStateModel):
     """Average the targets of the closest configurations in feature space."""
 
     name = "knn"
+
+    SEARCH_SPACE = {
+        "n_neighbors": list(range(1, 33)) + [48, 64, 96, 128, 192, 256],
+        "weights": ["uniform", "distance"],
+        "p": [1, 2, 3],
+    }
 
     def __init__(
         self, n_neighbors: int = 5, weights: str = "distance", p: int = 2
@@ -58,10 +65,15 @@ class KNearestNeighboursModel:
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Store the training configurations the predictions average over.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count < self.n_neighbors:
             raise ValueError(

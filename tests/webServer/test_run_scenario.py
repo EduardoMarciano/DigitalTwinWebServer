@@ -115,16 +115,16 @@ class TestRunScenario:
         ]
         latency = services["database-latency"]
 
-        assert latency["depends_on"]["mariadb"]["condition"] == "service_healthy"
         assert latency["network_mode"] == "service:mariadb"
         assert latency["cap_add"] == ["NET_ADMIN"]
+        assert migration["depends_on"]["mariadb"]["condition"] == "service_healthy"
         assert (
-            migration["depends_on"]["database-latency"]["condition"]
+            latency["depends_on"]["database-migration"]["condition"]
             == "service_completed_successfully"
         )
         assert migration["environment"]["SPRING_MAIN_WEB_APPLICATION_TYPE"] == "none"
         assert (
-            web_server["depends_on"]["database-migration"]["condition"]
+            web_server["depends_on"]["database-latency"]["condition"]
             == "service_completed_successfully"
         )
         assert web_server["environment"]["SPRING_LIQUIBASE_ENABLED"] == "false"

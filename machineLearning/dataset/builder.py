@@ -20,6 +20,7 @@ import yaml
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+from machineLearning.dataset.dataset_error import DatasetError
 from machineLearning.configuration import (
     DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
@@ -85,10 +86,6 @@ REQUEST_LOG_FIELDS = {
     "response_size_bytes",
     "upstream_address",
 }
-
-
-class DatasetError(RuntimeError):
-    pass
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -910,6 +907,82 @@ def collected_value(
     return values.pop()
 
 
+def build_dataset_manifest(
+    experiment_id: str,
+    datasets: dict[str, dict[str, Any]],
+    hold_seconds: Any,
+    warmup_seconds: Any,
+    skipped: list[dict[str, str]],
+) -> dict[str, Any]:
+    """Describe the materialized dataset, its provenance and its conventions.
+
+    :param experiment_id: Experiment identifier.
+    :param datasets: Metadata of every group written to disk.
+    :param hold_seconds: Seconds each load level was held.
+    :param warmup_seconds: Seconds discarded before each measured level.
+    :param skipped: Runs left out of the dataset, with the reason.
+    :return: dict[str, Any] produced by the operation.
+    """
+    return {
+        "schema_version": DATASET_SCHEMA_VERSION,
+        "experiment_id": experiment_id,
+        "formulation": "steady_state",
+        "aggregation_interval_seconds": AGGREGATION_INTERVAL_SECONDS,
+        "hold_seconds": hold_seconds,
+        "warmup_seconds": warmup_seconds,
+        "scenario_order": {
+            group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in RAW_DATASET_GROUPS
+        },
+        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "datasets": datasets,
+        "regular_split": {
+            "source": "metadata.json:regular_split",
+            "unit": "complete_run_id",
+            "overlap_policy": "forbidden",
+        },
+        "sample_unit": {
+            "unit": "cell",
+            "cell_key": list(FEATURE_COLUMNS),
+            "intervals_per_cell": "hold_seconds / aggregation_interval_seconds",
+            "replication_across_runs": "none",
+        },
+        "features": list(FEATURE_COLUMNS),
+        "labels": list(LOAD_LEVEL_LABEL_COLUMNS),
+        "load_aggregation": {
+            "source": "metadata.json:load.schedule",
+            "schedule_timestamp": "timestamp_unix",
+            "interval_policy": "one complete scheduled level per interval",
+            "applied_level": "users",
+            "band_nominal": "nominal_users",
+            "warmup_level": "schedule entry zero, excluded from the measured interval",
+        },
+        "transient_policy": {
+            "discard": "none",
+            "labels": ["aggregation_interval_in_level", "previous_users", "users_step"],
+        },
+        "targets": list(TARGET_COLUMNS),
+        "replica_aggregation": {
+            "replica_label": REPLICA_LABEL,
+            "expected_replicas_source": "scenario.yaml:deployment.replicas",
+            "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
+            "replica_aggregation": "arithmetic_mean_per_timestamp",
+            "incomplete_timestamp_policy": "discard",
+            "interval_aggregation": "arithmetic_mean_over_complete_timestamps",
+        },
+        "request_aggregation": {
+            "source": str(REQUEST_LOG),
+            "timestamp_semantics": "request_completion",
+            "load_interval": "[started_at, finished_at)",
+            "interval_assignment": "request_completion",
+            "duration_conversion": "request_time_seconds * 1000",
+            "response_time_percentile": RESPONSE_TIME_PERCENTILE,
+            "response_time_percentile_method": RESPONSE_TIME_PERCENTILE_METHOD,
+            "empty_interval_values": 0,
+        },
+        "skipped_executions": skipped,
+    }
+
+
 def build_dataset(experiment_id: str, repository_directory: Path | None = None) -> Path:
     """
     :param experiment_id: Experiment identifier.
@@ -981,64 +1054,9 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
                 dict.fromkeys(str(row["run_id"]) for row in rows_by_dataset[group])
             ),
         }
-    manifest = {
-        "schema_version": DATASET_SCHEMA_VERSION,
-        "experiment_id": experiment_id,
-        "formulation": "steady_state",
-        "aggregation_interval_seconds": AGGREGATION_INTERVAL_SECONDS,
-        "hold_seconds": hold_seconds,
-        "warmup_seconds": warmup_seconds,
-        "scenario_order": {
-            group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in RAW_DATASET_GROUPS
-        },
-        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-        "datasets": datasets,
-        "regular_split": {
-            "source": "metadata.json:regular_split",
-            "unit": "complete_run_id",
-            "overlap_policy": "forbidden",
-        },
-        "sample_unit": {
-            "unit": "cell",
-            "cell_key": list(FEATURE_COLUMNS),
-            "intervals_per_cell": "hold_seconds / aggregation_interval_seconds",
-            "replication_across_runs": "none",
-        },
-        "features": list(FEATURE_COLUMNS),
-        "labels": list(LOAD_LEVEL_LABEL_COLUMNS),
-        "load_aggregation": {
-            "source": "metadata.json:load.schedule",
-            "schedule_timestamp": "timestamp_unix",
-            "interval_policy": "one complete scheduled level per interval",
-            "applied_level": "users",
-            "band_nominal": "nominal_users",
-            "warmup_level": "schedule entry zero, excluded from the measured interval",
-        },
-        "transient_policy": {
-            "discard": "none",
-            "labels": ["aggregation_interval_in_level", "previous_users", "users_step"],
-        },
-        "targets": list(TARGET_COLUMNS),
-        "replica_aggregation": {
-            "replica_label": REPLICA_LABEL,
-            "expected_replicas_source": "scenario.yaml:deployment.replicas",
-            "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
-            "replica_aggregation": "arithmetic_mean_per_timestamp",
-            "incomplete_timestamp_policy": "discard",
-            "interval_aggregation": "arithmetic_mean_over_complete_timestamps",
-        },
-        "request_aggregation": {
-            "source": str(REQUEST_LOG),
-            "timestamp_semantics": "request_completion",
-            "load_interval": "[started_at, finished_at)",
-            "interval_assignment": "request_completion",
-            "duration_conversion": "request_time_seconds * 1000",
-            "response_time_percentile": RESPONSE_TIME_PERCENTILE,
-            "response_time_percentile_method": RESPONSE_TIME_PERCENTILE_METHOD,
-            "empty_interval_values": 0,
-        },
-        "skipped_executions": skipped,
-    }
+    manifest = build_dataset_manifest(
+        experiment_id, datasets, hold_seconds, warmup_seconds, skipped
+    )
     (output_directory / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",

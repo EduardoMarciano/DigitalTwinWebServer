@@ -8,18 +8,19 @@ import joblib
 import numpy as np
 from sklearn.dummy import DummyRegressor as SklearnDummyRegressor
 
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 # Strategies accepted by the underlying constant-value baseline.
 STRATEGIES = ("mean", "median")
 
 
-class DummyRegressor:
+class DummyRegressor(SteadyStateModel):
     """Predict the training mean of every target, ignoring the features."""
 
     name = "dummy"
@@ -36,10 +37,15 @@ class DummyRegressor:
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Fit the constant baseline on the supplied dataset.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count == 0:
             raise ValueError("Dummy requires at least one training sample")

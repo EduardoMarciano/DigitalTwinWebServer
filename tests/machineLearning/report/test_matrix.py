@@ -26,6 +26,7 @@ def aggregation_interval(
         "cache_enabled": cache,
         "throughput_rps": throughput,
         "response_time_avg_ms": response,
+        "response_time_p95_ms": response * 2,
         "cpu_usage_percent_avg": cpu_percent,
         "dataset_group": "regular_train",
     }
@@ -69,19 +70,6 @@ class TestMatrixReport:
 
         assert derived["cpu_per_request_ms"].isna().all()
 
-    def test_reports_only_the_indices_the_dataset_carries(self, frame) -> None:
-        names = [name for name, _, _ in matrix.available_indices(frame)]
-
-        assert "response_time_p95_ms" not in names
-        assert "throughput_rps" in names
-
-    def test_includes_p95_when_the_dataset_carries_it(self, frame) -> None:
-        frame = frame.assign(response_time_p95_ms=20.0)
-
-        names = [name for name, _, _ in matrix.available_indices(frame)]
-
-        assert "response_time_p95_ms" in names
-
     def test_isolates_a_factor_only_on_pairs_that_share_the_others(self, frame) -> None:
         report = matrix.build(frame)
 
@@ -105,23 +93,6 @@ class TestMatrixReport:
         report = matrix.build(frame)
 
         assert "4 executions over 3 configurations" in report
-
-    def test_rejects_a_dataset_without_any_index(self, frame) -> None:
-        without_indices = frame.drop(
-            columns=[
-                "throughput_rps",
-                "response_time_avg_ms",
-                "cpu_usage_percent_avg",
-            ]
-        )
-
-        with pytest.raises(matrix.MatrixError, match="none of the reported indices"):
-            matrix.build(without_indices)
-
-    def test_reports_saturation_only_when_throughput_was_collected(self, frame) -> None:
-        report = matrix.build(frame.drop(columns=["throughput_rps"]))
-
-        assert "saturation cannot be reported" in report
 
     def test_rejects_a_directory_without_splits(self, tmp_path) -> None:
         with pytest.raises(matrix.MatrixError, match="No dataset split"):

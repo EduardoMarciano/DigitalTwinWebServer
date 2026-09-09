@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from machineLearning.data import SteadyStateDataset
+from machineLearning.dataset import SteadyStateDataset
 from machineLearning.models.decision_tree import DecisionTreeModel
 from machineLearning.models.gam import GAMModel
 from machineLearning.models.knn import KNearestNeighboursModel

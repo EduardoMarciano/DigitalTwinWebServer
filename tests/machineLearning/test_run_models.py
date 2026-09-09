@@ -17,7 +17,11 @@ class RecordingModel:
     predicted_groups: list[str] = []
     saved_directories: list[Path] = []
 
-    def train(self, dataset: SimpleNamespace) -> None:
+    def train(
+        self,
+        dataset: SimpleNamespace,
+        validation_dataset: SimpleNamespace | None = None,
+    ) -> None:
         self.trained_groups.append(dataset.group)
 
     def predict(self, dataset: SimpleNamespace) -> np.ndarray:
@@ -29,7 +33,6 @@ class RecordingModel:
 
 
 class RecordingValidationModel(RecordingModel):
-    uses_validation_data = True
     validation_groups: list[str | None] = []
 
     def train(
@@ -148,7 +151,7 @@ class TestRunModels:
         results_directory, saved = configure_run(
             monkeypatch, tmp_path, grouped_datasets()
         )
-        output_directory = run_models.run("experiment_1")
+        output_directory = run_models.run("experiment_1", tuning_seconds=0)
 
         assert output_directory == results_directory
         assert RecordingModel.trained_groups == ["regular_train"]
@@ -182,7 +185,7 @@ class TestRunModels:
         configure_run(monkeypatch, tmp_path, datasets)
         monkeypatch.setattr(run_models, "MODEL_CLASSES", [RecordingValidationModel])
 
-        run_models.run("experiment_1")
+        run_models.run("experiment_1", tuning_seconds=0)
 
         assert RecordingValidationModel.trained_groups == ["regular_train"]
         assert RecordingValidationModel.validation_groups == ["regular_validation"]
@@ -195,7 +198,7 @@ class TestRunModels:
             for group in ("regular_train", "regular_validation", "regular_test")
         }
         _, saved = configure_run(monkeypatch, tmp_path, regular_only)
-        run_models.run("experiment_1")
+        run_models.run("experiment_1", tuning_seconds=0)
 
         assert RecordingModel.trained_groups == ["regular_train"]
         assert RecordingModel.predicted_groups == [
@@ -209,7 +212,7 @@ class TestRunModels:
     ) -> None:
         _, saved = configure_run(monkeypatch, tmp_path, grouped_datasets())
 
-        run_models.run("experiment_1", skip_build=True)
+        run_models.run("experiment_1", skip_build=True, tuning_seconds=0)
 
         assert saved["construidos"] == []
         assert saved["manifest"]["dataset_rebuilt"] is False
@@ -217,7 +220,7 @@ class TestRunModels:
     def test_builds_the_dataset_by_default(self, monkeypatch, tmp_path: Path) -> None:
         _, saved = configure_run(monkeypatch, tmp_path, grouped_datasets())
 
-        run_models.run("experiment_1")
+        run_models.run("experiment_1", tuning_seconds=0)
 
         assert saved["construidos"] == ["experiment_1"]
         assert saved["manifest"]["dataset_rebuilt"] is True
@@ -233,10 +236,12 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(experiment_id="experiment_1", skip_build=False),
+            lambda: SimpleNamespace(
+                experiment_id="experiment_1", skip_build=False, tuning_seconds=0
+            ),
         )
 
-        def fail(experiment_id, skip_build=False):
+        def fail(experiment_id, skip_build=False, tuning_seconds=0.0):
             raise run_models.DatasetError("invalid dataset")
 
         monkeypatch.setattr(run_models, "run", fail)
@@ -248,10 +253,14 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(experiment_id="experiment_1", skip_build=False),
+            lambda: SimpleNamespace(
+                experiment_id="experiment_1", skip_build=False, tuning_seconds=0
+            ),
         )
         monkeypatch.setattr(
-            run_models, "run", lambda experiment_id, skip_build=False: tmp_path
+            run_models,
+            "run",
+            lambda experiment_id, skip_build=False, tuning_seconds=0.0: tmp_path,
         )
         observed = []
         monkeypatch.setattr(
@@ -272,10 +281,14 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
-            lambda: SimpleNamespace(experiment_id="experiment_1", skip_build=False),
+            lambda: SimpleNamespace(
+                experiment_id="experiment_1", skip_build=False, tuning_seconds=0
+            ),
         )
         monkeypatch.setattr(
-            run_models, "run", lambda experiment_id, skip_build=False: tmp_path
+            run_models,
+            "run",
+            lambda experiment_id, skip_build=False, tuning_seconds=0.0: tmp_path,
         )
 
         def explode(results_directory):

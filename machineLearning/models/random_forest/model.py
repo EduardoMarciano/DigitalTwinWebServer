@@ -11,18 +11,26 @@ from sklearn.multioutput import MultiOutputRegressor
 from sklearn.preprocessing import StandardScaler
 
 from machineLearning.configuration import RANDOM_SEED
-from machineLearning.data import (
+from machineLearning.dataset.loader import require_features
+from machineLearning.dataset.prediction_input import (
     PredictionInput,
-    SteadyStateDataset,
-    require_features,
     require_prediction_input,
 )
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.base import SteadyStateModel
 
 
-class RandomForestModel:
+class RandomForestModel(SteadyStateModel):
     """Fit one bagged forest per target, matching the XGBoost strategy."""
 
     name = "random_forest"
+
+    SEARCH_SPACE = {
+        "n_estimators": [100, 200, 300, 500, 800, 1200],
+        "max_depth": [5, 10, 15, 20, 30, None],
+        "min_samples_leaf": [1, 2, 4, 8, 16, 32, 64],
+        "max_features": [0.4, 0.6, 0.8, 1.0],
+    }
 
     def __init__(
         self,
@@ -30,13 +38,16 @@ class RandomForestModel:
         max_depth: int | None = None,
         min_samples_leaf: int = 1,
         random_state: int = RANDOM_SEED,
+        max_features: float = 1.0,
     ) -> None:
         """
         :param n_estimators: N estimators used by the operation.
         :param max_depth: Max depth used by the operation.
         :param min_samples_leaf: Min samples leaf used by the operation.
+        :param max_features: Fraction of features considered at each split.
         :param random_state: Deterministic initialization seed.
         """
+        self.max_features = max_features
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.min_samples_leaf = min_samples_leaf
@@ -48,6 +59,7 @@ class RandomForestModel:
                 min_samples_leaf=min_samples_leaf,
                 random_state=random_state,
                 n_jobs=1,
+                max_features=max_features,
             )
         )
         self._target_scaler = StandardScaler()
@@ -55,10 +67,15 @@ class RandomForestModel:
         self._feature_names: list[str] = []
         self._target_names: tuple[str, ...] = ()
 
-    def train(self, dataset: SteadyStateDataset) -> None:
+    def train(
+        self,
+        dataset: SteadyStateDataset,
+        validation_dataset: SteadyStateDataset | None = None,
+    ) -> None:
         """Train the random-forest model on the supplied dataset.
 
         :param dataset: Dataset used by the model.
+        :param validation_dataset: Unused; kept for the shared interface.
         """
         if dataset.sample_count == 0:
             raise ValueError("Random Forest requires at least one training sample")
@@ -105,6 +122,7 @@ class RandomForestModel:
             "min_samples_leaf": self.min_samples_leaf,
             "random_state": self.random_state,
             "n_jobs": 1,
+            "max_features": self.max_features,
             "multi_strategy": "one_forest_per_target",
             "feature_scaling": "none",
             "target_scaling": "standard_scaler",

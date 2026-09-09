@@ -9,8 +9,8 @@ from typing import Any
 
 import numpy as np
 
-from machineLearning.configuration import TARGET_COLUMNS
-from machineLearning.data import SteadyStateDataset
+from machineLearning.results.metrics import target_metrics
+from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
 from utils.functions import Utils
 
 utc_now = Utils.utc_timestamp
@@ -27,38 +27,6 @@ def create_results_directory(root: Path, experiment_id: str) -> tuple[str, Path]
     directory = root / experiment_id / training_id
     directory.mkdir(parents=True, exist_ok=False)
     return training_id, directory
-
-
-def _metrics(
-    actual: np.ndarray,
-    predicted: np.ndarray,
-    target_names: tuple[str, ...] = tuple(TARGET_COLUMNS),
-) -> dict[str, dict[str, float | None]]:
-    """Calculate regression metrics for each prediction target.
-
-    :param actual: Actual target values.
-    :param predicted: Predicted target values.
-    :param target_names: Target names used by the operation.
-    :return: dict[str, dict[str, float | None]] produced by the operation.
-    """
-    metrics: dict[str, dict[str, float | None]] = {}
-    for column_index, target in enumerate(target_names):
-        target_actual = actual[:, column_index]
-        target_predicted = predicted[:, column_index]
-        errors = target_actual - target_predicted
-        positive = target_actual > 0
-        percentage_errors = np.abs(errors[positive]) / target_actual[positive] * 100.0
-        metrics[target] = {
-            "mape": (
-                float(np.mean(percentage_errors)) if percentage_errors.size else None
-            ),
-            "mdape": (
-                float(np.median(percentage_errors)) if percentage_errors.size else None
-            ),
-            "mae": float(np.mean(np.abs(errors))),
-            "positive_sample_count": int(positive.sum()),
-        }
-    return metrics
 
 
 def save_results(
@@ -107,7 +75,7 @@ def save_results(
     prediction_frame.to_csv(
         evaluation_directory / "predictions.csv", index=False, encoding="utf-8"
     )
-    metrics = _metrics(dataset.targets, predictions, dataset.target_names)
+    metrics = target_metrics(dataset.targets, predictions, dataset.target_names)
     write_json(
         evaluation_directory / "metrics.json",
         {
