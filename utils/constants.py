@@ -73,7 +73,7 @@ LOAD_LEVELS_PER_BAND = 10
 LOAD_TRAJECTORY_FILE = "trajectories/load_trajectories.json"
 
 # Seconds each user level is held before the next draw.
-LOAD_HOLD_SECONDS = 20
+LOAD_HOLD_SECONDS = 10
 
 # Seconds the load runs at the band nominal before the measured interval starts.
 LOAD_WARMUP_SECONDS = 60
@@ -93,6 +93,18 @@ INITIAL_ARTICLES_PER_AUTHOR = 10
 
 # Number of initial comments assigned to each article.
 INITIAL_COMMENTS_PER_ARTICLE = 10
+
+# Directory holding the pre-built database seed consumed by the MariaDB entrypoint.
+SEED_DIRECTORY = "webServer/seed/initdb"
+
+# Pre-built dump restored by the MariaDB entrypoint instead of running Liquibase.
+SEED_SQL_FILE = "webServer/seed/initdb/01-seed.sql"
+
+# Manifest recording which sources and MariaDB image produced the committed seed.
+SEED_LOCK_FILE = "webServer/seed/seed.lock.json"
+
+# MariaDB image the seed is built against; a different image invalidates the seed.
+MARIADB_IMAGE = "mariadb:11.8"
 
 # Number of deterministic tags available to each Locust user and initial author.
 TAGS_PER_USER = 5

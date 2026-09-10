@@ -39,14 +39,6 @@ class SteadyStateDataset:
         """
         return len(self.identifiers)
 
-    @property
-    def cell_count(self) -> int:
-        """Return the number of distinct configuration and load combinations.
-
-        :return: int produced by the operation.
-        """
-        return len(np.unique(self.features, axis=0)) if self.sample_count else 0
-
     def prediction_input(self) -> PredictionInput:
         """Return the features-only object accepted by model prediction methods.
 

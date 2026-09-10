@@ -16,7 +16,6 @@ def summary_row(model, group, mape, mdape=None, mae=1.0):
         "model": model,
         "dataset_group": group,
         "sample_count": 100,
-        "cell_count": 25,
         "duration_seconds": 1.0,
         "status": "completed",
     }
@@ -84,7 +83,6 @@ class TestLongFormat:
             "model",
             "dataset_group",
             "sample_count",
-            "cell_count",
             "target",
             "mape",
             "mdape",

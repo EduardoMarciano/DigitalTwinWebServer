@@ -64,7 +64,6 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
                 "model",
                 "dataset_group",
                 "sample_count",
-                "cell_count",
                 "target",
                 "mape",
                 "mdape",
@@ -73,9 +72,7 @@ def to_long_format(summary: pd.DataFrame) -> pd.DataFrame:
         )
     frames = []
     for target in TARGET_COLUMNS:
-        frame = completed[
-            ["model", "dataset_group", "sample_count", "cell_count"]
-        ].copy()
+        frame = completed[["model", "dataset_group", "sample_count"]].copy()
         frame["target"] = target
         for metric in ("mape", "mdape", "mae"):
             frame[metric] = completed[f"{target}_{metric}"]
@@ -99,9 +96,7 @@ def ranking(long_format: pd.DataFrame, dataset_group: str, target: str) -> pd.Da
         SORT_COLUMNS, ascending=SORT_ASCENDING, kind="mergesort"
     ).reset_index(drop=True)
     ordered.insert(0, "rank", range(1, len(ordered) + 1))
-    return ordered[
-        ["rank", "model", "mape", "mdape", "mae", "sample_count", "cell_count"]
-    ]
+    return ordered[["rank", "model", "mape", "mdape", "mae", "sample_count"]]
 
 
 def build(long_format: pd.DataFrame) -> str:

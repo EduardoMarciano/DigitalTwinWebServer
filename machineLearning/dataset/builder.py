@@ -29,7 +29,7 @@ from machineLearning.configuration import (
     FEATURE_COLUMNS,
     IDENTIFIER_COLUMNS,
     TARGET_COLUMNS,
-    AGGREGATION_INTERVAL_SECONDS,
+    MEASUREMENT_WINDOW_SECONDS,
 )
 from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
 from utils.constants import REGULAR_SPLITS, SCENARIO_GROUPS
@@ -105,7 +105,7 @@ def parse_arguments() -> argparse.Namespace:
     :return: argparse.Namespace produced by the operation.
     """
     parser = ArgumentParser(
-        description="Build an aggregation-interval dataset from raw executions."
+        description="Build a steady-state dataset from raw executions."
     )
     parser.add_argument(
         "experiment_id",
@@ -315,22 +315,23 @@ def mean_memory_usage(
     return _mean_complete_replica_samples(samples_by_replica, "Memory")
 
 
-def group_by_aggregation_interval(
+def group_by_measurement_window(
     samples: dict[float, float], start: float, end: float
 ) -> dict[int, list[float]]:
-    """
+    """Group metric samples by the measurement window that contains them.
+
     :param samples: Samples used by the operation.
     :param start: Start used by the operation.
     :param end: End used by the operation.
     :return: dict[int, list[float]] produced by the operation.
     """
-    intervals: defaultdict[int, list[float]] = defaultdict(list)
+    windows: defaultdict[int, list[float]] = defaultdict(list)
     for timestamp, value in samples.items():
         if timestamp < start or timestamp >= end:
             continue
-        index = int((timestamp - start) // AGGREGATION_INTERVAL_SECONDS)
-        intervals[index].append(value)
-    return dict(intervals)
+        index = int((timestamp - start) // MEASUREMENT_WINDOW_SECONDS)
+        windows[index].append(value)
+    return dict(windows)
 
 
 def iso_timestamp(timestamp: float) -> str:
@@ -370,10 +371,10 @@ def _request_number(record: dict[str, Any], field: str, line: int, path: Path) -
     return number
 
 
-def completions_by_aggregation_interval(
+def completions_by_measurement_window(
     path: Path, start: float, end: float
 ) -> dict[int, list[dict[str, float]]]:
-    """Align Nginx requests by completion time inside the measured interval.
+    """Align Nginx requests by completion time inside the measured window.
 
     :param path: Input or output path.
     :param start: Start used by the operation.
@@ -432,8 +433,8 @@ def completions_by_aggregation_interval(
         _request_number(record, "request_size_bytes", line_number, path)
         _request_number(record, "response_size_bytes", line_number, path)
         if start <= completed_at < end:
-            interval_index = int((completed_at - start) // AGGREGATION_INTERVAL_SECONDS)
-            completions[interval_index].append({"duration_ms": duration_seconds * 1000})
+            window_index = int((completed_at - start) // MEASUREMENT_WINDOW_SECONDS)
+            completions[window_index].append({"duration_ms": duration_seconds * 1000})
 
     if not completions:
         raise DatasetError("Nginx log contains no requests during the load interval")
@@ -443,7 +444,7 @@ def completions_by_aggregation_interval(
 def aggregate_responses(
     completions: list[dict[str, float]],
 ) -> dict[str, float]:
-    """Summarize the responses completed inside one aggregation interval.
+    """Summarize every response completed inside one measurement window.
 
     :param completions: Completions used by the operation.
     :return: dict[str, float] produced by the operation.
@@ -462,7 +463,7 @@ def aggregate_responses(
             if durations
             else 0.0
         ),
-        "throughput_rps": len(completions) / AGGREGATION_INTERVAL_SECONDS,
+        "throughput_rps": len(completions) / MEASUREMENT_WINDOW_SECONDS,
     }
 
 
@@ -481,34 +482,28 @@ def required_mapping(
     return value
 
 
-def load_levels_by_aggregation_interval(
-    load: dict[str, Any], start: float, interval_count: int, source: Path
+def load_levels(
+    load: dict[str, Any], start: float, level_count: int, source: Path
 ) -> list[dict[str, int]]:
-    """Map the canonical Locust schedule to complete aggregation intervals.
+    """Map the canonical Locust schedule to the measured load levels.
+
+    One measurement window covers one scheduled level, so window ``index``
+    always describes schedule entry ``index + 1``; entry zero is the warm-up.
 
     :param load: Load metadata recorded by the experiment orchestrator.
-    :param start: Unix timestamp of the first measured interval.
-    :param interval_count: Number of complete aggregation intervals.
+    :param start: Unix timestamp of the first measured level.
+    :param level_count: Number of complete measurement windows.
     :param source: Metadata path used in validation errors.
-    :return: Planned load level and its position labels for each interval.
+    :return: Planned load level and its transition labels for each window.
     """
     hold_value = load.get("hold_seconds")
     if isinstance(hold_value, bool) or not isinstance(hold_value, (int, float)):
         raise DatasetError(f"load.hold_seconds is invalid in {source}")
     hold_seconds = float(hold_value)
-    if (
-        not math.isfinite(hold_seconds)
-        or hold_seconds <= 0
-        or not math.isclose(
-            hold_seconds / AGGREGATION_INTERVAL_SECONDS,
-            round(hold_seconds / AGGREGATION_INTERVAL_SECONDS),
-            rel_tol=0,
-            abs_tol=1e-9,
-        )
-    ):
+    if hold_seconds != MEASUREMENT_WINDOW_SECONDS:
         raise DatasetError(
-            "load.hold_seconds must be a positive multiple of "
-            f"{AGGREGATION_INTERVAL_SECONDS} seconds in {source}"
+            f"load.hold_seconds must be {MEASUREMENT_WINDOW_SECONDS} seconds "
+            f"in {source}"
         )
 
     warmup_value = load.get("warmup_seconds")
@@ -575,49 +570,26 @@ def load_levels_by_aggregation_interval(
             f"load.schedule is not anchored to load.workload_started_at in {source}"
         )
 
-    measured_offset_intervals = (start - anchor) / AGGREGATION_INTERVAL_SECONDS
-    if measured_offset_intervals < 0 or not math.isclose(
-        measured_offset_intervals,
-        round(measured_offset_intervals),
-        rel_tol=0,
-        abs_tol=1e-6,
-    ):
+    if not math.isclose(start, anchor + warmup_seconds, rel_tol=0, abs_tol=1e-6):
         raise DatasetError(
-            f"load.started_at is not aligned with the load schedule and "
-            f"{AGGREGATION_INTERVAL_SECONDS}-second intervals in {source}"
+            f"load.started_at does not begin at the end of the warm-up in {source}"
         )
+    if level_count >= len(parsed_schedule):
+        raise DatasetError(f"load.schedule does not cover every level in {source}")
 
-    levels_by_interval: list[dict[str, int]] = []
-    for interval_index in range(interval_count):
-        interval_start = start + interval_index * AGGREGATION_INTERVAL_SECONDS
-        schedule_index = 1 + math.floor(
-            (interval_start - anchor - warmup_seconds) / hold_seconds + 1e-9
-        )
-        if schedule_index < 1 or schedule_index >= len(parsed_schedule):
-            raise DatasetError(
-                f"load.schedule does not cover every interval in {source}"
-            )
-        level_start, users = parsed_schedule[schedule_index]
-        level_end = level_start + hold_seconds
-        interval_end = interval_start + AGGREGATION_INTERVAL_SECONDS
-        if interval_start < level_start - 1e-6 or interval_end > level_end + 1e-6:
-            raise DatasetError(
-                "A load transition occurs inside a "
-                f"{AGGREGATION_INTERVAL_SECONDS}-second interval in {source}"
-            )
-        previous_users = parsed_schedule[schedule_index - 1][1]
-        levels_by_interval.append(
+    levels: list[dict[str, int]] = []
+    for index in range(level_count):
+        _, users = parsed_schedule[index + 1]
+        previous_users = parsed_schedule[index][1]
+        levels.append(
             {
                 "users": users,
-                "level_index": schedule_index,
-                "aggregation_interval_in_level": round(
-                    (interval_start - level_start) / AGGREGATION_INTERVAL_SECONDS
-                ),
+                "level_index": index + 1,
                 "previous_users": previous_users,
                 "users_step": users - previous_users,
             }
         )
-    return levels_by_interval
+    return levels
 
 
 def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
@@ -705,11 +677,9 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
         )
     except (argparse.ArgumentTypeError, KeyError, ValueError) as error:
         raise DatasetError("load.duration is invalid in metadata") from error
-    complete_interval_count = requested_duration_seconds // AGGREGATION_INTERVAL_SECONDS
-    end = start + complete_interval_count * AGGREGATION_INTERVAL_SECONDS
-    levels_by_interval = load_levels_by_aggregation_interval(
-        load, start, complete_interval_count, metadata_path
-    )
+    complete_level_count = requested_duration_seconds // MEASUREMENT_WINDOW_SECONDS
+    end = start + complete_level_count * MEASUREMENT_WINDOW_SECONDS
+    levels = load_levels(load, start, complete_level_count, metadata_path)
 
     cpu_limit_value = resources.get("cpu_limit_cores")
     if isinstance(cpu_limit_value, bool):
@@ -741,32 +711,32 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
             f"{cache_enabled}"
         )
 
-    cpu_intervals = group_by_aggregation_interval(
+    cpu_windows = group_by_measurement_window(
         mean_cpu_rates(metric_series(cpu_path), replicas), start, end
     )
-    memory_intervals = group_by_aggregation_interval(
+    memory_windows = group_by_measurement_window(
         mean_memory_usage(metric_series(memory_path), replicas), start, end
     )
-    completions_by_interval = completions_by_aggregation_interval(
+    completions_by_window = completions_by_measurement_window(
         request_log_path, start, end
     )
-    measured = cpu_intervals.keys() & memory_intervals.keys()
-    missing = sorted(set(range(complete_interval_count)) - measured)
+    measured = cpu_windows.keys() & memory_windows.keys()
+    missing = sorted(set(range(complete_level_count)) - measured)
     if missing:
-        raise DatasetError(f"Execution is missing aggregation intervals {missing}")
+        raise DatasetError(f"Execution is missing measurement windows {missing}")
 
     states: dict[int, dict[str, float]] = {}
     for index in sorted(measured):
         states[index] = {
-            "cpu_usage_percent_avg": average(cpu_intervals[index]) / cpu_limit * 100,
-            "memory_usage_bytes_avg": average(memory_intervals[index]),
-            **aggregate_responses(completions_by_interval.get(index, [])),
+            "cpu_usage_percent_avg": average(cpu_windows[index]) / cpu_limit * 100,
+            "memory_usage_bytes_avg": average(memory_windows[index]),
+            **aggregate_responses(completions_by_window.get(index, [])),
         }
 
     rows: list[dict[str, Any]] = []
     for index in sorted(states):
-        interval_start = start + index * AGGREGATION_INTERVAL_SECONDS
-        level = levels_by_interval[index]
+        level_start = start + index * MEASUREMENT_WINDOW_SECONDS
+        level = levels[index]
         rows.append(
             {
                 "run_id": run_directory.name,
@@ -776,13 +746,9 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
                 "_hold_seconds": load["hold_seconds"],
                 "_warmup_seconds": load["warmup_seconds"],
                 "nominal_users": nominal_users,
-                "aggregation_interval_index": index,
-                "aggregation_interval_start": iso_timestamp(interval_start),
-                "aggregation_interval_end": iso_timestamp(
-                    interval_start + AGGREGATION_INTERVAL_SECONDS
-                ),
                 "level_index": level["level_index"],
-                "aggregation_interval_in_level": level["aggregation_interval_in_level"],
+                "level_start": iso_timestamp(level_start),
+                "level_end": iso_timestamp(level_start + MEASUREMENT_WINDOW_SECONDS),
                 "previous_users": level["previous_users"],
                 "users_step": level["users_step"],
                 "cpu_limit_cores": resources["cpu_limit_cores"],
@@ -794,7 +760,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
             }
         )
     if not rows:
-        raise DatasetError("Execution has no complete aggregation interval")
+        raise DatasetError("Execution has no complete measurement window")
     return rows
 
 
@@ -868,27 +834,30 @@ def split_regular_rows(
     return rows_by_split
 
 
-def cell_key(row: dict[str, Any]) -> tuple[Any, ...]:
+def feature_key(row: dict[str, Any]) -> tuple[Any, ...]:
     """Return the configuration and load combination the row measures.
 
-    :param row: Dataset row produced for one aggregation interval.
+    :param row: Dataset row produced for one measurement window.
     :return: tuple[Any, ...] produced by the operation.
     """
     return tuple(row[column] for column in FEATURE_COLUMNS)
 
 
-def require_disjoint_cells(rows_by_dataset: dict[str, list[dict[str, Any]]]) -> None:
+def require_disjoint_feature_vectors(
+    rows_by_dataset: dict[str, list[dict[str, Any]]],
+) -> None:
     """Reject a dataset whose groups measure the same configuration and load.
 
     :param rows_by_dataset: Rows already assigned to each dataset group.
     """
-    group_by_cell: dict[tuple[Any, ...], str] = {}
+    group_by_vector: dict[tuple[Any, ...], str] = {}
     for group in DATASET_GROUPS:
-        for cell in {cell_key(row) for row in rows_by_dataset[group]}:
-            previous_group = group_by_cell.setdefault(cell, group)
+        for vector in {feature_key(row) for row in rows_by_dataset[group]}:
+            previous_group = group_by_vector.setdefault(vector, group)
             if previous_group != group:
                 raise DatasetError(
-                    f"Cell {cell} appears in both {previous_group} and {group}"
+                    f"Feature vector {vector} appears in both "
+                    f"{previous_group} and {group}"
                 )
 
 
@@ -927,7 +896,7 @@ def build_dataset_manifest(
         "schema_version": DATASET_SCHEMA_VERSION,
         "experiment_id": experiment_id,
         "formulation": "steady_state",
-        "aggregation_interval_seconds": AGGREGATION_INTERVAL_SECONDS,
+        "measurement_window_seconds": MEASUREMENT_WINDOW_SECONDS,
         "hold_seconds": hold_seconds,
         "warmup_seconds": warmup_seconds,
         "scenario_order": {
@@ -941,24 +910,21 @@ def build_dataset_manifest(
             "overlap_policy": "forbidden",
         },
         "sample_unit": {
-            "unit": "cell",
-            "cell_key": list(FEATURE_COLUMNS),
-            "intervals_per_cell": "hold_seconds / aggregation_interval_seconds",
-            "replication_across_runs": "none",
+            "unit": "one measured load level",
+            "row_key": ["run_id", "level_index"],
+            "feature_key": list(FEATURE_COLUMNS),
+            "duplicate_feature_vectors": "forbidden",
         },
         "features": list(FEATURE_COLUMNS),
         "labels": list(LOAD_LEVEL_LABEL_COLUMNS),
         "load_aggregation": {
             "source": "metadata.json:load.schedule",
             "schedule_timestamp": "timestamp_unix",
-            "interval_policy": "one complete scheduled level per interval",
+            "measurement_window": "the whole hold of one scheduled level",
             "applied_level": "users",
             "band_nominal": "nominal_users",
             "warmup_level": "schedule entry zero, excluded from the measured interval",
-        },
-        "transient_policy": {
-            "discard": "none",
-            "labels": ["aggregation_interval_in_level", "previous_users", "users_step"],
+            "transient": "included in the window and labelled by users_step",
         },
         "targets": list(TARGET_COLUMNS),
         "replica_aggregation": {
@@ -967,17 +933,17 @@ def build_dataset_manifest(
             "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
             "replica_aggregation": "arithmetic_mean_per_timestamp",
             "incomplete_timestamp_policy": "discard",
-            "interval_aggregation": "arithmetic_mean_over_complete_timestamps",
+            "window_aggregation": "arithmetic_mean_over_complete_timestamps",
         },
         "request_aggregation": {
             "source": str(REQUEST_LOG),
             "timestamp_semantics": "request_completion",
             "load_interval": "[started_at, finished_at)",
-            "interval_assignment": "request_completion",
+            "window_assignment": "request_completion",
             "duration_conversion": "request_time_seconds * 1000",
             "response_time_percentile": RESPONSE_TIME_PERCENTILE,
             "response_time_percentile_method": RESPONSE_TIME_PERCENTILE_METHOD,
-            "empty_interval_values": 0,
+            "empty_window_values": 0,
         },
         "skipped_executions": skipped,
     }
@@ -1024,7 +990,6 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     for group in RAW_DATASET_GROUPS:
         rows_by_group[group] = order_dataset_rows(rows_by_group[group], group)
 
-    output_directory.mkdir(parents=True, exist_ok=True)
     rows_by_dataset = {
         **split_regular_rows(rows_by_group["regular"]),
         "generalization": rows_by_group["generalization"],
@@ -1033,10 +998,19 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     for group in DATASET_GROUPS:
         for row in rows_by_dataset[group]:
             row["dataset_group"] = group
-    require_disjoint_cells(rows_by_dataset)
+    require_disjoint_feature_vectors(rows_by_dataset)
     hold_seconds = collected_value(rows_by_dataset, "_hold_seconds")
     warmup_seconds = collected_value(rows_by_dataset, "_warmup_seconds")
 
+    for group in DATASET_GROUPS:
+        vectors = {feature_key(row) for row in rows_by_dataset[group]}
+        if len(vectors) != len(rows_by_dataset[group]):
+            raise DatasetError(
+                f"The {group} dataset repeats a feature vector: a load trajectory "
+                "revisited a level with the same configuration"
+            )
+
+    output_directory.mkdir(parents=True, exist_ok=True)
     datasets: dict[str, dict[str, Any]] = {}
     for group in DATASET_GROUPS:
         dataset_file = f"{group}.csv"
@@ -1049,7 +1023,6 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
         datasets[group] = {
             "dataset_file": dataset_file,
             "row_count": len(rows_by_dataset[group]),
-            "cell_count": len({cell_key(row) for row in rows_by_dataset[group]}),
             "included_executions": list(
                 dict.fromkeys(str(row["run_id"]) for row in rows_by_dataset[group])
             ),

@@ -80,7 +80,6 @@ def save_results(
         evaluation_directory / "metrics.json",
         {
             "sample_count": dataset.sample_count,
-            "cell_count": dataset.cell_count,
             "metrics_by_target": metrics,
         },
     )
@@ -89,7 +88,6 @@ def save_results(
         "dataset_group": dataset.group,
         "status": "completed",
         "sample_count": dataset.sample_count,
-        "cell_count": dataset.cell_count,
         "duration_seconds": duration_seconds,
         "metrics_by_target": metrics,
     }
@@ -115,7 +113,6 @@ def save_experiment_summary(
             "dataset_group": summary["dataset_group"],
             "status": summary["status"],
             "sample_count": summary["sample_count"],
-            "cell_count": summary.get("cell_count"),
             "duration_seconds": summary["duration_seconds"],
         }
         metrics = summary.get("metrics_by_target")

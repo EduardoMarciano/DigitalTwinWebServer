@@ -50,7 +50,9 @@ class TestDatasetLoader:
         assert list(datasets) == groups
         assert all(dataset.sample_count == 2 for dataset in datasets.values())
 
-    def test_rejects_a_cell_shared_between_groups(self, tmp_path: Path) -> None:
+    def test_rejects_a_feature_vector_shared_between_groups(
+        self, tmp_path: Path
+    ) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         for group in ("generalization", "extrapolation"):
@@ -86,7 +88,6 @@ class TestDatasetLoader:
     @pytest.mark.parametrize(
         ("key", "value", "message"),
         [
-            ("cell_count", 99, "cell_count"),
             ("included_executions", ["other_run"], "included_executions"),
         ],
     )

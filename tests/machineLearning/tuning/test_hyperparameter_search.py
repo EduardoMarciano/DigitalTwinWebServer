@@ -10,9 +10,7 @@ from machineLearning.tuning import hyperparameter_search as tuning
 
 def dataset(group, offset=0):
     return SteadyStateDataset(
-        pd.DataFrame(
-            {"run_id": [f"run_{offset}"] * 20, "aggregation_interval_index": range(20)}
-        ),
+        pd.DataFrame({"run_id": [f"run_{offset}"] * 20, "level_index": range(1, 21)}),
         np.ones((20, 5)),
         np.full((20, 5), 10.0),
         group,

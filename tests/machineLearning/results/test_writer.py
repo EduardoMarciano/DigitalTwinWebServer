@@ -47,7 +47,6 @@ class TestResultsWriter:
         )
         assert parameters == {"alpha": 1.0}
         assert metrics["sample_count"] == dataset.sample_count
-        assert metrics["cell_count"] == dataset.cell_count
         assert summary["status"] == "completed"
         assert all(
             target_metrics["mae"] == pytest.approx(1.0)
@@ -86,7 +85,6 @@ class TestResultsWriter:
                 "dataset_group": "regular_test",
                 "status": "completed",
                 "sample_count": 2,
-                "cell_count": 1,
                 "duration_seconds": 0.1,
                 "metrics_by_target": {"cpu": {"mae": 1.5}},
             },

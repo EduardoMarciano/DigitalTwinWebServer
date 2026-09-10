@@ -52,7 +52,6 @@ def grouped_datasets() -> dict[str, SimpleNamespace]:
         return SimpleNamespace(
             group=group,
             sample_count=sample_count,
-            cell_count=sample_count,
             prediction_input=lambda: prediction_input,
         )
 
@@ -172,7 +171,6 @@ class TestRunModels:
             "extrapolation",
         ]
         assert manifest["sample_count"] == 4
-        assert manifest["cell_count"] == 4
         assert manifest["experiment_id"] == "experiment_1"
         assert RecordingModel.saved_directories == [
             results_directory / "models" / "recording"

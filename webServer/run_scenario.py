@@ -335,6 +335,8 @@ def run_scenario(
             "compose",
             "--project-directory",
             str(web_server_dir),
+            "--file",
+            str(web_server_dir / "docker-compose.yml"),
             "--env-file",
             str(web_server_dir / ".env"),
             "--env-file",

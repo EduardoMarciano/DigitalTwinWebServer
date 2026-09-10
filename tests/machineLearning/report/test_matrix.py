@@ -6,7 +6,7 @@ import pytest
 from machineLearning.report import matrix
 
 
-def aggregation_interval(
+def measurement_window(
     run_id: str,
     scenario_id: str,
     cpu: float,
@@ -43,7 +43,7 @@ def frame() -> pd.DataFrame:
     ):
         for index in range(3):
             rows.append(
-                aggregation_interval(
+                measurement_window(
                     run, scenario, cpu, 1024, 1, cache, throughput, 10.0, 50.0
                 )
             )
@@ -54,7 +54,7 @@ class TestMatrixReport:
     def test_derives_cpu_per_request_from_the_deployment_total(self) -> None:
         derived = matrix.with_derived_columns(
             pd.DataFrame(
-                [aggregation_interval("r", "s", 2.0, 1024, 3, True, 1000.0, 5.0, 50.0)]
+                [measurement_window("r", "s", 2.0, 1024, 3, True, 1000.0, 5.0, 50.0)]
             )
         )
 
@@ -64,7 +64,7 @@ class TestMatrixReport:
     def test_leaves_cpu_per_request_undefined_without_throughput(self) -> None:
         derived = matrix.with_derived_columns(
             pd.DataFrame(
-                [aggregation_interval("r", "s", 1.0, 512, 1, True, 0.0, 5.0, 50.0)]
+                [measurement_window("r", "s", 1.0, 512, 1, True, 0.0, 5.0, 50.0)]
             )
         )
 
@@ -79,10 +79,8 @@ class TestMatrixReport:
 
     def test_reports_transitions_without_pairs_instead_of_estimating_them(self) -> None:
         rows = [
-            aggregation_interval("run_a", "r_01", 1.0, 512, 1, True, 500.0, 10.0, 50.0),
-            aggregation_interval(
-                "run_b", "r_02", 2.0, 1024, 2, False, 900.0, 5.0, 50.0
-            ),
+            measurement_window("run_a", "r_01", 1.0, 512, 1, True, 500.0, 10.0, 50.0),
+            measurement_window("run_b", "r_02", 2.0, 1024, 2, False, 900.0, 5.0, 50.0),
         ]
 
         report = matrix.build(pd.DataFrame(rows))

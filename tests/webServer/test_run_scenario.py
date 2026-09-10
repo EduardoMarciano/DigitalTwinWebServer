@@ -97,32 +97,27 @@ class TestRunScenario:
             "e_04": (2.0, 2048, 3, True),
         }
 
-    def test_serializes_database_migration_before_starting_replicas(self) -> None:
+    def test_serializes_the_seeded_database_before_starting_replicas(self) -> None:
         compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
         services = compose["services"]
 
         mariadb = services["mariadb"]
-
-        assert mariadb["cpus"] == 3.0
-        migration = services["database-migration"]
         web_server = services["web-server"]
 
+        assert mariadb["cpus"] == 3.0
+        assert "database-migration" not in services
         assert mariadb["healthcheck"]["test"] == [
             "CMD-SHELL",
             "mariadb-admin ping --protocol=tcp -h 127.0.0.1 -u root "
             "-p$${MARIADB_ROOT_PASSWORD} --silent",
         ]
+        assert mariadb["volumes"] == ["./seed/initdb:/docker-entrypoint-initdb.d:ro"]
         latency = services["database-latency"]
 
         assert latency["network_mode"] == "service:mariadb"
         assert latency["cap_add"] == ["NET_ADMIN"]
-        assert migration["depends_on"]["mariadb"]["condition"] == "service_healthy"
-        assert (
-            latency["depends_on"]["database-migration"]["condition"]
-            == "service_completed_successfully"
-        )
-        assert migration["environment"]["SPRING_MAIN_WEB_APPLICATION_TYPE"] == "none"
+        assert latency["depends_on"]["mariadb"]["condition"] == "service_healthy"
         assert (
             web_server["depends_on"]["database-latency"]["condition"]
             == "service_completed_successfully"
@@ -134,12 +129,6 @@ class TestRunScenario:
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
         expected_options = compose["x-cache-java-options"]
 
-        assert (
-            compose["services"]["database-migration"]["environment"][
-                "JAVA_TOOL_OPTIONS"
-            ]
-            == expected_options
-        )
         assert (
             compose["services"]["web-server"]["environment"]["JAVA_TOOL_OPTIONS"]
             == expected_options

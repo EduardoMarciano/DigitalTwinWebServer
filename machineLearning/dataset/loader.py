@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 
 from machineLearning.configuration import (
-    AGGREGATION_INTERVAL_SECONDS,
+    MEASUREMENT_WINDOW_SECONDS,
     DATASET_GROUPS,
     DATASET_SCHEMA_VERSION,
     FEATURE_COLUMNS,
@@ -89,9 +89,9 @@ def _read_source_dataset(
         raise DatasetError(f"Dataset must use schema version {DATASET_SCHEMA_VERSION}")
     if manifest.get("formulation") != "steady_state":
         raise DatasetError("Dataset must use the steady-state formulation")
-    if manifest.get("aggregation_interval_seconds") != AGGREGATION_INTERVAL_SECONDS:
+    if manifest.get("measurement_window_seconds") != MEASUREMENT_WINDOW_SECONDS:
         raise DatasetError(
-            f"Dataset must use {AGGREGATION_INTERVAL_SECONDS}-second intervals"
+            f"Dataset must use {MEASUREMENT_WINDOW_SECONDS}-second measurement windows"
         )
     datasets = manifest.get("datasets")
     dataset_metadata = datasets.get(group) if isinstance(datasets, dict) else None
@@ -119,15 +119,12 @@ def _read_source_dataset(
         raise DatasetError(f"The {group} dataset contains no rows")
     if frame[list(required_columns)].isnull().any().any():
         raise DatasetError("Dataset contains null values in required columns")
-    if frame.duplicated(["run_id", "aggregation_interval_index"]).any():
-        raise DatasetError(
-            "Dataset contains duplicate run_id/aggregation_interval_index pairs"
-        )
+    if frame.duplicated(["run_id", "level_index"]).any():
+        raise DatasetError("Dataset contains duplicate run_id/level_index pairs")
     if set(frame["dataset_group"].astype(str)) != {group}:
         raise DatasetError(f"The {group} dataset carries a different dataset_group")
-    cells = len(frame[FEATURE_COLUMNS].drop_duplicates())
-    if dataset_metadata.get("cell_count") != cells:
-        raise DatasetError(f"Manifest cell_count does not match {group}.csv")
+    if len(frame[FEATURE_COLUMNS].drop_duplicates()) != len(frame):
+        raise DatasetError(f"The {group} dataset repeats a feature vector")
     executions = list(dict.fromkeys(frame["run_id"].astype(str)))
     if dataset_metadata.get("included_executions") != executions:
         raise DatasetError(f"Manifest included_executions does not match {group}.csv")
@@ -171,18 +168,19 @@ def _require_run_integrity(frame: pd.DataFrame) -> dict[tuple[str, int, int], st
     return runs
 
 
-def _require_disjoint_cells(frames: dict[str, pd.DataFrame]) -> None:
+def _require_disjoint_feature_vectors(frames: dict[str, pd.DataFrame]) -> None:
     """Reject a dataset whose groups measure the same configuration and load.
 
     :param frames: Source frame of each available dataset group.
     """
-    group_by_cell: dict[tuple[Any, ...], str] = {}
+    group_by_vector: dict[tuple[Any, ...], str] = {}
     for group, frame in frames.items():
-        for cell in frame[FEATURE_COLUMNS].drop_duplicates().itertuples(index=False):
-            previous_group = group_by_cell.setdefault(tuple(cell), group)
+        for vector in frame[FEATURE_COLUMNS].drop_duplicates().itertuples(index=False):
+            previous_group = group_by_vector.setdefault(tuple(vector), group)
             if previous_group != group:
                 raise DatasetError(
-                    f"Cell {tuple(cell)} appears in both {previous_group} and {group}"
+                    f"Feature vector {tuple(vector)} appears in both "
+                    f"{previous_group} and {group}"
                 )
 
 
@@ -236,7 +234,7 @@ def load_datasets(
         if group.startswith("regular_"):
             _require_run_integrity(frame)
             regular_runs[group] = set(frame["run_id"].astype(str))
-    _require_disjoint_cells(frames)
+    _require_disjoint_feature_vectors(frames)
 
     regular_groups = list(regular_runs)
     for left_index, left in enumerate(regular_groups):

@@ -79,7 +79,7 @@ def create_raw_execution(
 
     start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
     workload_start = start - 60
-    timestamps = [start, start + 1, start + 5, start + 6, start + 10]
+    timestamps = [start, start + 1, start + 10, start + 11, start + 20]
     cpu_values = [[timestamp, "1"] for timestamp in timestamps]
     memory_values = [
         [timestamp, str(100 + index)] for index, timestamp in enumerate(timestamps)
@@ -96,9 +96,9 @@ def create_raw_execution(
                 "execution_number": execution_number,
                 "regular_split": recorded_regular_split,
                 "load": {
-                    "duration": "15s",
+                    "duration": "30s",
                     "nominal_users": 550,
-                    "hold_seconds": 5,
+                    "hold_seconds": 10,
                     "workload_started_at": datetime.fromtimestamp(
                         workload_start, timezone.utc
                     ).isoformat(),
@@ -106,7 +106,7 @@ def create_raw_execution(
                         start, timezone.utc
                     ).isoformat(),
                     "finished_at": datetime.fromtimestamp(
-                        start + 15, timezone.utc
+                        start + 30, timezone.utc
                     ).isoformat(),
                     "warmup_seconds": 60,
                     "schedule": [
@@ -119,7 +119,7 @@ def create_raw_execution(
                     + [
                         {
                             "level_index": index + 1,
-                            "timestamp_unix": start + index * 5,
+                            "timestamp_unix": start + index * 10,
                             "users": users,
                         }
                         for index, users in enumerate(
@@ -182,8 +182,8 @@ def create_raw_execution(
                 (start - 1, 502, 0.001, 10, 20),
                 (start + 2, 200, 0.010, 100, 40),
                 (start + 3, 500, 0.030, 300, 80),
-                (start + 7, 200, 0.020, 200, 60),
-                (start + 15, 200, 5.999, 999, 999),
+                (start + 14, 200, 0.020, 200, 60),
+                (start + 30, 200, 5.999, 999, 999),
             )
         )
     ]
@@ -224,37 +224,34 @@ class TestDatasetBuilder:
         assert manifest["schema_version"] == DATASET_SCHEMA_VERSION
         assert manifest["experiment_id"] == "experiment_1"
         assert manifest["formulation"] == "steady_state"
-        assert manifest["aggregation_interval_seconds"] == 5
-        assert manifest["hold_seconds"] == 5
+        assert manifest["measurement_window_seconds"] == 10
+        assert manifest["hold_seconds"] == 10
         assert manifest["warmup_seconds"] == 60
         assert manifest["features"] == FEATURE_COLUMNS
         assert manifest["targets"] == TARGET_COLUMNS
-        assert manifest["labels"] == [
-            "level_index",
-            "aggregation_interval_in_level",
-            "previous_users",
-            "users_step",
-        ]
+        assert manifest["labels"] == ["previous_users", "users_step"]
         assert manifest["sample_unit"] == {
-            "unit": "cell",
-            "cell_key": FEATURE_COLUMNS,
-            "intervals_per_cell": "hold_seconds / aggregation_interval_seconds",
-            "replication_across_runs": "none",
+            "unit": "one measured load level",
+            "row_key": ["run_id", "level_index"],
+            "feature_key": FEATURE_COLUMNS,
+            "duplicate_feature_vectors": "forbidden",
         }
-        assert manifest["transient_policy"] == {
-            "discard": "none",
-            "labels": ["aggregation_interval_in_level", "previous_users", "users_step"],
+        assert "transient_policy" not in manifest
+        assert manifest["datasets"]["regular_train"] == {
+            "dataset_file": "regular_train.csv",
+            "row_count": 3,
+            "included_executions": ["experiment_1_r_01_exec1_band550"],
         }
-        assert manifest["datasets"]["regular_train"]["cell_count"] == 3
         assert manifest["load_aggregation"] == {
             "source": "metadata.json:load.schedule",
             "schedule_timestamp": "timestamp_unix",
-            "interval_policy": "one complete scheduled level per interval",
+            "measurement_window": "the whole hold of one scheduled level",
             "applied_level": "users",
             "band_nominal": "nominal_users",
             "warmup_level": (
                 "schedule entry zero, excluded from the measured interval"
             ),
+            "transient": "included in the window and labelled by users_step",
         }
         assert manifest["replica_aggregation"] == {
             "replica_label": builder.REPLICA_LABEL,
@@ -262,17 +259,17 @@ class TestDatasetBuilder:
             "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
             "replica_aggregation": "arithmetic_mean_per_timestamp",
             "incomplete_timestamp_policy": "discard",
-            "interval_aggregation": "arithmetic_mean_over_complete_timestamps",
+            "window_aggregation": "arithmetic_mean_over_complete_timestamps",
         }
         assert manifest["request_aggregation"] == {
             "source": "nginx/requests.jsonl",
             "timestamp_semantics": "request_completion",
             "load_interval": "[started_at, finished_at)",
-            "interval_assignment": "request_completion",
+            "window_assignment": "request_completion",
             "duration_conversion": "request_time_seconds * 1000",
             "response_time_percentile": 95,
             "response_time_percentile_method": "linear",
-            "empty_interval_values": 0,
+            "empty_window_values": 0,
         }
         assert manifest["regular_split"] == {
             "source": "metadata.json:regular_split",
@@ -358,11 +355,9 @@ class TestDatasetBuilder:
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular.groupby("run_id").size().nunique() == 1
-        assert not regular.duplicated(["run_id", "aggregation_interval_index"]).any()
+        assert not regular.duplicated(["run_id", "level_index"]).any()
 
-    def test_excludes_locust_warmup_from_dataset_intervals(
-        self, tmp_path: Path
-    ) -> None:
+    def test_excludes_locust_warmup_from_dataset_levels(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
         run_directory = next(
             (tmp_path / "data" / "raw" / "experiment_1" / "r_01").iterdir()
@@ -380,8 +375,8 @@ class TestDatasetBuilder:
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert regular["aggregation_interval_index"].min() == 0
-        assert regular.iloc[0]["aggregation_interval_start"] == builder.iso_timestamp(
+        assert regular["level_index"].min() == 1
+        assert regular.iloc[0]["level_start"] == builder.iso_timestamp(
             measurement_started_at.timestamp()
         )
 
@@ -398,7 +393,7 @@ class TestDatasetBuilder:
         assert "users_t" not in regular.columns
         assert "users_t_plus_1" not in regular.columns
 
-    def test_labels_each_interval_with_its_position_inside_the_level(
+    def test_labels_each_level_with_the_transition_into_it(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
@@ -407,18 +402,49 @@ class TestDatasetBuilder:
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular["level_index"].tolist() == [1, 2, 3]
-        assert regular["aggregation_interval_in_level"].tolist() == [0, 0, 0]
         assert regular["previous_users"].tolist() == [550, 510, 502]
         assert regular["users_step"].tolist() == [-40, -8, 4]
 
-    def test_keeps_the_first_interval_of_every_level(self, tmp_path: Path) -> None:
+    def test_writes_one_row_for_every_measured_level(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
 
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert (regular["aggregation_interval_in_level"] == 0).all()
         assert len(regular) == 3
+        assert not regular.duplicated(FEATURE_COLUMNS).any()
+        assert regular["level_end"].tolist() == [
+            builder.iso_timestamp(
+                datetime.fromisoformat(regular.iloc[index]["level_start"]).timestamp()
+                + 10
+            )
+            for index in range(3)
+        ]
+
+    def test_duplicate_in_later_group_preserves_existing_dataset(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "r_01")
+        run_id = create_raw_execution(tmp_path, "generalization", "g_01")
+        output_directory = build_dataset("experiment_1", tmp_path)
+        stale_path = output_directory / "regular_validation.csv"
+        stale_path.write_bytes(b"previous validation dataset\n")
+        before = {path.name: path.read_bytes() for path in output_directory.iterdir()}
+        metadata_path = (
+            tmp_path / "data/raw/experiment_1/g_01" / run_id / "metadata.json"
+        )
+        metadata = json.loads(metadata_path.read_text())
+        metadata["load"]["schedule"][2]["users"] = metadata["load"]["schedule"][1][
+            "users"
+        ]
+        metadata_path.write_text(json.dumps(metadata))
+
+        with pytest.raises(DatasetError, match="generalization dataset repeats"):
+            build_dataset("experiment_1", tmp_path)
+
+        assert {
+            path.name: path.read_bytes() for path in output_directory.iterdir()
+        } == before
 
     def test_rejects_a_band_that_disagrees_with_the_recorded_nominal(
         self, tmp_path: Path
@@ -450,7 +476,7 @@ class TestDatasetBuilder:
         with pytest.raises(DatasetError, match="load.schedule is missing"):
             builder.build_execution_rows(run_directory)
 
-    def test_rejects_a_measurement_interval_misaligned_with_the_schedule(
+    def test_rejects_a_measurement_window_misaligned_with_the_schedule(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
@@ -479,10 +505,10 @@ class TestDatasetBuilder:
         ).isoformat()
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
-        with pytest.raises(DatasetError, match="not aligned"):
+        with pytest.raises(DatasetError, match="does not begin at the end"):
             builder.build_execution_rows(run_directory)
 
-    def test_discards_a_partial_interval_after_the_requested_duration(
+    def test_discards_a_partial_window_after_the_requested_duration(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
@@ -510,22 +536,22 @@ class TestDatasetBuilder:
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert regular["aggregation_interval_index"].tolist() == [0, 1, 2]
+        assert regular["level_index"].tolist() == [1, 2, 3]
         assert regular["cpu_usage_percent_avg"].ne(99900).all()
 
-    def test_aggregates_responses_by_completion_interval(self, tmp_path: Path) -> None:
+    def test_aggregates_responses_by_completion_window(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
 
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        first = regular.loc[regular["aggregation_interval_index"] == 0].iloc[0]
-        assert first["throughput_rps"] == pytest.approx(0.4)
+        first = regular.loc[regular["level_index"] == 1].iloc[0]
+        assert first["throughput_rps"] == pytest.approx(0.2)
         assert first["response_time_avg_ms"] == pytest.approx(20)
         assert first["response_time_p95_ms"] == pytest.approx(29)
 
-        second = regular.loc[regular["aggregation_interval_index"] == 1].iloc[0]
-        assert second["throughput_rps"] == pytest.approx(0.2)
+        second = regular.loc[regular["level_index"] == 2].iloc[0]
+        assert second["throughput_rps"] == pytest.approx(0.1)
         assert second["response_time_avg_ms"] == pytest.approx(20)
         assert second["response_time_p95_ms"] == pytest.approx(20)
 
@@ -577,7 +603,7 @@ class TestDatasetBuilder:
         )
         prometheus_directory = run_directory / "prometheus"
         start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
-        timestamps = [start, start + 1, start + 5, start + 6, start + 10]
+        timestamps = [start, start + 1, start + 10, start + 11, start + 20]
 
         cpu_series = []
         for replica, increment in ((1, 1.0), (2, 0.5)):
@@ -635,7 +661,7 @@ class TestDatasetBuilder:
 
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
-        second = regular.loc[regular["aggregation_interval_index"] == 1].iloc[0]
+        second = regular.loc[regular["level_index"] == 2].iloc[0]
 
         response_targets = [
             "response_time_avg_ms",
@@ -735,14 +761,14 @@ class TestDatasetBuilder:
 
         assert rows_by_split["regular_train"] == [first, second]
 
-    def test_rejects_a_cell_shared_between_dataset_groups(self) -> None:
-        cell = dict.fromkeys(FEATURE_COLUMNS, 1)
+    def test_rejects_a_feature_vector_shared_between_dataset_groups(self) -> None:
+        vector = dict.fromkeys(FEATURE_COLUMNS, 1)
         rows_by_dataset = {group: [] for group in builder.DATASET_GROUPS}
-        rows_by_dataset["regular_train"] = [cell]
-        rows_by_dataset["regular_test"] = [dict(cell)]
+        rows_by_dataset["regular_train"] = [vector]
+        rows_by_dataset["regular_test"] = [dict(vector)]
 
         with pytest.raises(DatasetError, match="appears in both"):
-            builder.require_disjoint_cells(rows_by_dataset)
+            builder.require_disjoint_feature_vectors(rows_by_dataset)
 
     def test_rejects_runs_that_disagree_on_a_protocol_value(self) -> None:
         rows_by_dataset = {
@@ -768,27 +794,33 @@ class TestDatasetBuilder:
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        workload_start = metadata["load"]["schedule"][0]["timestamp_unix"]
-        metadata["load"]["hold_seconds"] = 10
+        measured_start = datetime.fromisoformat(
+            metadata["load"]["started_at"]
+        ).timestamp()
+        workload_start = measured_start - 30
+        metadata["load"]["warmup_seconds"] = 30
+        metadata["load"]["workload_started_at"] = datetime.fromtimestamp(
+            workload_start, timezone.utc
+        ).isoformat()
         metadata["load"]["schedule"] = [
             {"level_index": 0, "timestamp_unix": workload_start, "users": 550}
         ] + [
             {
                 "level_index": index + 1,
-                "timestamp_unix": workload_start + 60 + index * 10,
+                "timestamp_unix": measured_start + index * 10,
                 "users": 530 + index,
             }
-            for index in range(2)
+            for index in range(3)
         ]
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
-        with pytest.raises(DatasetError, match="disagree on hold_seconds"):
+        with pytest.raises(DatasetError, match="disagree on warmup_seconds"):
             build_dataset("experiment_1", tmp_path)
 
         assert dataset_path.read_bytes() == original_dataset
         assert manifest_path.read_bytes() == original_manifest
 
-    def test_skips_an_execution_missing_an_aggregation_interval(
+    def test_skips_an_execution_missing_a_measurement_window(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
@@ -810,7 +842,7 @@ class TestDatasetBuilder:
         )
 
         assert len(manifest["skipped_executions"]) == 1
-        assert "missing aggregation intervals [2]" in (
+        assert "missing measurement windows [2]" in (
             manifest["skipped_executions"][0]["reason"]
         )
 
@@ -856,7 +888,7 @@ class TestDatasetBuilder:
                         "scenario_id": "r_99",
                         "execution_number": 1,
                         "nominal_users": 550,
-                        "aggregation_interval_index": 0,
+                        "level_index": 1,
                     }
                 ],
                 "regular",
@@ -1021,7 +1053,7 @@ class TestDatasetBuilder:
         assert memory == {2.0: 300.0}
 
     def test_grouping_uses_a_half_open_load_interval(self) -> None:
-        intervals = builder.group_by_aggregation_interval(
+        windows = builder.group_by_measurement_window(
             {
                 -0.001: 1.0,
                 0.0: 2.0,
@@ -1033,11 +1065,11 @@ class TestDatasetBuilder:
             10,
         )
 
-        assert intervals == {0: [2.0], 1: [3.0]}
+        assert windows == {0: [2.0, 3.0]}
 
     def test_numeric_aggregation_helpers(self) -> None:
         assert builder.average([1.0, 3.0]) == 2.0
-        assert builder.group_by_aggregation_interval({1.0: 2.0, 6.0: 3.0}, 0, 10) == {
+        assert builder.group_by_measurement_window({1.0: 2.0, 16.0: 3.0}, 0, 20) == {
             0: [2.0],
             1: [3.0],
         }

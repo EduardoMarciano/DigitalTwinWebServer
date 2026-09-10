@@ -26,18 +26,12 @@ class TestSteadyStateDataset:
         with pytest.raises(ValueError, match=message):
             replace(dataset, **changes)
 
-    def test_creates_one_row_per_aggregation_interval(self) -> None:
+    def test_creates_one_row_per_measured_level(self) -> None:
         dataset = create_dataset(source_frame(list(range(20))))
 
         assert dataset.sample_count == 20
         assert dataset.features.shape == (20, 5)
         assert dataset.targets.shape == (20, 5)
-
-    def test_counts_cells_instead_of_rows(self) -> None:
-        dataset = create_dataset(source_frame([0, 1, 2, 3], users=[510, 510, 520, 520]))
-
-        assert dataset.sample_count == 4
-        assert dataset.cell_count == 2
 
     def test_exposes_the_load_as_the_last_feature(self) -> None:
         dataset = create_dataset(source_frame([0, 1], users=[510, 520]))

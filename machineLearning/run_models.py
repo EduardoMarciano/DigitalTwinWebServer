@@ -203,7 +203,6 @@ def build_run_manifest(
         "evaluation_dataset_groups": list(datasets_by_group),
         "models": [model_class.name for model_class in MODEL_CLASSES],
         "sample_count": training_dataset.sample_count,
-        "cell_count": training_dataset.cell_count,
         "started_at": started_at,
         "finished_at": utc_now(),
         "status": "completed",

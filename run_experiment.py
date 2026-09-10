@@ -35,6 +35,7 @@ from utils.constants import (
     SCENARIO_GROUPS,
 )
 from utils.functions import Utils
+from webServer.seed.generate_seed_sql import SeedError, verify_seed
 
 positive_integer = Utils.positive_integer
 positive_float = Utils.positive_float
@@ -1007,7 +1008,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             load_finished_at.timestamp(),
         )
         metadata = {
-            "schema_version": 8,
+            "schema_version": 9,
             "experiment_id": arguments.experiment_id,
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
@@ -1018,6 +1019,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 else None
             ),
             "grafana_enabled": arguments.grafana == "grafana",
+            "seed_strategy": "seed-sql",
             "orchestrator_started_at": timestamp_text(orchestrator_started_at),
             "orchestrator_finished_at": timestamp_text(utc_now()),
             "warmup_seconds": LOAD_WARMUP_SECONDS,
@@ -1107,6 +1109,11 @@ def main() -> int:
     :return: int produced by the operation.
     """
     arguments = parse_arguments()
+    try:
+        verify_seed(Path(__file__).resolve().parent)
+    except SeedError as error:
+        print(f"Experiment failed: {error}", file=sys.stderr)
+        return 1
     experiment_plan = build_experiment_plan(
         arguments.scenario_id, arguments.no_validation
     )

@@ -12,7 +12,7 @@ import pandas as pd
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from machineLearning.configuration import AGGREGATION_INTERVAL_SECONDS
+from machineLearning.configuration import MEASUREMENT_WINDOW_SECONDS
 
 # Dataset files that together cover the complete factor space.
 SPLITS = (
@@ -320,7 +320,7 @@ def build(frame: pd.DataFrame) -> str:
     groups = ", ".join(sorted(frame["dataset_group"].unique()))
     header = (
         "Factor space characterisation of the collected system.\n"
-        f"Aggregated from {AGGREGATION_INTERVAL_SECONDS}s aggregation intervals, "
+        f"Aggregated from {MEASUREMENT_WINDOW_SECONDS}s measurement windows, "
         "median within each execution "
         "and then across the executions of a configuration.\n"
         f"Covers every split ({groups}) because pairs that isolate a factor may "

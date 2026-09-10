@@ -1,0 +1,37 @@
+# Throwaway environment used only by webServer/seed/generate_seed_sql.py to run
+# the Liquibase migration once and dump its result. It never takes part in a
+# measured run: it publishes no port and lives in its own Compose project so it
+# cannot collide with an experiment already running on the machine.
+
+services:
+  mariadb:
+    image: mariadb:11.8
+    env_file:
+      - .env
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: digital_twin
+      MARIADB_USER: ${DB_USERNAME}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping --protocol=tcp -h 127.0.0.1 -u root -p$${MARIADB_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  database-migration:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DB_URL: jdbc:mariadb://mariadb:3306/digital_twin
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SPRING_CONFIG_IMPORT: optional:file:/config/scenario.yaml
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_JPA_HIBERNATE_DDL_AUTO: none
+    volumes:
+      - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
+    depends_on:
+      mariadb:
+        condition: service_healthy

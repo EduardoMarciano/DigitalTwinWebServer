@@ -892,7 +892,7 @@ class TestRunExperiment:
 
         assert run_experiment.run_experiment(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 8
+        assert metadata["schema_version"] == 9
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
@@ -1076,7 +1076,8 @@ class TestRunExperiment:
 
         run_experiment.run_experiment(item)
 
-        assert commands[0][-1] == "--grafana"
+        assert "--grafana" in commands[0]
+        assert "--seed-strategy" not in commands[0]
         assert commands[0][commands[0].index("--prometheus-log-directory") + 1] == str(
             output / "prometheus"
         )
@@ -1095,6 +1096,7 @@ class TestRunExperiment:
         experiment_ids = []
         waits = []
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
+        monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(
             run_experiment, "next_experiment_id", lambda root: "experiment_1"
         )
@@ -1121,6 +1123,45 @@ class TestRunExperiment:
         assert executed[: 8 * bands] == [ALL_SCENARIO_ORDER[0]] * 8 * bands
         assert waits == []
 
+    def test_refuses_to_start_a_campaign_on_a_stale_seed(
+        self, monkeypatch, capsys
+    ) -> None:
+        executed = []
+
+        def refuse(root) -> None:
+            raise run_experiment.SeedError("seed.sql is out of date")
+
+        monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
+        monkeypatch.setattr(run_experiment, "verify_seed", refuse)
+        monkeypatch.setattr(
+            run_experiment, "run_experiment", lambda item: executed.append(item)
+        )
+
+        return_code = run_experiment.main()
+
+        assert return_code == 1
+        assert executed == []
+        assert "seed.sql is out of date" in capsys.readouterr().err
+
+    def test_checks_the_seed_before_starting_a_campaign(self, monkeypatch) -> None:
+        checked = []
+
+        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"r": 1})
+        monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
+        monkeypatch.setattr(
+            run_experiment, "verify_seed", lambda root: checked.append(root)
+        )
+        monkeypatch.setattr(
+            run_experiment, "next_experiment_id", lambda root: "experiment_1"
+        )
+        monkeypatch.setattr(
+            run_experiment, "run_experiment", lambda parsed: Path("data/raw")
+        )
+        monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+
+        assert run_experiment.main() == 0
+        assert checked == [Path(run_experiment.__file__).resolve().parent]
+
     def test_batch_continues_after_an_experiment_failure(
         self, monkeypatch, capsys
     ) -> None:
@@ -1134,6 +1175,7 @@ class TestRunExperiment:
 
         monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"r": 3})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
+        monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(
             run_experiment, "next_experiment_id", lambda root: "experiment_1"
         )

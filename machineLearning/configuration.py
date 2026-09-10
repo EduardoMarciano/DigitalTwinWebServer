@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 # Seed reexported for deterministic machine-learning operations.
-from utils.constants import RANDOM_SEED as RANDOM_SEED
+from utils.constants import LOAD_HOLD_SECONDS, RANDOM_SEED as RANDOM_SEED
 
-# Number of seconds covered by each aggregation interval of a cell.
-AGGREGATION_INTERVAL_SECONDS = 5
+# Seconds covered by the measurement window of one row. The window is the whole
+# hold of one scheduled load level, so it is frozen with the generator.
+MEASUREMENT_WINDOW_SECONDS = LOAD_HOLD_SECONDS
 
 # Version of the materialized dataset and manifest contract.
-DATASET_SCHEMA_VERSION = 13
+DATASET_SCHEMA_VERSION = 14
 
 # Scenario groups present before regular runs are partitioned.
 RAW_DATASET_GROUPS = ["regular", "generalization", "extrapolation"]
@@ -23,22 +24,20 @@ DATASET_GROUPS = [
     "extrapolation",
 ]
 
-# Columns that identify the run, the load band, and the interval of each row.
+# Columns that identify the run, the load band, and the measured level of each row.
 IDENTIFIER_COLUMNS = [
     "run_id",
     "scenario_id",
     "execution_number",
     "dataset_group",
     "nominal_users",
-    "aggregation_interval_index",
-    "aggregation_interval_start",
-    "aggregation_interval_end",
+    "level_index",
+    "level_start",
+    "level_end",
 ]
 
-# Labels that place an interval inside its load level without becoming features.
+# Labels that describe the load transition into the level without becoming features.
 LOAD_LEVEL_LABEL_COLUMNS = [
-    "level_index",
-    "aggregation_interval_in_level",
     "previous_users",
     "users_step",
 ]
@@ -52,7 +51,7 @@ FEATURE_COLUMNS = [
     "users",
 ]
 
-# Steady-state performance measured inside each aggregation interval.
+# Steady-state performance measured inside the measurement window.
 TARGET_COLUMNS = [
     "response_time_avg_ms",
     "response_time_p95_ms",

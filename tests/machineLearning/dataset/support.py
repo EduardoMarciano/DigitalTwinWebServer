@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from machineLearning.configuration import (
-    AGGREGATION_INTERVAL_SECONDS,
+    MEASUREMENT_WINDOW_SECONDS,
     DATASET_SCHEMA_VERSION,
     FEATURE_COLUMNS,
     LOAD_LEVEL_LABEL_COLUMNS,
@@ -17,11 +17,11 @@ from machineLearning.configuration import (
 
 
 def source_frame(
-    interval_indices: list[int], users: list[int] | None = None
+    level_offsets: list[int], users: list[int] | None = None
 ) -> pd.DataFrame:
-    values = [float(index + 1) for index in interval_indices]
+    values = [float(index + 1) for index in level_offsets]
     if users is None:
-        users = [500 + index for index in interval_indices]
+        users = [500 + index for index in level_offsets]
     return pd.DataFrame(
         {
             "run_id": ["run_1"] * len(values),
@@ -29,13 +29,9 @@ def source_frame(
             "execution_number": [1] * len(values),
             "dataset_group": ["regular_train"] * len(values),
             "nominal_users": [550] * len(values),
-            "aggregation_interval_index": interval_indices,
-            "aggregation_interval_start": [
-                f"start_{index}" for index in interval_indices
-            ],
-            "aggregation_interval_end": [f"end_{index}" for index in interval_indices],
-            "level_index": [index + 1 for index in interval_indices],
-            "aggregation_interval_in_level": [0] * len(values),
+            "level_index": [index + 1 for index in level_offsets],
+            "level_start": [f"start_{index}" for index in level_offsets],
+            "level_end": [f"end_{index}" for index in level_offsets],
             "previous_users": [550] * len(values),
             "users_step": [user - 550 for user in users],
             "cpu_limit_cores": [1.0] * len(values),
@@ -63,7 +59,6 @@ def write_manifest(
         datasets[group] = {
             "dataset_file": f"{group}.csv",
             "row_count": len(frame),
-            "cell_count": len(frame[FEATURE_COLUMNS].drop_duplicates()),
             "included_executions": list(dict.fromkeys(frame["run_id"].astype(str))),
         }
     (dataset_directory / "manifest.json").write_text(
@@ -72,7 +67,7 @@ def write_manifest(
                 "schema_version": schema_version,
                 "experiment_id": "experiment_1",
                 "formulation": "steady_state",
-                "aggregation_interval_seconds": AGGREGATION_INTERVAL_SECONDS,
+                "measurement_window_seconds": MEASUREMENT_WINDOW_SECONDS,
                 "features": FEATURE_COLUMNS,
                 "targets": TARGET_COLUMNS,
                 "labels": LOAD_LEVEL_LABEL_COLUMNS,

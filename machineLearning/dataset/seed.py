@@ -40,7 +40,7 @@ def scenario_order(group: str, combine_external: bool = False) -> tuple[str, ...
 def order_dataset_rows(
     rows: Sequence[dict[str, Any]], group: str
 ) -> list[dict[str, Any]]:
-    """Keep runs indivisible and order them by scenario, execution, band, interval.
+    """Keep runs indivisible and order them by scenario, execution, band, level.
 
     :param rows: Rows to transform or write.
     :param group: Dataset group name.
@@ -60,6 +60,6 @@ def order_dataset_rows(
             positions[str(row["scenario_id"])],
             int(row["execution_number"]),
             int(row["nominal_users"]),
-            int(row["aggregation_interval_index"]),
+            int(row["level_index"]),
         ),
     )

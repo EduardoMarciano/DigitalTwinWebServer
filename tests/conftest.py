@@ -30,7 +30,7 @@ def regression_dataset_factory() -> Callable[[str], SteadyStateDataset]:
         identifiers = pd.DataFrame(
             {column: ["run_1"] * sample_count for column in IDENTIFIER_COLUMNS}
         )
-        identifiers["aggregation_interval_index"] = range(sample_count)
+        identifiers["level_index"] = range(1, sample_count + 1)
         return SteadyStateDataset(
             identifiers=identifiers,
             features=features,
