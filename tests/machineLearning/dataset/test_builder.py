@@ -21,10 +21,10 @@ from machineLearning.dataset.seed import (
     order_dataset_rows,
     scenario_order,
 )
+from utils.constants import REGULAR_SCENARIO_ORDER
 
 GROUP_SCENARIOS = {
     "regular": "r_01",
-    "generalization": "g_01",
     "extrapolation": "e_01",
 }
 
@@ -320,7 +320,6 @@ class TestDatasetBuilder:
         expected_runs = {**regular_runs, **external_runs}
         expected_scenarios = {
             **{group: "r_01" for group in regular_runs},
-            "generalization": "g_01",
             "extrapolation": "e_01",
         }
 
@@ -333,7 +332,6 @@ class TestDatasetBuilder:
             "regular_train",
             "regular_validation",
             "regular_test",
-            "generalization",
             "extrapolation",
         ]
         for group, scenario_id in expected_scenarios.items():
@@ -425,13 +423,13 @@ class TestDatasetBuilder:
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "r_01")
-        run_id = create_raw_execution(tmp_path, "generalization", "g_01")
+        run_id = create_raw_execution(tmp_path, "extrapolation", "e_01")
         output_directory = build_dataset("experiment_1", tmp_path)
         stale_path = output_directory / "regular_validation.csv"
         stale_path.write_bytes(b"previous validation dataset\n")
         before = {path.name: path.read_bytes() for path in output_directory.iterdir()}
         metadata_path = (
-            tmp_path / "data/raw/experiment_1/g_01" / run_id / "metadata.json"
+            tmp_path / "data/raw/experiment_1/e_01" / run_id / "metadata.json"
         )
         metadata = json.loads(metadata_path.read_text())
         metadata["load"]["schedule"][2]["users"] = metadata["load"]["schedule"][1][
@@ -439,7 +437,7 @@ class TestDatasetBuilder:
         ]
         metadata_path.write_text(json.dumps(metadata))
 
-        with pytest.raises(DatasetError, match="generalization dataset repeats"):
+        with pytest.raises(DatasetError, match="extrapolation dataset repeats"):
             build_dataset("experiment_1", tmp_path)
 
         assert {
@@ -707,9 +705,16 @@ class TestDatasetBuilder:
         assert str(tmp_path) not in skipped[0]["reason"]
 
     def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
-        for scenario_id in ("r_01", "r_20", "r_15"):
+        collected = ("r_01", "r_20", "r_15")
+        for scenario_id in collected:
             for execution_number in (8, 3, 1, 6, 2, 7, 5, 4):
                 create_raw_execution(tmp_path, "regular", scenario_id, execution_number)
+        # The expected order is the seeded catalog order, not the collection one.
+        expected_scenarios = [
+            scenario_id
+            for scenario_id in REGULAR_SCENARIO_ORDER
+            if scenario_id in collected
+        ]
 
         output_directory = build_dataset("experiment_1", tmp_path)
         for split in ("train", "validation", "test"):
@@ -724,7 +729,7 @@ class TestDatasetBuilder:
             }[split]
             assert ordered_runs.to_records(index=False).tolist() == [
                 (scenario_id, execution_number)
-                for scenario_id in ("r_20", "r_15", "r_01")
+                for scenario_id in expected_scenarios
                 for execution_number in expected_execution_numbers
             ]
             assert all(
@@ -861,18 +866,7 @@ class TestDatasetBuilder:
             builder.build_execution_rows(run_directory)
 
     def test_exposes_the_selected_combined_external_order(self) -> None:
-        assert COMBINED_EXTERNAL_SCENARIO_ORDER == (
-            "e_02",
-            "g_04",
-            "g_03",
-            "e_03",
-            "g_06",
-            "e_01",
-            "e_04",
-            "g_05",
-            "g_01",
-            "g_02",
-        )
+        assert COMBINED_EXTERNAL_SCENARIO_ORDER == ("e_03", "e_02", "e_04", "e_01")
         assert (
             scenario_order("external", combine_external=True)
             == COMBINED_EXTERNAL_SCENARIO_ORDER

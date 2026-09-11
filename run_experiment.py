@@ -50,7 +50,7 @@ timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
 
 # Scenarios covered by the reduced development selection.
-DEV_SCENARIO_IDS = ("r_01", "r_16", "r_28", "g_01", "e_01")
+DEV_SCENARIO_IDS = ("r_01", "r_20", "r_33", "r_02", "e_01")
 
 # Representative load-band nominals used by the reduced development selection.
 DEV_LOAD_NOMINAL_LEVELS = (
@@ -86,7 +86,7 @@ WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
 
 # Estimated per-run orchestration overhead included in plan-duration reporting.
-RUN_OVERHEAD_SECONDS = 110
+RUN_OVERHEAD_SECONDS = 40
 
 # Step used when querying Prometheus time series.
 PROMETHEUS_STEP_SECONDS = 1
@@ -169,8 +169,7 @@ def scenario_id(value: str) -> str:
         ):
             return value
     raise argparse.ArgumentTypeError(
-        "must be all, dev, dev_all, or a known scenario ID such as r_01, g_02, "
-        "or e_01"
+        "must be all, dev, dev_all, or a known scenario ID such as r_01 or e_01"
     )
 
 
@@ -185,7 +184,7 @@ def parse_arguments() -> argparse.Namespace:
         "scenario_id",
         type=scenario_id,
         help=(
-            "Scenario ID, such as r_01, g_02, or e_01; use dev for "
+            "Scenario ID, such as r_01 or e_01; use dev for "
             f"{', '.join(DEV_SCENARIO_IDS)}, dev_all for every scenario with "
             "the reduced execution plan; both development modes use only the "
             "first, median, and last load bands; use all for every scenario."

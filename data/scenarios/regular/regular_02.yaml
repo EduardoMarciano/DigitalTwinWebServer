@@ -1,13 +1,13 @@
 scenario:
   id: r_02
-  name: cpu0_5_ram512mb_rep2_cache_on
+  name: cpu0_5_ram512mb_rep1_cache_off
 resources:
   cpu_limit_cores: 0.5
   memory_limit_bytes: 536870912
   memory_limit_label: 512 MB
 deployment:
-  replicas: 2
+  replicas: 1
 application:
   cache:
-    enabled: true
-    implementation: hibernate_second_level_cache
+    enabled: false
+    implementation: none

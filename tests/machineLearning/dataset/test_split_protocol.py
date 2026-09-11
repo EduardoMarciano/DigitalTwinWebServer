@@ -25,13 +25,13 @@ class TestSplitProtocol:
         self, execution_number: int, expected_split: str
     ) -> None:
         assert regular_split("r_01", execution_number) == expected_split
-        assert regular_split("r_30", execution_number) == expected_split
+        assert regular_split("r_36", execution_number) == expected_split
 
     @pytest.mark.parametrize(
         ("scenario_id", "execution_number", "message"),
         [
             ("g_01", 1, "scenario_id"),
-            ("r_31", 1, "scenario_id"),
+            ("r_37", 1, "scenario_id"),
             ("r_01", 9, "execution_number"),
         ],
     )

@@ -7,14 +7,12 @@ from typing import Any, Sequence
 from utils.constants import (
     COMBINED_EXTERNAL_SCENARIO_ORDER,
     EXTRAPOLATION_SCENARIO_ORDER,
-    GENERALIZATION_SCENARIO_ORDER,
     REGULAR_SCENARIO_ORDER,
 )
 
 # Canonical scenario order used when materializing each dataset group.
 SCENARIO_ORDER_BY_GROUP = {
     "regular": REGULAR_SCENARIO_ORDER,
-    "generalization": GENERALIZATION_SCENARIO_ORDER,
     "extrapolation": EXTRAPOLATION_SCENARIO_ORDER,
     "external": COMBINED_EXTERNAL_SCENARIO_ORDER,
 }
@@ -46,9 +44,8 @@ def order_dataset_rows(
     :param group: Dataset group name.
     :return: list[dict[str, Any]] produced by the operation.
     """
-    positions = {
-        scenario_id: index for index, scenario_id in enumerate(scenario_order(group))
-    }
+    order = scenario_order(group)
+    positions = {scenario_id: index for index, scenario_id in enumerate(order)}
     unknown = sorted({str(row["scenario_id"]) for row in rows} - positions.keys())
     if unknown:
         raise ValueError(

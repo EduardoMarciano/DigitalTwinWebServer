@@ -369,16 +369,16 @@ class TestVariableLoad:
 
     def test_held_out_scenarios_share_one_trajectory_per_band(self) -> None:
         for nominal in LOAD_NOMINAL_LEVELS:
-            generalization = Utils.load_levels(nominal, "g_01", 1)
-            extrapolation = Utils.load_levels(nominal, "e_01", 1)
+            first = Utils.load_levels(nominal, "e_01", 1)
+            last = Utils.load_levels(nominal, "e_04", 1)
             regular = [
                 Utils.load_levels(nominal, "r_01", execution_number)
                 for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1)
             ]
 
-            assert generalization == extrapolation
-            assert len(set(generalization)) == len(generalization)
-            assert generalization not in regular
+            assert first == last
+            assert len(set(first)) == len(first)
+            assert first not in regular
 
     def test_the_warmup_holds_the_nominal_without_the_ar_one(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]

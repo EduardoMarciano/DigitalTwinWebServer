@@ -13,8 +13,11 @@ if __package__ in (None, ""):
 
 from machineLearning.configuration import TARGET_COLUMNS
 
-# Dataset groups included in the comparison table.
-GROUPS = ("regular_test", "generalization", "extrapolation")
+# Dataset groups included in the comparison table, in reporting order.
+GROUPS = ("regular_test", "loco_test", "extrapolation")
+
+# Wording appended to the title of groups whose metric is a fold aggregate.
+GROUP_NOTES = {"loco_test": " (arithmetic mean over folds)"}
 
 # Human-readable labels used for target columns in the table.
 LABELS = {
@@ -92,6 +95,7 @@ def ranking(long_format: pd.DataFrame, dataset_group: str, target: str) -> pd.Da
         (long_format["dataset_group"] == dataset_group)
         & (long_format["target"] == target)
     ]
+    selection = selection.dropna(subset=["mape"])
     ordered = selection.sort_values(
         SORT_COLUMNS, ascending=SORT_ASCENDING, kind="mergesort"
     ).reset_index(drop=True)
@@ -105,12 +109,17 @@ def build(long_format: pd.DataFrame) -> str:
     :param long_format: Long format used by the operation.
     :return: str produced by the operation.
     """
+    present = set(long_format["dataset_group"])
+    groups = [group for group in GROUPS if group in present]
     blocks = []
     for target in TARGET_COLUMNS:
-        for dataset_group in GROUPS:
+        for dataset_group in groups:
             frame = ranking(long_format, dataset_group, target)
             title = f"{LABELS[target]} - {dataset_group}"
-            blocks.append(f"{title}\n{frame.to_string(index=False)}")
+            blocks.append(
+                f"{title}{GROUP_NOTES.get(dataset_group, '')}\n"
+                f"{frame.to_string(index=False)}"
+            )
     return "\n\n".join(blocks) + "\n"
 
 

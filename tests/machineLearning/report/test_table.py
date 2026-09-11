@@ -130,8 +130,16 @@ class TestBuild:
 
         assert len(titles) == len(TARGET_COLUMNS) * len(table.GROUPS)
         assert titles[0] == "Response - regular_test"
-        assert titles[1] == "Response - generalization"
+        assert titles[1] == "Response - loco_test (arithmetic mean over folds)"
         assert titles[2] == "Response - extrapolation"
+
+    def test_omits_groups_the_results_do_not_contain(self) -> None:
+        rows = [summary_row("xgboost", "regular_test", 1.0)]
+
+        text = table.build(table.to_long_format(pd.DataFrame(rows)))
+        titles = [line for line in text.splitlines() if " - " in line]
+
+        assert titles == [f"{label} - regular_test" for label in table.LABELS.values()]
 
     def test_writes_tables_to_the_exact_training_directory(self, tmp_path) -> None:
         training_directory = tmp_path / "older-training"

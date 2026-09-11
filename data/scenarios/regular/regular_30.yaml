@@ -1,12 +1,12 @@
 scenario:
   id: r_30
-  name: cpu1_5_ram1536mb_rep2_cache_off
+  name: cpu1_5_ram1024mb_rep1_cache_off
 resources:
   cpu_limit_cores: 1.5
-  memory_limit_bytes: 1610612736
-  memory_limit_label: 1536 MB
+  memory_limit_bytes: 1073741824
+  memory_limit_label: 1024 MB
 deployment:
-  replicas: 2
+  replicas: 1
 application:
   cache:
     enabled: false

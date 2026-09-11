@@ -52,9 +52,9 @@ class TestRunExperiment:
     ) -> None:
         assert run_experiment.selected_scenario_ids("dev") == (
             "r_01",
-            "r_16",
-            "r_28",
-            "g_01",
+            "r_20",
+            "r_33",
+            "r_02",
             "e_01",
         )
         assert run_experiment.build_experiment_plan("dev") == [
@@ -63,13 +63,15 @@ class TestRunExperiment:
                 ("r_01", 1),
                 ("r_01", 3),
                 ("r_01", 6),
-                ("r_16", 1),
-                ("r_16", 3),
-                ("r_16", 6),
-                ("r_28", 1),
-                ("r_28", 3),
-                ("r_28", 6),
-                ("g_01", 1),
+                ("r_20", 1),
+                ("r_20", 3),
+                ("r_20", 6),
+                ("r_33", 1),
+                ("r_33", 3),
+                ("r_33", 6),
+                ("r_02", 1),
+                ("r_02", 3),
+                ("r_02", 6),
                 ("e_01", 1),
             )
             for nominal_users in run_experiment.DEV_LOAD_NOMINAL_LEVELS
@@ -85,7 +87,7 @@ class TestRunExperiment:
         plan = run_experiment.build_experiment_plan("dev_all")
 
         bands = len(run_experiment.DEV_LOAD_NOMINAL_LEVELS)
-        assert len(plan) == 100 * bands
+        assert len(plan) == 112 * bands
         assert {
             execution_number
             for scenario_id, execution_number, _ in plan
@@ -104,7 +106,7 @@ class TestRunExperiment:
         assert run_experiment.DEV_LOAD_NOMINAL_LEVELS == (62, 550, 950)
 
     @pytest.mark.parametrize(
-        ("selection", "expected_runs"), (("dev", 24), ("dev_all", 210))
+        ("selection", "expected_runs"), (("dev", 27), ("dev_all", 228))
     )
     def test_no_validation_omits_only_regular_validation_runs(
         self, selection: str, expected_runs: int
@@ -140,7 +142,7 @@ class TestRunExperiment:
         assert parsed.scenario_id == selection
         assert parsed.no_validation is True
 
-    @pytest.mark.parametrize("selection", ["all", "r_01", "g_01", "e_01"])
+    @pytest.mark.parametrize("selection", ["all", "r_01", "r_36", "e_01"])
     def test_no_validation_argument_rejects_non_development_modes(
         self, monkeypatch, selection: str
     ) -> None:
@@ -161,17 +163,17 @@ class TestRunExperiment:
             for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
         ]
         all_plan = run_experiment.build_experiment_plan("all")
-        assert len(all_plan) == 250 * bands
+        assert len(all_plan) == 292 * bands
         assert (
             sum(scenario_id.startswith("r_") for scenario_id, _, _ in all_plan)
-            == 240 * bands
+            == 288 * bands
         )
         assert (
             sum(not scenario_id.startswith("r_") for scenario_id, _, _ in all_plan)
-            == 10 * bands
+            == 4 * bands
         )
 
-    @pytest.mark.parametrize("scenario_id", ["g_01", "e_01"])
+    @pytest.mark.parametrize("scenario_id", ["e_01"])
     def test_external_scenario_ids_still_run_once(self, scenario_id: str) -> None:
         assert run_experiment.build_experiment_plan(scenario_id) == [
             (scenario_id, 1, nominal_users)
@@ -192,11 +194,11 @@ class TestRunExperiment:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.positive_float(value)
 
-    @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "r_01", "g_02", "e_01"])
+    @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "r_01", "r_36", "e_01"])
     def test_scenario_id_accepts_known_values(self, value: str) -> None:
         assert run_experiment.scenario_id(value) == value
 
-    @pytest.mark.parametrize("value", ["r_00", "r_31", "g_07", "e_05", "r_99"])
+    @pytest.mark.parametrize("value", ["r_00", "r_37", "g_01", "g_07", "e_05", "r_99"])
     def test_scenario_id_rejects_unknown_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.scenario_id(value)
@@ -454,11 +456,11 @@ class TestRunExperiment:
             run_experiment.parse_events(run_experiment.EVENT_PREFIX + "[]")
 
     def test_banner_identifies_the_scenario_and_batch_progress(self, capsys) -> None:
-        run_experiment.print_scenario_banner("g_02", 32, 40)
+        run_experiment.print_scenario_banner("r_11", 32, 40)
 
         banner = capsys.readouterr().out
         assert "DIGITAL TWIN" in banner
-        assert "Scenario: g_02" in banner
+        assert "Scenario: r_11" in banner
         assert "Progress: 32/40" in banner
 
     def test_reads_both_locust_interval_markers(
@@ -788,7 +790,7 @@ class TestRunExperiment:
         scenario.touch()
         assert run_experiment.scenario_file(tmp_path, "r_01") == scenario
         with pytest.raises(run_experiment.ExperimentError, match="Scenario not found"):
-            run_experiment.scenario_file(tmp_path, "g_01")
+            run_experiment.scenario_file(tmp_path, "e_01")
 
     def test_increments_the_experiment_id_in_a_text_file(self, tmp_path: Path) -> None:
         assert run_experiment.next_experiment_id(tmp_path) == "experiment_1"
@@ -1069,7 +1071,7 @@ class TestRunExperiment:
             run_experiment, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
-        item = arguments("g_01")
+        item = arguments("e_01")
         item.experiment_id = "experiment_1"
         item.execution_number = 1
         item.grafana = "grafana"
@@ -1112,7 +1114,7 @@ class TestRunExperiment:
 
         bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
         assert return_code == 0
-        assert len(executed) == 250 * bands
+        assert len(executed) == 292 * bands
         assert set(experiment_ids) == {"experiment_1"}
         expected = [
             scenario_id

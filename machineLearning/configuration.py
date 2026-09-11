@@ -13,14 +13,13 @@ MEASUREMENT_WINDOW_SECONDS = LOAD_HOLD_SECONDS
 DATASET_SCHEMA_VERSION = 14
 
 # Scenario groups present before regular runs are partitioned.
-RAW_DATASET_GROUPS = ["regular", "generalization", "extrapolation"]
+RAW_DATASET_GROUPS = ["regular", "extrapolation"]
 
 # Dataset groups available for training, selection, and evaluation.
 DATASET_GROUPS = [
     "regular_train",
     "regular_validation",
     "regular_test",
-    "generalization",
     "extrapolation",
 ]
 

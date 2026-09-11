@@ -52,7 +52,7 @@ def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(
         description="Start the web server using a versioned experimental scenario."
     )
-    parser.add_argument("scenario_id", help="Scenario ID, such as r_03, g_02, or e_01.")
+    parser.add_argument("scenario_id", help="Scenario ID, such as r_03, or e_01.")
     parser.add_argument(
         "--request-log-directory",
         type=Path,
@@ -90,7 +90,7 @@ def resolve_scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     match = SCENARIO_ID_PATTERN.fullmatch(scenario_id)
     if match is None:
         raise ScenarioError(
-            f"Invalid scenario ID: {scenario_id}. Expected formats: r_03, g_02, or e_01."
+            f"Invalid scenario ID: {scenario_id}. Expected formats: r_03 or e_01."
         )
 
     scenario_group = SCENARIO_GROUPS[match.group("prefix")]

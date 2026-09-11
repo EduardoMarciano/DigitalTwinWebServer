@@ -25,17 +25,17 @@ LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS = 2.0
 EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 
 # Accepted syntax and captured parts of versioned scenario identifiers.
-SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>[rge])_(?P<number>[0-9]{2})$")
+SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>[re])_(?P<number>[0-9]{2})$")
 
 # Directory name associated with each scenario identifier prefix.
 SCENARIO_GROUPS = {
     "r": "regular",
-    "g": "generalization",
     "e": "extrapolation",
 }
 
 # Number of versioned scenarios available in each scenario group.
-SCENARIO_GROUP_LIMITS = {"r": 30, "g": 6, "e": 4}
+SCENARIO_GROUP_LIMITS = {"r": 36, "e": 4}
+
 
 # Base entries assigned to one-weight cache regions by per-replica memory limit.
 CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES = {
@@ -76,7 +76,7 @@ LOAD_TRAJECTORY_FILE = "trajectories/load_trajectories.json"
 LOAD_HOLD_SECONDS = 10
 
 # Seconds the load runs at the band nominal before the measured interval starts.
-LOAD_WARMUP_SECONDS = 60
+LOAD_WARMUP_SECONDS = 40
 
 # Target period between action starts for each user. Frozen because the load
 # is now defined by the AR(1) process instead of the command line.
@@ -304,110 +304,104 @@ REGULAR_SPLIT_SEQUENCE = (
 # Execution numbers used by a complete regular experiment.
 REGULAR_EXECUTION_NUMBERS = tuple(range(1, len(REGULAR_SPLIT_SEQUENCE) + 1))
 
+# Execution reserved for model selection, shared by every evaluation protocol.
+REGULAR_VALIDATION_EXECUTION = REGULAR_SPLIT_SEQUENCE.index("validation") + 1
+
 # Representative regular executions retained by the reduced development plan.
 DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)
 
 # Fixed execution order of the regular scenarios.
 REGULAR_SCENARIO_ORDER = (
-    "r_20",
-    "r_15",
-    "r_11",
-    "r_27",
-    "r_23",
-    "r_07",
-    "r_06",
-    "r_13",
+    "r_31",
     "r_12",
-    "r_16",
-    "r_10",
-    "r_26",
     "r_30",
-    "r_22",
-    "r_17",
-    "r_28",
+    "r_27",
+    "r_20",
+    "r_16",
+    "r_35",
+    "r_34",
     "r_02",
+    "r_26",
     "r_14",
-    "r_19",
-    "r_03",
+    "r_17",
     "r_18",
-    "r_29",
-    "r_05",
-    "r_25",
-    "r_08",
+    "r_13",
+    "r_32",
+    "r_19",
+    "r_28",
+    "r_06",
     "r_09",
     "r_24",
     "r_01",
+    "r_05",
+    "r_11",
+    "r_23",
+    "r_33",
     "r_04",
+    "r_29",
+    "r_22",
+    "r_15",
+    "r_07",
+    "r_08",
     "r_21",
+    "r_36",
+    "r_03",
+    "r_25",
+    "r_10",
 )
 
-# Fixed execution order of the generalization scenarios.
-GENERALIZATION_SCENARIO_ORDER = (
-    "g_04",
-    "g_02",
-    "g_03",
-    "g_05",
-    "g_01",
-    "g_06",
-)
 
 # Fixed execution order of the extrapolation scenarios.
 EXTRAPOLATION_SCENARIO_ORDER = ("e_03", "e_02", "e_04", "e_01")
 
-# Generalization and extrapolation scenarios merged into one order.
+# External scenario order used for collection.
 COMBINED_EXTERNAL_SCENARIO_ORDER = (
-    "e_02",
-    "g_04",
-    "g_03",
     "e_03",
-    "g_06",
-    "e_01",
+    "e_02",
     "e_04",
-    "g_05",
-    "g_01",
-    "g_02",
+    "e_01",
 )
 
 # Every scenario in one order, shuffled with RANDOM_SEED for a full experiment.
 ALL_SCENARIO_ORDER = (
-    "r_26",
-    "r_29",
-    "r_02",
-    "e_03",
-    "e_01",
-    "r_13",
-    "g_03",
-    "r_22",
-    "g_01",
-    "r_28",
-    "g_06",
-    "r_06",
-    "g_05",
-    "r_19",
-    "e_02",
-    "r_14",
-    "r_03",
-    "r_25",
-    "r_15",
-    "g_04",
-    "r_09",
-    "r_07",
-    "r_12",
-    "r_24",
-    "r_20",
-    "r_23",
-    "r_10",
-    "r_01",
-    "r_05",
-    "e_04",
-    "r_27",
-    "r_04",
-    "r_21",
-    "r_30",
     "r_17",
-    "r_18",
-    "g_02",
-    "r_11",
+    "r_05",
+    "r_28",
+    "r_03",
+    "r_10",
+    "r_34",
+    "r_36",
+    "r_13",
+    "e_04",
+    "r_19",
+    "r_25",
+    "r_35",
+    "e_02",
+    "r_09",
     "r_08",
+    "r_06",
+    "r_24",
+    "r_23",
+    "r_12",
+    "r_21",
+    "r_04",
     "r_16",
+    "r_02",
+    "r_29",
+    "r_31",
+    "r_20",
+    "r_14",
+    "r_22",
+    "r_11",
+    "e_03",
+    "r_27",
+    "r_15",
+    "r_07",
+    "r_18",
+    "r_32",
+    "r_01",
+    "e_01",
+    "r_30",
+    "r_33",
+    "r_26",
 )

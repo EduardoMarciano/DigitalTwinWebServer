@@ -48,7 +48,7 @@ class TestRunLoadTest:
             run_workload.locust_spawn_rate(population)
         )
         assert command[command.index("--spawn-rate") + 1] == expected_spawn_rate
-        assert command[command.index("--run-time") + 1] == "90s"
+        assert command[command.index("--run-time") + 1] == "70s"
         assert command[command.index("--exit-code-on-error") + 1] == "0"
         assert command[command.index("--request-period-seconds") + 1] == str(
             run_workload.LOAD_REQUEST_PERIOD_SECONDS

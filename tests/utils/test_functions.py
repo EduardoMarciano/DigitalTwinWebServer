@@ -92,10 +92,9 @@ class TestSharedRuntimeUtilities:
         assert EVENT_PREFIX == "DIGITAL_TWIN_EVENT "
         assert SCENARIO_GROUPS == {
             "r": "regular",
-            "g": "generalization",
             "e": "extrapolation",
         }
-        assert SCENARIO_GROUP_LIMITS == {"r": 30, "g": 6, "e": 4}
+        assert SCENARIO_GROUP_LIMITS == {"r": 36, "e": 4}
 
 
 class TestDeterministicIdentifiers:

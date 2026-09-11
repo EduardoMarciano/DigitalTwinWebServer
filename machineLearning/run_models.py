@@ -11,6 +11,8 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+import pandas as pd
+
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -26,10 +28,32 @@ from machineLearning.results import (
     save_results,
     utc_now,
 )
+from machineLearning.protocols import EVALUATION_CLASSES, Evaluation, Fold
 from machineLearning.tuning import tune_model
 from utils.functions import Utils
 
 parse_experiment_id = Utils.parse_experiment_id
+
+# Dataset group every evaluation trains on.
+TRAINING_GROUP = "regular_train"
+
+# Dataset group the hyperparameter search selects on.
+SELECTION_GROUP = "regular_validation"
+
+# Columns that identify a run, written to the partition audit file.
+PARTITION_COLUMNS = (
+    "run_id",
+    "scenario_id",
+    "execution_number",
+    "nominal_users",
+    "dataset_group",
+)
+
+# File recording which run landed in which partition of a fold.
+PARTITION_FILE = "partitions.csv"
+
+# File carrying the per-fold metrics behind an aggregated protocol summary.
+FOLD_METRICS_FILE = "fold_metrics.json"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -53,8 +77,8 @@ def parse_arguments() -> argparse.Namespace:
         "--tuning-seconds",
         type=float,
         default=0.0,
-        help="Search budget per model. Defaults to zero, which trains every "
-        "model with its defaults and needs no regular_validation split.",
+        help="Search budget per model per fold, shared by all three protocols. "
+        "Zero trains every model with its defaults.",
     )
     return parser.parse_args()
 
@@ -130,6 +154,7 @@ def evaluate_model(
     model: SteadyStateModel,
     datasets_by_group: dict[str, SteadyStateDataset],
     training_duration_seconds: float,
+    groups_without_predictions: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """Predict and persist metrics for every evaluation group.
 
@@ -137,6 +162,7 @@ def evaluate_model(
     :param model: Trained model used by the operation.
     :param datasets_by_group: Datasets loaded for the experiment, by group.
     :param training_duration_seconds: Seconds spent training the model.
+    :param groups_without_predictions: Groups scored without archiving rows.
     :return: list[dict[str, Any]] produced by the operation.
     """
     summaries = []
@@ -150,59 +176,113 @@ def evaluate_model(
                 model,
                 predictions,
                 training_duration_seconds + perf_counter() - started_counter,
+                evaluation_dataset.group not in groups_without_predictions,
             )
         )
     return summaries
 
 
-def build_run_manifest(
+def partition_table(datasets: dict[str, SteadyStateDataset]) -> pd.DataFrame:
+    """Summarize a fold's partitions as one row per run.
+
+    :param datasets: Partitions of one fold, by group.
+    :return: pd.DataFrame produced by the operation.
+    """
+    frames = [dataset.identifiers for dataset in datasets.values()]
+    table = pd.concat(frames, ignore_index=True)
+    columns = [column for column in PARTITION_COLUMNS if column in table.columns]
+    return table[columns].drop_duplicates("run_id").reset_index(drop=True)
+
+
+def build_fold_manifest(
     experiment_id: str,
     training_id: str,
+    fold: Fold,
     datasets_by_group: dict[str, SteadyStateDataset],
-    training_dataset: SteadyStateDataset,
+    protocol: Evaluation,
     skip_build: bool,
     tuning_seconds: float,
     tuning_records: dict[str, Any],
     started_at: str,
 ) -> dict[str, Any]:
-    """Describe the run for the results directory.
+    """Describe one fold for its results directory.
 
     :param experiment_id: Experiment identifier.
     :param training_id: Identifier of this training run.
-    :param datasets_by_group: Datasets loaded for the experiment, by group.
-    :param training_dataset: Dataset the models were trained on.
+    :param fold: Partition the models were fitted and scored on.
+    :param datasets_by_group: Partitions of the fold, by group.
+    :param protocol: Evaluation protocol that produced the fold.
     :param skip_build: Whether the dataset already materialized was reused.
     :param tuning_seconds: Search budget per model; zero disables tuning.
     :param tuning_records: Tuning record of every searched model.
-    :param started_at: Timestamp taken when the run started.
+    :param started_at: Timestamp taken when the fold started.
     :return: dict[str, Any] produced by the operation.
     """
     return {
+        "validation_protocol": protocol.name,
+        "claim": protocol.claim,
+        "fold": fold.name,
+        "held_out_configuration": fold.held_out_configuration,
+        "validation_execution": fold.validation_execution,
+        "test_dataset_group": protocol.test_group,
+        "source_dataset_directory": f"machineLearning/dataset/{experiment_id}",
+        "partition_file": PARTITION_FILE,
         "tuning": {
             "seconds_per_model": tuning_seconds,
             "metric": "mean_target_mape",
             "seed": RANDOM_SEED,
             "models": tuning_records,
         },
-        "validation_protocol": "original",
         "evaluation_sample_counts": {
             group: dataset.sample_count for group, dataset in datasets_by_group.items()
         },
         "training_id": training_id,
         "experiment_id": experiment_id,
-        "dataset_paths": {
-            group: f"machineLearning/dataset/{experiment_id}/{group}.csv"
-            for group in datasets_by_group
-        },
         "dataset_rebuilt": not skip_build,
-        "training_dataset_group": "regular_train",
+        "training_dataset_group": TRAINING_GROUP,
         "model_selection_dataset_group": (
-            "regular_validation" if "regular_validation" in datasets_by_group else None
+            SELECTION_GROUP if SELECTION_GROUP in datasets_by_group else None
         ),
-        "held_out_regular_test_group": "regular_test",
         "evaluation_dataset_groups": list(datasets_by_group),
         "models": [model_class.name for model_class in MODEL_CLASSES],
-        "sample_count": training_dataset.sample_count,
+        "sample_count": datasets_by_group[TRAINING_GROUP].sample_count,
+        "started_at": started_at,
+        "finished_at": utc_now(),
+        "status": "completed",
+    }
+
+
+def build_training_manifest(
+    experiment_id: str,
+    training_id: str,
+    protocols: list[Evaluation],
+    skip_build: bool,
+    tuning_seconds: float,
+    started_at: str,
+) -> dict[str, Any]:
+    """Describe the training run, whose summary carries one row per protocol test.
+
+    :param experiment_id: Experiment identifier.
+    :param training_id: Identifier of this training run.
+    :param protocols: Protocols the run executed.
+    :param skip_build: Whether the dataset already materialized was reused.
+    :param tuning_seconds: Search budget per model and per fold.
+    :param started_at: Timestamp taken when the run started.
+    :return: dict[str, Any] produced by the operation.
+    """
+    return {
+        "experiment_id": experiment_id,
+        "training_id": training_id,
+        "protocols": {
+            protocol.name: {
+                "claim": protocol.claim,
+                "test_dataset_group": protocol.test_group,
+            }
+            for protocol in protocols
+        },
+        "tuning_seconds_per_model_per_fold": tuning_seconds,
+        "dataset_rebuilt": not skip_build,
+        "models": [model_class.name for model_class in MODEL_CLASSES],
         "started_at": started_at,
         "finished_at": utc_now(),
         "status": "completed",
@@ -212,12 +292,11 @@ def build_run_manifest(
 def run(
     experiment_id: str, skip_build: bool = False, tuning_seconds: float = 0.0
 ) -> Path:
-    """Train and evaluate all configured models for an experiment.
+    """Train and evaluate all configured models under every protocol.
 
     :param experiment_id: Experiment identifier.
     :param skip_build: Whether to reuse the dataset already materialized.
-    :param tuning_seconds: Search budget per model; zero, the default, disables
-        tuning and makes the regular_validation split optional.
+    :param tuning_seconds: Search budget per model and per fold.
     :return: Path produced by the operation.
     """
     tuning_seconds = require_tuning_seconds(tuning_seconds)
@@ -230,10 +309,7 @@ def run(
         print(f"Building the dataset for {experiment_id}...", flush=True)
         started_counter = perf_counter()
         build_dataset(experiment_id)
-        print(
-            f"Dataset built in {perf_counter() - started_counter:.1f}s",
-            flush=True,
-        )
+        print(f"Dataset built in {perf_counter() - started_counter:.1f}s", flush=True)
     print(f"Loading the dataset groups of {experiment_id}...", flush=True)
     datasets_by_group = load_datasets(repository_directory, experiment_id)
     print(
@@ -244,27 +320,144 @@ def run(
         ),
         flush=True,
     )
-    training_dataset, validation = require_datasets(
-        datasets_by_group, experiment_id, tuning_seconds
-    )
-    if tuning_seconds:
-        message = f"Tuning each model for {tuning_seconds:g}s on regular_validation"
-    elif validation is None:
-        message = (
-            "Tuning disabled and no regular_validation split: every model is "
-            "trained once with its defaults"
+
+    protocols = [protocol_class() for protocol_class in EVALUATION_CLASSES]
+    plans = [(protocol, protocol.folds(datasets_by_group)) for protocol in protocols]
+
+    print(
+        "Protocols: "
+        + ", ".join(
+            f"{protocol.name}={len(folds)} fold(s)" for protocol, folds in plans
         )
-    else:
-        message = "Tuning disabled: every model is trained once with its defaults"
-    print(message, flush=True)
+        + (
+            f", tuning {tuning_seconds:g}s per model per fold"
+            if tuning_seconds
+            else ", tuning disabled: every model trains with its defaults"
+        ),
+        flush=True,
+    )
+
     training_id, results_directory = create_results_directory(
         repository_directory / "machineLearning" / "results", experiment_id
+    )
+    started_at = utc_now()
+    reported = []
+    for protocol, folds in plans:
+        summaries = execute_protocol(
+            experiment_id,
+            training_id,
+            protocol,
+            folds,
+            results_directory / protocol.name,
+            tuning_seconds,
+            skip_build,
+        )
+        reported.extend(
+            summary
+            for summary in summaries
+            if summary["dataset_group"] == protocol.test_group
+        )
+    save_experiment_summary(
+        results_directory,
+        build_training_manifest(
+            experiment_id,
+            training_id,
+            protocols,
+            skip_build,
+            tuning_seconds,
+            started_at,
+        ),
+        reported,
+    )
+    return results_directory
+
+
+def execute_protocol(
+    experiment_id: str,
+    training_id: str,
+    protocol: Evaluation,
+    folds: list[Fold],
+    directory: Path,
+    tuning_seconds: float,
+    skip_build: bool,
+) -> list[dict[str, Any]]:
+    """Run every fold of one protocol and reduce them to what it reports.
+
+    :param experiment_id: Experiment identifier.
+    :param training_id: Identifier of this training run.
+    :param protocol: Evaluation protocol being executed.
+    :param folds: Folds the protocol produced.
+    :param directory: Directory receiving the results of the protocol.
+    :param tuning_seconds: Search budget per model and per fold.
+    :param skip_build: Whether the dataset already materialized was reused.
+    :return: list[dict[str, Any]] produced by the operation.
+    """
+    directory.mkdir(parents=True)
+    per_fold_directories = len(folds) > 1
+    summaries = []
+    for position, fold in enumerate(folds, start=1):
+        print(
+            f"{protocol.name} [{position}/{len(folds)}] {fold.name}",
+            flush=True,
+        )
+        fold_directory = directory / fold.name if per_fold_directories else directory
+        fold_directory.mkdir(parents=True, exist_ok=True)
+        records = execute_fold(
+            experiment_id,
+            training_id,
+            fold,
+            protocol,
+            fold_directory,
+            tuning_seconds,
+            skip_build,
+        )
+        if per_fold_directories:
+            records = [dict(record, fold=fold.name) for record in records]
+        summaries.extend(records)
+    if per_fold_directories:
+        Utils.write_json(directory / FOLD_METRICS_FILE, {"results": summaries})
+        summaries = protocol.aggregate(summaries, len(folds))
+        save_experiment_summary(
+            directory, protocol.manifest(folds, tuning_seconds), summaries
+        )
+    build_tables_for(directory, experiment_id)
+    return summaries
+
+
+def execute_fold(
+    experiment_id: str,
+    training_id: str,
+    fold: Fold,
+    protocol: Evaluation,
+    results_directory: Path,
+    tuning_seconds: float,
+    skip_build: bool,
+) -> list[dict[str, Any]]:
+    """Fit, tune and score every model using only the partitions of one fold.
+
+    :param experiment_id: Experiment identifier.
+    :param training_id: Identifier of this training run.
+    :param fold: Partition the models are fitted and scored on.
+    :param protocol: Evaluation protocol that produced the fold.
+    :param results_directory: Directory receiving the results of the fold.
+    :param tuning_seconds: Search budget per model; zero disables tuning.
+    :param skip_build: Whether the dataset already materialized was reused.
+    :return: list[dict[str, Any]] produced by the operation.
+    """
+    datasets_by_group = fold.datasets()
+    training_dataset, validation = require_datasets(
+        datasets_by_group, experiment_id, tuning_seconds
     )
     started_at = utc_now()
     summaries = []
     tuning_records = {}
     default_summaries = []
     default_directory = results_directory / "defaults"
+    groups_without_predictions = (
+        frozenset()
+        if protocol.persists_training_predictions
+        else frozenset({TRAINING_GROUP})
+    )
 
     for position, model_class in enumerate(MODEL_CLASSES, start=1):
         print(
@@ -276,15 +469,24 @@ def run(
             model_class, training_dataset, validation, tuning_seconds, results_directory
         )
         training_duration_seconds = perf_counter() - started_counter
-        model.save_model(results_directory / "models" / model_class.name)
+        if protocol.persists_fitted_models:
+            model.save_model(results_directory / "models" / model_class.name)
         summaries += evaluate_model(
-            results_directory, model, datasets_by_group, training_duration_seconds
+            results_directory,
+            model,
+            datasets_by_group,
+            training_duration_seconds,
+            groups_without_predictions,
         )
         if tuning_record is not None:
             tuning_records[model_class.name] = tuning_record
         if default_model is not None:
             default_summaries += evaluate_model(
-                default_directory, default_model, datasets_by_group, 0.0
+                default_directory,
+                default_model,
+                datasets_by_group,
+                0.0,
+                groups_without_predictions,
             )
         print(
             f"[{position}/{len(MODEL_CLASSES)}] {model_class.name} done in "
@@ -298,11 +500,15 @@ def run(
             flush=True,
         )
 
-    manifest = build_run_manifest(
+    partition_table(datasets_by_group).to_csv(
+        results_directory / PARTITION_FILE, index=False
+    )
+    manifest = build_fold_manifest(
         experiment_id,
         training_id,
+        fold,
         datasets_by_group,
-        training_dataset,
+        protocol,
         skip_build,
         tuning_seconds,
         tuning_records,
@@ -315,7 +521,7 @@ def run(
             {"comparison": "defaults_on_same_split"},
             default_summaries,
         )
-    return results_directory
+    return summaries
 
 
 def build_tables_for(results_directory: Path, experiment_id: str) -> None:

@@ -22,7 +22,7 @@ def regular_split(scenario_id: str, execution_number: int) -> str:
     """
     match = REGULAR_SCENARIO_PATTERN.fullmatch(scenario_id)
     scenario_number = int(match.group("number")) if match is not None else 0
-    if not 1 <= scenario_number <= 30:
+    if not 1 <= scenario_number <= 36:
         raise ValueError(f"Invalid regular scenario_id: {scenario_id}")
     if execution_number not in REGULAR_EXECUTION_NUMBERS:
         raise ValueError(f"execution_number must be one of {REGULAR_EXECUTION_NUMBERS}")

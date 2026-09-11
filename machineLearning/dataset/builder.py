@@ -40,7 +40,7 @@ parse_experiment_id = Utils.parse_experiment_id
 # Accepted directory syntax for one scenario, execution, and load-band run.
 RUN_DIRECTORY_PATTERN = re.compile(
     r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
-    r"(?P<scenario>[rge]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
+    r"(?P<scenario>[re]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
     r"_band(?P<band>[1-9][0-9]*)$"
 )
 
@@ -992,7 +992,6 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
 
     rows_by_dataset = {
         **split_regular_rows(rows_by_group["regular"]),
-        "generalization": rows_by_group["generalization"],
         "extrapolation": rows_by_group["extrapolation"],
     }
     for group in DATASET_GROUPS:

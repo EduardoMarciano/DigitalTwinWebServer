@@ -36,7 +36,7 @@ class TestRunScenario:
 
     def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
         scenarios_path = Path(__file__).parents[2] / "data" / "scenarios"
-        group_sizes = {"regular": 30, "generalization": 6, "extrapolation": 4}
+        group_sizes = {"regular": 36, "extrapolation": 4}
         scenarios: dict[str, dict[str, tuple[float, int, int, bool]]] = {}
 
         for group, expected_size in group_sizes.items():
@@ -76,12 +76,7 @@ class TestRunScenario:
             assert len(group_scenarios) == expected_size
             scenarios[group] = group_scenarios
 
-        primary_space = set(scenarios["regular"].values()) | set(
-            scenarios["generalization"].values()
-        )
-        assert set(scenarios["regular"].values()).isdisjoint(
-            scenarios["generalization"].values()
-        )
+        primary_space = set(scenarios["regular"].values())
         assert primary_space == set(
             product(
                 (0.5, 1.0, 1.5),
@@ -255,18 +250,14 @@ class TestRunScenario:
         with pytest.raises(run_scenario.ScenarioError, match="cache sizing"):
             run_scenario.cache_entries_for_memory(768 * 1024 * 1024)
 
-    def test_resolves_a_generalization_scenario(self, tmp_path: Path) -> None:
+    def test_resolves_a_extrapolation_scenario(self, tmp_path: Path) -> None:
         scenario = (
-            tmp_path
-            / "data"
-            / "scenarios"
-            / "generalization"
-            / "generalization_02.yaml"
+            tmp_path / "data" / "scenarios" / "extrapolation" / "extrapolation_02.yaml"
         )
         scenario.parent.mkdir(parents=True)
         scenario.touch()
 
-        resolved = run_scenario.resolve_scenario_file(tmp_path, "g_02")
+        resolved = run_scenario.resolve_scenario_file(tmp_path, "e_02")
 
         assert resolved == scenario
 

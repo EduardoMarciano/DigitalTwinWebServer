@@ -35,6 +35,7 @@ def save_results(
     model: Any,
     predictions: np.ndarray,
     duration_seconds: float,
+    persist_predictions: bool = True,
 ) -> dict[str, Any]:
     """
     :param results_directory: Directory containing the results.
@@ -42,6 +43,7 @@ def save_results(
     :param model: Model used by the operation.
     :param predictions: Predictions used by the operation.
     :param duration_seconds: Duration in seconds for the duration.
+    :param persist_predictions: Whether the per-row predictions are archived.
     :return: dict[str, Any] produced by the operation.
     """
     if predictions.shape != dataset.targets.shape:
@@ -68,13 +70,14 @@ def save_results(
         write_json(evaluation_directory / "metrics.json", summary)
         return summary
 
-    prediction_frame = dataset.identifiers.copy()
-    for column_index, target in enumerate(dataset.target_names):
-        prediction_frame[target] = dataset.targets[:, column_index]
-        prediction_frame[f"predicted_{target}"] = predictions[:, column_index]
-    prediction_frame.to_csv(
-        evaluation_directory / "predictions.csv", index=False, encoding="utf-8"
-    )
+    if persist_predictions:
+        prediction_frame = dataset.identifiers.copy()
+        for column_index, target in enumerate(dataset.target_names):
+            prediction_frame[target] = dataset.targets[:, column_index]
+            prediction_frame[f"predicted_{target}"] = predictions[:, column_index]
+        prediction_frame.to_csv(
+            evaluation_directory / "predictions.csv", index=False, encoding="utf-8"
+        )
     metrics = target_metrics(dataset.targets, predictions, dataset.target_names)
     write_json(
         evaluation_directory / "metrics.json",
@@ -109,11 +112,7 @@ def save_experiment_summary(
     rows: list[dict[str, Any]] = []
     for summary in summaries:
         row = {
-            "model": summary["model"],
-            "dataset_group": summary["dataset_group"],
-            "status": summary["status"],
-            "sample_count": summary["sample_count"],
-            "duration_seconds": summary["duration_seconds"],
+            key: value for key, value in summary.items() if key != "metrics_by_target"
         }
         metrics = summary.get("metrics_by_target")
         if isinstance(metrics, dict):

@@ -92,6 +92,7 @@ def test_search_covers_sixteen_staircase_topologies():
 
 def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
     from machineLearning import run_models
+    from machineLearning.protocols import Fold, RegularEvaluation
     from machineLearning.models.ridge import RidgeModel
 
     sources = {
@@ -104,7 +105,16 @@ def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(run_models, "MODEL_CLASSES", [RidgeModel])
     monkeypatch.setattr(tuning, "candidates", lambda name: [{}, {"alpha": 10}])
-    result = run_models.run("experiment_86", skip_build=True, tuning_seconds=60)
+    run_models.execute_fold(
+        "experiment_86",
+        "test",
+        Fold("regular", external=sources),
+        RegularEvaluation(),
+        tmp_path,
+        60,
+        True,
+    )
+    result = tmp_path
     manifest = json.loads((result / "run_manifest.json").read_text())
     assert manifest["evaluation_sample_counts"] == {
         "regular_train": 20,
@@ -143,6 +153,7 @@ def test_search_parameters_reach_library_estimators():
 
 def test_run_refuses_missing_validation_and_invalid_budget(monkeypatch, tmp_path):
     from machineLearning import run_models
+    from machineLearning.protocols import Fold, RegularEvaluation
 
     sources = {
         g: dataset(g, i) for i, g in enumerate(("regular_train", "regular_test"))
@@ -152,7 +163,15 @@ def test_run_refuses_missing_validation_and_invalid_budget(monkeypatch, tmp_path
         run_models, "create_results_directory", lambda *args: ("test_run", tmp_path)
     )
     with pytest.raises(DatasetError, match="requires regular_validation"):
-        run_models.run("experiment_86", skip_build=True, tuning_seconds=60)
+        run_models.execute_fold(
+            "experiment_86",
+            "test",
+            Fold("regular", external=sources),
+            RegularEvaluation(),
+            tmp_path,
+            60,
+            True,
+        )
     for budget in (-1, float("nan"), float("inf")):
         with pytest.raises(ValueError):
             run_models.run("experiment_86", skip_build=True, tuning_seconds=budget)
@@ -162,6 +181,7 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
     """The default budget is zero, so a missing validation split is not an error."""
     import json
     from machineLearning import run_models
+    from machineLearning.protocols import Fold, RegularEvaluation
     from machineLearning.models.ridge import RidgeModel
 
     sources = {
@@ -172,7 +192,16 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
         run_models, "create_results_directory", lambda *args: ("test_run", tmp_path)
     )
     monkeypatch.setattr(run_models, "MODEL_CLASSES", [RidgeModel])
-    result = run_models.run("experiment_86", skip_build=True)
+    run_models.execute_fold(
+        "experiment_86",
+        "test",
+        Fold("regular", external=sources),
+        RegularEvaluation(),
+        tmp_path,
+        0,
+        True,
+    )
+    result = tmp_path
     manifest = json.loads((result / "run_manifest.json").read_text())
     assert manifest["tuning"]["seconds_per_model"] == 0
     assert manifest["tuning"]["models"] == {}

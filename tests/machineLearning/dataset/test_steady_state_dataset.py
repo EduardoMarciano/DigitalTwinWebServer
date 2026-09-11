@@ -48,6 +48,6 @@ class TestSteadyStateDataset:
         assert prediction_input.sample_count == dataset.sample_count
 
     def test_preserves_the_dataset_group(self) -> None:
-        dataset = create_dataset(source_frame([0, 1]), "generalization")
+        dataset = create_dataset(source_frame([0, 1]), "extrapolation")
 
-        assert dataset.group == "generalization"
+        assert dataset.group == "extrapolation"
