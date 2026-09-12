@@ -80,16 +80,16 @@ class TestRunScenario:
         assert primary_space == set(
             product(
                 (0.5, 1.0, 1.5),
-                (512, 1024, 1536),
+                (512, 768, 1024),
                 (1, 2),
                 (False, True),
             )
         )
         assert scenarios["extrapolation"] == {
-            "e_01": (2.0, 1024, 1, False),
-            "e_02": (1.0, 2048, 2, True),
-            "e_03": (1.5, 1536, 3, False),
-            "e_04": (2.0, 2048, 3, True),
+            "e_01": (2.0, 768, 1, False),
+            "e_02": (1.0, 1280, 2, True),
+            "e_03": (1.5, 1024, 3, False),
+            "e_04": (2.0, 1280, 3, True),
         }
 
     def test_serializes_the_seeded_database_before_starting_replicas(self) -> None:
@@ -172,9 +172,9 @@ class TestRunScenario:
         ("memory_limit", "base_entries"),
         [
             (512 * 1024 * 1024, 800),
+            (768 * 1024 * 1024, 1_200),
             (1024 * 1024 * 1024, 1_600),
-            (1536 * 1024 * 1024, 2_400),
-            (2048 * 1024 * 1024, 3_200),
+            (1280 * 1024 * 1024, 2_000),
         ],
     )
     def test_sizes_cache_regions_by_scenario_memory(
@@ -248,7 +248,7 @@ class TestRunScenario:
 
     def test_rejects_an_unsupported_memory_limit_for_cache_sizing(self) -> None:
         with pytest.raises(run_scenario.ScenarioError, match="cache sizing"):
-            run_scenario.cache_entries_for_memory(768 * 1024 * 1024)
+            run_scenario.cache_entries_for_memory(1536 * 1024 * 1024)
 
     def test_resolves_a_extrapolation_scenario(self, tmp_path: Path) -> None:
         scenario = (

@@ -86,7 +86,7 @@ WEB_SERVER_READINESS_SUCCESSFUL_CHECKS = 3
 PROMETHEUS_READINESS_SUCCESSFUL_CHECKS = 1
 
 # Estimated per-run orchestration overhead included in plan-duration reporting.
-RUN_OVERHEAD_SECONDS = 40
+RUN_OVERHEAD_SECONDS = 35
 
 # Step used when querying Prometheus time series.
 PROMETHEUS_STEP_SECONDS = 1
@@ -214,7 +214,9 @@ def plan_duration_seconds(plan: list[tuple[str, int, int]]) -> int:
     :return: int produced by the operation.
     """
     return sum(
-        load_duration_seconds(nominal_users) + RUN_OVERHEAD_SECONDS
+        load_duration_seconds(nominal_users)
+        + LOAD_WARMUP_SECONDS
+        + RUN_OVERHEAD_SECONDS
         for _, _, nominal_users in plan
     )
 
@@ -1136,7 +1138,9 @@ def main() -> int:
                 total_seconds,
             )
             elapsed_seconds += (
-                load_duration_seconds(nominal_users) + RUN_OVERHEAD_SECONDS
+                load_duration_seconds(nominal_users)
+                + LOAD_WARMUP_SECONDS
+                + RUN_OVERHEAD_SECONDS
             )
             scenario_arguments = argparse.Namespace(**vars(arguments))
             scenario_arguments.experiment_id = experiment_id

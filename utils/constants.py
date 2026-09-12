@@ -40,9 +40,9 @@ SCENARIO_GROUP_LIMITS = {"r": 36, "e": 4}
 # Base entries assigned to one-weight cache regions by per-replica memory limit.
 CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES = {
     512 * 1024 * 1024: 800,
+    768 * 1024 * 1024: 1_200,
     1024 * 1024 * 1024: 1_600,
-    1536 * 1024 * 1024: 2_400,
-    2048 * 1024 * 1024: 3_200,
+    1280 * 1024 * 1024: 2_000,
 }
 
 # Multipliers used to distribute the dynamic cache capacity among regions.
