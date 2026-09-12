@@ -146,25 +146,11 @@ def build() -> dict:
             },
             "distinct_levels": len(covered),
         }
-        held_out_seed = random.Random(RANDOM_SEED - nominal_users).choice(
-            [
-                candidate_seed
-                for candidate_seed, _ in candidates
-                if candidate_seed not in set(seeds)
-            ]
-        )
-        band["held_out"] = {
-            "seed": held_out_seed,
-            "levels": load_trajectory(
-                nominal_users, seed=held_out_seed, level_count=level_count
-            ),
-        }
         bands[str(nominal_users)] = band
         print(
             f"band {nominal_users:3d} [{lowest:3d},{highest:4d}] "
             f"{level_count:2d} levels x {len(seeds)} disjoint -> "
-            f"{len(covered):3d} distinct of {highest - lowest + 1}; "
-            f"held out {held_out_seed}",
+            f"{len(covered):3d} distinct of {highest - lowest + 1}",
             flush=True,
         )
     return {

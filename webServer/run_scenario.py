@@ -21,6 +21,7 @@ from utils.constants import (
     CACHE_REGION_ENTRY_MULTIPLIERS,
     CACHE_UPDATE_TIMESTAMPS_ENTRIES,
     INITIAL_AUTHOR_COUNT,
+    SCENARIO_FILE_STEM,
     SCENARIO_GROUPS,
     SCENARIO_ID_PATTERN,
 )
@@ -41,7 +42,7 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: python3 {self.prog} r_03", file=sys.stderr)
+        print(f"Example: python3 {self.prog} s_03", file=sys.stderr)
         self.exit(2)
 
 
@@ -52,7 +53,7 @@ def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(
         description="Start the web server using a versioned experimental scenario."
     )
-    parser.add_argument("scenario_id", help="Scenario ID, such as r_03, or e_01.")
+    parser.add_argument("scenario_id", help="Scenario ID, such as s_03.")
     parser.add_argument(
         "--request-log-directory",
         type=Path,
@@ -90,7 +91,7 @@ def resolve_scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     match = SCENARIO_ID_PATTERN.fullmatch(scenario_id)
     if match is None:
         raise ScenarioError(
-            f"Invalid scenario ID: {scenario_id}. Expected formats: r_03 or e_01."
+            f"Invalid scenario ID: {scenario_id}. Expected format: s_03."
         )
 
     scenario_group = SCENARIO_GROUPS[match.group("prefix")]
@@ -99,7 +100,7 @@ def resolve_scenario_file(repository_dir: Path, scenario_id: str) -> Path:
         / "data"
         / "scenarios"
         / scenario_group
-        / f"{scenario_group}_{match.group('number')}.yaml"
+        / f"{SCENARIO_FILE_STEM}_{match.group('number')}.yaml"
     )
     if not scenario_file.is_file():
         raise ScenarioError(f"Scenario not found: {scenario_file}")

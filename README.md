@@ -6,7 +6,7 @@ Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem 
 
 - `webServer/`: Servidor alvo.
 - `loadGenerator/`: Gerador de carga.
-- `data/scenarios/`: 40 cenários — 30 regulares, 6 de generalização e 4 de extrapolação.
+- `data/scenarios/`: 36 cenários.
 - `machineLearning/`: Montagem do dataset, treinamento dos modelos e avaliação dos modelos.
 
 ## Pré-Requisitos
@@ -21,15 +21,15 @@ python3 -m pip install -r requirements-dev.txt
 
 ## Experimento
 
-Para executa um ou mais cenários, carga e coleta de métricas de ponta a ponta. Use:
+Para executar cenários, carga e coleta de métricas, use:
 
 ```bash
-python3 run_experiment.py r_01
+python3 run_experiment.py s_01
 ```
 
-Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 40 com plano reduzido, ou `all` para todos. Acrescente `grafana` ao final para subir o Grafana e `--no-validation` para pular a validação nos modos de desenvolvimento.
+Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 36 com plano reduzido, ou `all` para todos. Acrescente `grafana` ao final para subir o Grafana e `--no-validation` para pular a validação nos modos de desenvolvimento.
 
-Cada cenário é coletado uma vez por faixa, em `data/raw/<experiment_id>/<cenário>/`.
+Dados em `data/raw/<experiment_id>/<cenário>/`, separados por execução e faixa.
 
 ## Servidor e carga isolados
 
@@ -38,19 +38,19 @@ Para inspecionar a aplicação sem coletar dados. Execute:
 ```bash
 cd webServer
 cp .env.example .env
-python3 run_scenario.py r_01
+python3 run_scenario.py s_01
 ```
 
 Em outro, com o cenário já no ar, execute:
 
 ```bash
 cd loadGenerator
-python3 run_workload.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
+python3 run_workload.py 100s --nominal-users 550 --scenario-id s_01 --execution-number 1
 ```
 
 ## Dataset e modelos
 
-Agrega as execuções em intervalos de 5 segundos e treina os modelos:
+Agrega as execuções em patamares de 10 segundos e treina os modelos:
 
 ```bash
 python3 machineLearning/run_models.py experiment_1

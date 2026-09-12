@@ -26,11 +26,12 @@ from utils.constants import (
     LOAD_NOMINAL_LEVELS,
     LOAD_REQUEST_PERIOD_SECONDS,
     LOAD_WARMUP_SECONDS,
-    ALL_SCENARIO_ORDER,
     DEV_REGULAR_EXECUTION_NUMBERS,
     EVENT_PREFIX,
     REGULAR_EXECUTION_NUMBERS,
+    REGULAR_SCENARIO_ORDER,
     REGULAR_SPLIT_SEQUENCE,
+    SCENARIO_FILE_STEM,
     SCENARIO_GROUP_LIMITS,
     SCENARIO_GROUPS,
 )
@@ -50,7 +51,7 @@ timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
 
 # Scenarios covered by the reduced development selection.
-DEV_SCENARIO_IDS = ("r_01", "r_20", "r_33", "r_02", "e_01")
+DEV_SCENARIO_IDS = ("s_01", "s_02", "s_20", "s_21", "s_22")
 
 # Representative load-band nominals used by the reduced development selection.
 DEV_LOAD_NOMINAL_LEVELS = (
@@ -147,7 +148,7 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage()
         print(f"{self.prog}: error: {message}")
-        print(f"Example: python3 {self.prog} r_01 5m")
+        print(f"Example: python3 {self.prog} s_01 5m")
         self.exit(2)
 
 
@@ -169,7 +170,7 @@ def scenario_id(value: str) -> str:
         ):
             return value
     raise argparse.ArgumentTypeError(
-        "must be all, dev, dev_all, or a known scenario ID such as r_01 or e_01"
+        "must be all, dev, dev_all, or a known scenario ID such as s_01"
     )
 
 
@@ -184,7 +185,7 @@ def parse_arguments() -> argparse.Namespace:
         "scenario_id",
         type=scenario_id,
         help=(
-            "Scenario ID, such as r_01 or e_01; use dev for "
+            "Scenario ID, such as s_01; use dev for "
             f"{', '.join(DEV_SCENARIO_IDS)}, dev_all for every scenario with "
             "the reduced execution plan; both development modes use only the "
             "first, median, and last load bands; use all for every scenario."
@@ -869,7 +870,7 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
         / "data"
         / "scenarios"
         / group
-        / f"{group}_{scenario_id[2:]}.yaml"
+        / f"{SCENARIO_FILE_STEM}_{scenario_id[2:]}.yaml"
     )
     if not path.is_file():
         raise ExperimentError(f"Scenario not found: {path}")
@@ -895,11 +896,8 @@ def build_experiment_plan(
     return [
         (scenario_id, execution_number, nominal_users)
         for scenario_id in scenario_ids
-        for execution_number in (
-            regular_execution_numbers if scenario_id.startswith("r_") else (1,)
-        )
+        for execution_number in regular_execution_numbers
         if not no_validation
-        or not scenario_id.startswith("r_")
         or REGULAR_SPLIT_SEQUENCE[execution_number - 1] != "validation"
         for nominal_users in nominal_levels
     ]
@@ -911,7 +909,7 @@ def selected_scenario_ids(selection: str) -> tuple[str, ...]:
     :return: tuple[str, ...] produced by the operation.
     """
     if selection in ("all", "dev_all"):
-        return ALL_SCENARIO_ORDER
+        return REGULAR_SCENARIO_ORDER
     if selection == "dev":
         return DEV_SCENARIO_IDS
     return (selection,)
@@ -1014,10 +1012,8 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
             "run_id": run_id,
             "scenario_id": arguments.scenario_id,
             "execution_number": arguments.execution_number,
-            "regular_split": (
-                regular_split(arguments.scenario_id, arguments.execution_number)
-                if arguments.scenario_id.startswith("r_")
-                else None
+            "regular_split": regular_split(
+                arguments.scenario_id, arguments.execution_number
             ),
             "grafana_enabled": arguments.grafana == "grafana",
             "seed_strategy": "seed-sql",
@@ -1032,9 +1028,7 @@ def run_experiment(arguments: argparse.Namespace) -> Path:
                 ),
                 "population": load_population(arguments.nominal_users),
                 "frozen_levels": load_levels(
-                    arguments.nominal_users,
-                    arguments.scenario_id,
-                    arguments.execution_number,
+                    arguments.nominal_users, arguments.execution_number
                 ),
                 "worker_processes": LOAD_GENERATOR_PROCESS_COUNT,
                 "duration": arguments.duration,

@@ -130,8 +130,9 @@ class TestBuild:
 
         assert len(titles) == len(TARGET_COLUMNS) * len(table.GROUPS)
         assert titles[0] == "Response - regular_test"
-        assert titles[1] == "Response - loco_test (arithmetic mean over folds)"
-        assert titles[2] == "Response - extrapolation"
+        assert titles[1] == "Response - combinatorial_generalization_test"
+        assert titles[2] == "Response - interpolation"
+        assert titles[3] == "Response - extrapolation"
 
     def test_omits_groups_the_results_do_not_contain(self) -> None:
         rows = [summary_row("xgboost", "regular_test", 1.0)]

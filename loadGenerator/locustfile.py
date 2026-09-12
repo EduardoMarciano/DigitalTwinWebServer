@@ -665,7 +665,6 @@ def build_load_schedule(
     warmup = getattr(options, "warmup_seconds", None) or 0
     levels = Utils.load_levels(
         nominal,
-        getattr(options, "scenario_id", "") or "",
         getattr(options, "execution_number", 1) or 1,
     )
     trajectory_start = (

@@ -1,42 +1,25 @@
-"""Every regular configuration trains the model; new factor values stay outside."""
+"""Predict outside the range of a factor, never having seen its extreme."""
 
 from __future__ import annotations
 
-from machineLearning.dataset import DatasetError, SteadyStateDataset
-from machineLearning.protocols.evaluation import Evaluation
-from machineLearning.protocols.fold import Fold
-from utils.constants import REGULAR_VALIDATION_EXECUTION
+import numpy as np
+
+from machineLearning.dataset import SteadyStateDataset
+from machineLearning.protocols.held_out_group_evaluation import (
+    HeldOutGroupEvaluation,
+)
 
 
-class ExtrapolationEvaluation(Evaluation):
-    """Train on the whole factorial and score on values outside its range."""
+class ExtrapolationEvaluation(HeldOutGroupEvaluation):
+    """Withhold the lowest and the highest level of every ordered factor."""
 
     name = "extrapolation"
     test_group = "extrapolation"
-    claim = "error on factor values outside the range seen in training"
+    claim = "error on a factor level outside the range seen in training"
 
-    def folds(self, datasets: dict[str, SteadyStateDataset]) -> list[Fold]:
+    def held_out_groups(self, pool: SteadyStateDataset) -> list[tuple[str, np.ndarray]]:
         """
-        :param datasets: Datasets loaded for the experiment, by group.
-        :return: list[Fold] produced by the operation.
+        :param pool: Regular data every fold partitions.
+        :return: list[tuple[str, np.ndarray]] produced by the operation.
         """
-        external = datasets.get(self.test_group)
-        if external is None:
-            raise DatasetError(
-                "The extrapolation protocol requires an external test dataset"
-            )
-        pool = self.regular_pool(datasets)
-        executions = pool.identifiers["execution_number"].to_numpy()
-        selection = executions == REGULAR_VALIDATION_EXECUTION
-        return [
-            Fold(
-                name=self.name,
-                pool=pool,
-                masks={
-                    "regular_train": ~selection,
-                    "regular_validation": selection,
-                },
-                external={self.test_group: external},
-                validation_execution=REGULAR_VALIDATION_EXECUTION,
-            )
-        ]
+        return self.factor_level_groups(pool, lambda levels: (levels[0], levels[-1]))

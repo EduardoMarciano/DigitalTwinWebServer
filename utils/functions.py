@@ -154,13 +154,10 @@ class Utils:
         return json.loads((root / LOAD_TRAJECTORY_FILE).read_text())
 
     @staticmethod
-    def load_levels(
-        nominal_users: int, scenario_id: str, execution_number: int
-    ) -> list[int]:
+    def load_levels(nominal_users: int, execution_number: int) -> list[int]:
         """Return the frozen trajectory one run must apply.
 
         :param nominal_users: Load the process oscillates around.
-        :param scenario_id: Scenario identifier.
         :param execution_number: Execution number used by the operation.
         :return: list[int] produced by the operation.
         """
@@ -168,8 +165,6 @@ class Utils:
         band = bands.get(str(nominal_users))
         if band is None:
             raise ValueError(f"No frozen trajectories for band {nominal_users}")
-        if not scenario_id.startswith("r_"):
-            return list(band["held_out"]["levels"])
         levels = band["levels"]
         trajectory = levels.get(str(execution_number))
         if trajectory is None:

@@ -19,7 +19,7 @@ class Fold:
     :param external: Datasets that do not come from the pool, by group.
     :param required_groups: Groups that must not be empty.
     :param validation_execution: Execution reserved for model selection.
-    :param held_out_configuration: Configuration withheld from training.
+    :param held_out: Group withheld from training by this fold.
     """
 
     name: str
@@ -28,7 +28,7 @@ class Fold:
     external: Mapping[str, SteadyStateDataset] = field(default_factory=dict)
     required_groups: Sequence[str] = ("regular_train",)
     validation_execution: int | None = None
-    held_out_configuration: str | None = None
+    held_out: str | None = None
 
     def datasets(self) -> dict[str, SteadyStateDataset]:
         """Cut the pool into this fold's partitions.

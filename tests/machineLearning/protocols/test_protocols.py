@@ -11,8 +11,9 @@ from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
 from machineLearning.dataset import DatasetError, SteadyStateDataset, create_dataset
 from machineLearning.models.dummy import DummyRegressor
 from machineLearning.protocols import (
+    CombinatorialGeneralizationEvaluation,
     ExtrapolationEvaluation,
-    LeaveOneConfigurationOutEvaluation,
+    InterpolationEvaluation,
     RegularEvaluation,
 )
 from machineLearning.protocols.evaluation import Evaluation
@@ -24,23 +25,20 @@ from utils.constants import (
     REGULAR_VALIDATION_EXECUTION,
 )
 
-# Complete factorial of the collected levels, one configuration per cell.
-CONFIGURATIONS = list(
-    product((0.5, 1.0, 1.5), (536870912, 1073741824, 1610612736), (1, 2), (True, False))
-)
+# Ordered levels of every configuration factor, as the catalog collects them.
+CPU_LEVELS = (0.5, 1.0, 1.5)
+MEMORY_LEVELS = (536870912, 805306368, 1073741824)
 
-# Factor values outside the collected range, carried by the external set.
-EXTERNAL_CONFIGURATIONS = (
-    (2.0, 1073741824, 1, False),
-    (1.0, 2147483648, 2, True),
-    (1.5, 1610612736, 3, False),
-    (2.0, 2147483648, 3, True),
-)
+# Complete factorial of the collected levels, one configuration per cell.
+CONFIGURATIONS = list(product(CPU_LEVELS, MEMORY_LEVELS, (1, 2), (True, False)))
+
+# Configurations sharing one level of one factor, over the whole factorial.
+CONFIGURATIONS_PER_LEVEL = len(CONFIGURATIONS) // 3
 
 BANDS = len(LOAD_NOMINAL_LEVELS)
 EXECUTIONS = len(REGULAR_EXECUTION_NUMBERS)
 TRAIN_EXECUTIONS = REGULAR_SPLIT_SEQUENCE.count("train")
-CONFIGURATION_IDS = {f"r_{index:02d}" for index in range(1, len(CONFIGURATIONS) + 1)}
+CONFIGURATION_IDS = {f"s_{index:02d}" for index in range(1, len(CONFIGURATIONS) + 1)}
 
 
 def measurement_window(
@@ -76,15 +74,11 @@ def datasets() -> dict[str, SteadyStateDataset]:
     """
     rows = []
     for index, configuration in enumerate(CONFIGURATIONS, start=1):
-        scenario_id = f"r_{index:02d}"
+        scenario_id = f"s_{index:02d}"
         for execution, band in product(REGULAR_EXECUTION_NUMBERS, LOAD_NOMINAL_LEVELS):
             split = REGULAR_SPLIT_SEQUENCE[execution - 1]
             row = measurement_window(scenario_id, configuration, execution, band)
             rows.append(row | {"dataset_group": f"regular_{split}"})
-    for index, configuration in enumerate(EXTERNAL_CONFIGURATIONS, start=1):
-        for band in LOAD_NOMINAL_LEVELS:
-            row = measurement_window(f"e_{index:02d}", configuration, 1, band)
-            rows.append(row | {"dataset_group": "extrapolation"})
     frame = pd.DataFrame(rows)
     return {
         group: create_dataset(part, group)
@@ -122,7 +116,7 @@ def fold_summary(fold: str, sample_count: int, error: float | None) -> dict:
     """
     return {
         "model": "dummy",
-        "dataset_group": "loco_test",
+        "dataset_group": "combinatorial_generalization_test",
         "status": "completed",
         "sample_count": sample_count,
         "duration_seconds": 1.0,
@@ -195,44 +189,49 @@ class TestRegularEvaluation:
             RegularEvaluation().folds(datasets)
 
 
-class TestLeaveOneConfigurationOutEvaluation:
+class TestCombinatorialGeneralizationEvaluation:
     def test_produces_one_fold_per_configuration(self, datasets) -> None:
-        folds = LeaveOneConfigurationOutEvaluation().folds(datasets)
+        folds = CombinatorialGeneralizationEvaluation().folds(datasets)
 
         assert len(folds) == len(CONFIGURATIONS)
         assert [fold.name for fold in folds] == sorted(fold.name for fold in folds)
-        assert {fold.held_out_configuration for fold in folds} == CONFIGURATION_IDS
+        assert {fold.held_out for fold in folds} == CONFIGURATION_IDS
 
     def test_partitions_every_fold_to_the_declared_sizes(self, datasets) -> None:
         remaining = len(CONFIGURATIONS) - 1
 
-        for fold in LeaveOneConfigurationOutEvaluation().folds(datasets):
+        for fold in CombinatorialGeneralizationEvaluation().folds(datasets):
             datasets = fold.datasets()
 
             assert datasets["regular_train"].sample_count == (
                 remaining * (EXECUTIONS - 1) * BANDS
             )
             assert datasets["regular_validation"].sample_count == remaining * BANDS
-            assert datasets["loco_test"].sample_count == EXECUTIONS * BANDS
+            assert (
+                datasets["combinatorial_generalization_test"].sample_count
+                == EXECUTIONS * BANDS
+            )
 
     def test_withholds_the_configuration_from_training_and_selection(
         self, datasets
     ) -> None:
-        for fold in LeaveOneConfigurationOutEvaluation().folds(datasets):
+        for fold in CombinatorialGeneralizationEvaluation().folds(datasets):
             datasets = fold.datasets()
             fitted = set(datasets["regular_train"].identifiers["scenario_id"])
             selected = set(datasets["regular_validation"].identifiers["scenario_id"])
 
-            assert fold.held_out_configuration not in fitted | selected
-            assert set(datasets["loco_test"].identifiers["scenario_id"]) == {
-                fold.held_out_configuration
-            }
-            assert set(datasets["loco_test"].identifiers["execution_number"]) == set(
-                REGULAR_EXECUTION_NUMBERS
-            )
+            assert fold.held_out not in fitted | selected
+            assert set(
+                datasets["combinatorial_generalization_test"].identifiers["scenario_id"]
+            ) == {fold.held_out}
+            assert set(
+                datasets["combinatorial_generalization_test"].identifiers[
+                    "execution_number"
+                ]
+            ) == set(REGULAR_EXECUTION_NUMBERS)
 
     def test_selects_on_one_execution_never_used_for_training(self, datasets) -> None:
-        for fold in LeaveOneConfigurationOutEvaluation().folds(datasets):
+        for fold in CombinatorialGeneralizationEvaluation().folds(datasets):
             datasets = fold.datasets()
             fitted = set(datasets["regular_train"].identifiers["execution_number"])
 
@@ -246,8 +245,10 @@ class TestLeaveOneConfigurationOutEvaluation:
     def test_scores_every_run_exactly_once_across_the_folds(self, datasets) -> None:
         scored = [
             run_id
-            for fold in LeaveOneConfigurationOutEvaluation().folds(datasets)
-            for run_id in fold.datasets()["loco_test"].identifiers["run_id"]
+            for fold in CombinatorialGeneralizationEvaluation().folds(datasets)
+            for run_id in fold.datasets()[
+                "combinatorial_generalization_test"
+            ].identifiers["run_id"]
         ]
 
         assert len(scored) == len(set(scored))
@@ -256,43 +257,93 @@ class TestLeaveOneConfigurationOutEvaluation:
     def test_runs_without_the_selection_execution(self, datasets) -> None:
         reduced = without_execution(datasets, REGULAR_VALIDATION_EXECUTION)
 
-        folds = LeaveOneConfigurationOutEvaluation().folds(reduced)
+        folds = CombinatorialGeneralizationEvaluation().folds(reduced)
 
         assert "regular_validation" not in folds[0].datasets()
 
 
-class TestExtrapolationEvaluation:
-    def test_trains_on_every_configuration_and_keeps_the_test_external(
+class TestFactorLevelProtocols:
+    def test_extrapolation_withholds_both_extremes_of_every_ordered_factor(
         self, datasets
     ) -> None:
-        (fold,) = ExtrapolationEvaluation().folds(datasets)
+        folds = ExtrapolationEvaluation().folds(datasets)
 
-        datasets = fold.datasets()
+        assert [fold.name for fold in folds] == [
+            "cpu_limit_cores=0.5",
+            "cpu_limit_cores=1.5",
+            "memory_limit_bytes=536870912",
+            "memory_limit_bytes=1073741824",
+        ]
 
-        assert datasets["regular_train"].sample_count == (
-            len(CONFIGURATIONS) * (EXECUTIONS - 1) * BANDS
-        )
-        assert datasets["regular_validation"].sample_count == (
-            len(CONFIGURATIONS) * BANDS
-        )
-        assert datasets["extrapolation"].sample_count == (
-            len(EXTERNAL_CONFIGURATIONS) * BANDS
-        )
-        assert set(datasets["regular_train"].identifiers["scenario_id"]) == (
-            CONFIGURATION_IDS
-        )
+    def test_interpolation_withholds_the_central_level_of_every_ordered_factor(
+        self, datasets
+    ) -> None:
+        folds = InterpolationEvaluation().folds(datasets)
 
-    def test_refuses_data_without_the_external_test_set(self, datasets) -> None:
-        del datasets["extrapolation"]
+        assert [fold.name for fold in folds] == [
+            "cpu_limit_cores=1",
+            "memory_limit_bytes=805306368",
+        ]
 
-        with pytest.raises(DatasetError, match="external test dataset"):
-            ExtrapolationEvaluation().folds(datasets)
+    @pytest.mark.parametrize(
+        "protocol", [ExtrapolationEvaluation(), InterpolationEvaluation()]
+    )
+    def test_every_fold_tests_a_third_and_trains_on_the_rest(
+        self, datasets, protocol
+    ) -> None:
+        held_out = CONFIGURATIONS_PER_LEVEL
+        remaining = len(CONFIGURATIONS) - held_out
+
+        for fold in protocol.folds(datasets):
+            partitions = fold.datasets()
+
+            assert partitions[protocol.test_group].sample_count == (
+                held_out * EXECUTIONS * BANDS
+            )
+            assert partitions["regular_train"].sample_count == (
+                remaining * (EXECUTIONS - 1) * BANDS
+            )
+            assert partitions["regular_validation"].sample_count == remaining * BANDS
+
+    @pytest.mark.parametrize(
+        ("protocol", "factor", "levels"),
+        [
+            (ExtrapolationEvaluation(), "cpu_limit_cores", {0.5, 1.5}),
+            (InterpolationEvaluation(), "cpu_limit_cores", {1.0}),
+            (ExtrapolationEvaluation(), "memory_limit_bytes", {536870912, 1073741824}),
+            (InterpolationEvaluation(), "memory_limit_bytes", {805306368}),
+        ],
+    )
+    def test_the_withheld_level_never_reaches_training_or_selection(
+        self, datasets, protocol, factor, levels
+    ) -> None:
+        index = FEATURE_COLUMNS.index(factor)
+        folds = [
+            fold for fold in protocol.folds(datasets) if fold.name.startswith(factor)
+        ]
+
+        assert {float(fold.name.split("=")[1]) for fold in folds} == levels
+        for fold in folds:
+            partitions = fold.datasets()
+            withheld = float(fold.name.split("=")[1])
+
+            assert set(partitions[protocol.test_group].features[:, index]) == {withheld}
+            for group in ("regular_train", "regular_validation"):
+                assert withheld not in set(partitions[group].features[:, index])
+
+    @pytest.mark.parametrize(
+        "protocol", [ExtrapolationEvaluation(), InterpolationEvaluation()]
+    )
+    def test_factors_with_two_levels_produce_no_fold(self, datasets, protocol) -> None:
+        names = [fold.name for fold in protocol.folds(datasets)]
+
+        assert not [name for name in names if name.startswith(("replicas", "cache"))]
 
 
 class TestFold:
     def test_refuses_to_cut_an_empty_partition_out_of_the_pool(self, datasets) -> None:
         pool = Evaluation.regular_pool(datasets)
-        empty = (pool.identifiers["scenario_id"] == "r_99").to_numpy()
+        empty = (pool.identifiers["scenario_id"] == "s_99").to_numpy()
 
         with pytest.raises(DatasetError, match="no samples"):
             Fold.subset(pool, empty, "empty")
@@ -304,7 +355,7 @@ class TestFold:
 
     def test_refuses_a_required_partition_that_is_empty(self, datasets) -> None:
         pool = Evaluation.regular_pool(datasets)
-        empty = (pool.identifiers["scenario_id"] == "r_99").to_numpy()
+        empty = (pool.identifiers["scenario_id"] == "s_99").to_numpy()
         fold = Fold("regular", pool=pool, masks={"regular_train": empty})
 
         with pytest.raises(DatasetError, match="regular_train contains no samples"):
@@ -329,11 +380,11 @@ class TestEvaluation:
 class TestMeanFoldSummaries:
     def test_weighs_folds_equally_instead_of_pooling_predictions(self) -> None:
         summaries = [
-            fold_summary("r_01", sample_count=1, error=90.0),
-            fold_summary("r_02", sample_count=99, error=10.0),
+            fold_summary("s_01", sample_count=1, error=90.0),
+            fold_summary("s_02", sample_count=99, error=10.0),
         ]
 
-        (result,) = LeaveOneConfigurationOutEvaluation().mean_fold_summaries(
+        (result,) = CombinatorialGeneralizationEvaluation().mean_fold_summaries(
             summaries, 2
         )
 
@@ -342,11 +393,11 @@ class TestMeanFoldSummaries:
 
     def test_sums_the_sample_counts_it_carries(self) -> None:
         summaries = [
-            fold_summary("r_01", sample_count=1, error=90.0),
-            fold_summary("r_02", sample_count=99, error=10.0),
+            fold_summary("s_01", sample_count=1, error=90.0),
+            fold_summary("s_02", sample_count=99, error=10.0),
         ]
 
-        (result,) = LeaveOneConfigurationOutEvaluation().mean_fold_summaries(
+        (result,) = CombinatorialGeneralizationEvaluation().mean_fold_summaries(
             summaries, 2
         )
 
@@ -356,21 +407,21 @@ class TestMeanFoldSummaries:
 
     def test_refuses_to_rank_a_model_on_fewer_folds(self) -> None:
         summaries = [
-            fold_summary("r_01", sample_count=1, error=None),
-            fold_summary("r_02", sample_count=99, error=10.0),
+            fold_summary("s_01", sample_count=1, error=None),
+            fold_summary("s_02", sample_count=99, error=10.0),
         ]
 
-        (result,) = LeaveOneConfigurationOutEvaluation().mean_fold_summaries(
+        (result,) = CombinatorialGeneralizationEvaluation().mean_fold_summaries(
             summaries, 2
         )
 
         assert result["metrics_by_target"]["throughput_rps"]["mape"] is None
 
     def test_refuses_a_fold_count_that_does_not_match(self) -> None:
-        summaries = [fold_summary("r_01", sample_count=1, error=1.0)]
+        summaries = [fold_summary("s_01", sample_count=1, error=1.0)]
 
         with pytest.raises(ValueError, match="distinct folds"):
-            LeaveOneConfigurationOutEvaluation().mean_fold_summaries(
+            CombinatorialGeneralizationEvaluation().mean_fold_summaries(
                 summaries, len(CONFIGURATIONS)
             )
 
@@ -392,7 +443,7 @@ class TestRun:
 
         run_models.run("experiment_1", skip_build=True, tuning_seconds=60)
 
-        assert len(calls) == len(CONFIGURATIONS) + 2
+        assert len(calls) == len(CONFIGURATIONS) + 7
         assert {seconds for seconds, _, _ in calls} == {60}
         for _, fitted, selected in calls[1 : len(CONFIGURATIONS) + 1]:
             assert len(fitted) == len(CONFIGURATIONS) - 1
@@ -406,9 +457,18 @@ class TestRun:
         run_models.run("experiment_1", skip_build=True, tuning_seconds=0)
 
         assert (tmp_path / "regular" / "partitions.csv").is_file()
-        assert (tmp_path / "extrapolation" / "partitions.csv").is_file()
-        assert (tmp_path / "loco" / "r_36" / "partitions.csv").is_file()
-        assert not (tmp_path / "loco" / "partitions.csv").exists()
+        assert (
+            tmp_path / "extrapolation" / "cpu_limit_cores=0.5" / "partitions.csv"
+        ).is_file()
+        assert (
+            tmp_path / "interpolation" / "cpu_limit_cores=1" / "partitions.csv"
+        ).is_file()
+        assert (
+            tmp_path / "combinatorial_generalization" / "s_36" / "partitions.csv"
+        ).is_file()
+        assert not (
+            tmp_path / "combinatorial_generalization" / "partitions.csv"
+        ).exists()
 
     def test_archives_every_fold_without_serializing_its_estimator(
         self, datasets, monkeypatch, tmp_path
@@ -417,9 +477,9 @@ class TestRun:
 
         run_models.run("experiment_1", skip_build=True, tuning_seconds=0)
 
-        fold = tmp_path / "loco" / "r_01" / "models" / "dummy"
+        fold = tmp_path / "combinatorial_generalization" / "s_01" / "models" / "dummy"
         assert (fold / "parameters.json").is_file()
-        assert (fold / "loco_test").is_dir()
+        assert (fold / "combinatorial_generalization_test").is_dir()
         assert not list(fold.glob("*.joblib"))
         assert list((tmp_path / "regular" / "models" / "dummy").glob("*.joblib"))
 
@@ -430,10 +490,12 @@ class TestRun:
 
         run_models.run("experiment_1", skip_build=True, tuning_seconds=0)
 
-        fold = tmp_path / "loco" / "r_01" / "models" / "dummy"
+        fold = tmp_path / "combinatorial_generalization" / "s_01" / "models" / "dummy"
         assert (fold / "regular_train" / "metrics.json").is_file()
         assert not (fold / "regular_train" / "predictions.csv").exists()
-        assert (fold / "loco_test" / "predictions.csv").is_file()
+        assert (
+            fold / "combinatorial_generalization_test" / "predictions.csv"
+        ).is_file()
         regular = tmp_path / "regular" / "models" / "dummy"
         assert (regular / "regular_train" / "predictions.csv").is_file()
 
@@ -444,12 +506,18 @@ class TestRun:
 
         run_models.run("experiment_1", skip_build=True, tuning_seconds=0)
 
-        per_fold = json.loads((tmp_path / "loco" / "fold_metrics.json").read_text())
-        aggregated = json.loads((tmp_path / "loco" / "summary.json").read_text())
+        per_fold = json.loads(
+            (
+                tmp_path / "combinatorial_generalization" / "fold_metrics.json"
+            ).read_text()
+        )
+        aggregated = json.loads(
+            (tmp_path / "combinatorial_generalization" / "summary.json").read_text()
+        )
         scored = [
             record
             for record in per_fold["results"]
-            if record["dataset_group"] == "loco_test"
+            if record["dataset_group"] == "combinatorial_generalization_test"
         ]
 
         assert {record["fold"] for record in scored} == CONFIGURATION_IDS
@@ -457,9 +525,9 @@ class TestRun:
             record["fold_count"] == len(CONFIGURATIONS)
             for record in aggregated["results"]
         )
-        assert (
-            "arithmetic mean over folds"
-            in (tmp_path / "loco" / "tables.txt").read_text()
+        assert all(
+            record["aggregation"] == "arithmetic_mean_over_folds"
+            for record in aggregated["results"]
         )
 
     def test_summarizes_the_training_run_with_one_row_per_protocol_test(
@@ -474,7 +542,13 @@ class TestRun:
 
         assert set(summary["dataset_group"]) == {
             "regular_test",
-            "loco_test",
+            "combinatorial_generalization_test",
+            "interpolation",
             "extrapolation",
         }
-        assert list(manifest["protocols"]) == ["regular", "loco", "extrapolation"]
+        assert list(manifest["protocols"]) == [
+            "regular",
+            "combinatorial_generalization",
+            "interpolation",
+            "extrapolation",
+        ]

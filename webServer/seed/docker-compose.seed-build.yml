@@ -31,7 +31,7 @@ services:
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
       SPRING_JPA_HIBERNATE_DDL_AUTO: none
     volumes:
-      - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
+      - ${SCENARIO_FILE:-../data/scenarios/regular/scenario_01.yaml}:/config/scenario.yaml:ro
     depends_on:
       mariadb:
         condition: service_healthy

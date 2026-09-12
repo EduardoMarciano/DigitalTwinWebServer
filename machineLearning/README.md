@@ -6,10 +6,10 @@ Este diretório contém a criação do dataset e o treino dos modelos.
 
 O pipeline tem quatro etapas:
 
-1. `dataset/builder.py` constroi o dataset a partir do id do experimento.
-2. `data.py` valida os splits e monta as matrizes de features e alvos.
+1. `dataset/builder.py` constrói o dataset a partir do ID do experimento.
+2. `dataset/loader.py` valida os splits e monta as matrizes de features e alvos.
 3. `run_models.py` treina os modelos a partir do dataset gerado.
-4. `results.py` salva parâmetros, previsões e métricas.
+4. `results/` salva parâmetros, previsões e métricas.
 
 ## Modelos implementados
 
@@ -28,3 +28,5 @@ O pipeline tem quatro etapas:
 ```bash
 python3 machineLearning/run_models.py experiment_1
 ```
+
+Executa os protocolos regular, generalização combinatória, interpolação e extrapolação. Use `--tuning-seconds 60` para ajustar os hiperparâmetros.

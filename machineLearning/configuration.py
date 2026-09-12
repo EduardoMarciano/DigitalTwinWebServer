@@ -10,17 +10,16 @@ from utils.constants import LOAD_HOLD_SECONDS, RANDOM_SEED as RANDOM_SEED
 MEASUREMENT_WINDOW_SECONDS = LOAD_HOLD_SECONDS
 
 # Version of the materialized dataset and manifest contract.
-DATASET_SCHEMA_VERSION = 14
+DATASET_SCHEMA_VERSION = 15
 
 # Scenario groups present before regular runs are partitioned.
-RAW_DATASET_GROUPS = ["regular", "extrapolation"]
+RAW_DATASET_GROUPS = ["regular"]
 
 # Dataset groups available for training, selection, and evaluation.
 DATASET_GROUPS = [
     "regular_train",
     "regular_validation",
     "regular_test",
-    "extrapolation",
 ]
 
 # Columns that identify the run, the load band, and the measured level of each row.
@@ -41,14 +40,16 @@ LOAD_LEVEL_LABEL_COLUMNS = [
     "users_step",
 ]
 
-# Configuration and load chosen by the operator before the run starts.
-FEATURE_COLUMNS = [
+# Configuration chosen by the operator before the run starts.
+CONFIGURATION_FACTOR_COLUMNS = [
     "cpu_limit_cores",
     "memory_limit_bytes",
     "replicas",
     "cache_enabled",
-    "users",
 ]
+
+# Configuration and load chosen by the operator before the run starts.
+FEATURE_COLUMNS = CONFIGURATION_FACTOR_COLUMNS + ["users"]
 
 # Steady-state performance measured inside the measurement window.
 TARGET_COLUMNS = [

@@ -40,7 +40,7 @@ parse_experiment_id = Utils.parse_experiment_id
 # Accepted directory syntax for one scenario, execution, and load-band run.
 RUN_DIRECTORY_PATTERN = re.compile(
     r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
-    r"(?P<scenario>[re]_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
+    r"(?P<scenario>s_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
     r"_band(?P<band>[1-9][0-9]*)$"
 )
 
@@ -655,7 +655,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
             "nominal_users is inconsistent between directory and metadata"
         )
     recorded_regular_split = metadata.get("regular_split")
-    if scenario_id.startswith("r_") and recorded_regular_split not in REGULAR_SPLITS:
+    if recorded_regular_split not in REGULAR_SPLITS:
         raise DatasetError(
             "regular_split must be recorded as train, validation, or test"
         )
@@ -990,10 +990,7 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     for group in RAW_DATASET_GROUPS:
         rows_by_group[group] = order_dataset_rows(rows_by_group[group], group)
 
-    rows_by_dataset = {
-        **split_regular_rows(rows_by_group["regular"]),
-        "extrapolation": rows_by_group["extrapolation"],
-    }
+    rows_by_dataset = split_regular_rows(rows_by_group["regular"])
     for group in DATASET_GROUPS:
         for row in rows_by_dataset[group]:
             row["dataset_group"] = group

@@ -14,10 +14,12 @@ if __package__ in (None, ""):
 from machineLearning.configuration import TARGET_COLUMNS
 
 # Dataset groups included in the comparison table, in reporting order.
-GROUPS = ("regular_test", "loco_test", "extrapolation")
-
-# Wording appended to the title of groups whose metric is a fold aggregate.
-GROUP_NOTES = {"loco_test": " (arithmetic mean over folds)"}
+GROUPS = (
+    "regular_test",
+    "combinatorial_generalization_test",
+    "interpolation",
+    "extrapolation",
+)
 
 # Human-readable labels used for target columns in the table.
 LABELS = {
@@ -116,10 +118,7 @@ def build(long_format: pd.DataFrame) -> str:
         for dataset_group in groups:
             frame = ranking(long_format, dataset_group, target)
             title = f"{LABELS[target]} - {dataset_group}"
-            blocks.append(
-                f"{title}{GROUP_NOTES.get(dataset_group, '')}\n"
-                f"{frame.to_string(index=False)}"
-            )
+            blocks.append(f"{title}\n" f"{frame.to_string(index=False)}")
     return "\n\n".join(blocks) + "\n"
 
 

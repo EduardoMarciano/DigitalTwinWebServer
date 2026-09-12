@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import io
 import json
-import random
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -13,12 +12,7 @@ from datetime import datetime, timedelta, timezone
 import urllib.error
 
 import run_experiment
-from utils.constants import (
-    ALL_SCENARIO_ORDER,
-    COMBINED_EXTERNAL_SCENARIO_ORDER,
-    RANDOM_SEED,
-    REGULAR_SCENARIO_ORDER,
-)
+from utils.constants import REGULAR_SCENARIO_ORDER
 
 
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
@@ -47,32 +41,20 @@ def write_request_log(directory: Path, entries) -> Path:
 
 
 class TestRunExperiment:
-    def test_dev_covers_every_group_and_repeats_only_the_regular_scenarios(
-        self,
-    ) -> None:
+    def test_dev_covers_a_sample_of_the_catalog(self) -> None:
         assert run_experiment.selected_scenario_ids("dev") == (
-            "r_01",
-            "r_20",
-            "r_33",
-            "r_02",
-            "e_01",
+            "s_01",
+            "s_02",
+            "s_20",
+            "s_21",
+            "s_22",
         )
         assert run_experiment.build_experiment_plan("dev") == [
             (scenario_id, execution_number, nominal_users)
             for scenario_id, execution_number in (
-                ("r_01", 1),
-                ("r_01", 3),
-                ("r_01", 6),
-                ("r_20", 1),
-                ("r_20", 3),
-                ("r_20", 6),
-                ("r_33", 1),
-                ("r_33", 3),
-                ("r_33", 6),
-                ("r_02", 1),
-                ("r_02", 3),
-                ("r_02", 6),
-                ("e_01", 1),
+                (scenario_id, execution_number)
+                for scenario_id in run_experiment.DEV_SCENARIO_IDS
+                for execution_number in run_experiment.DEV_REGULAR_EXECUTION_NUMBERS
             )
             for nominal_users in run_experiment.DEV_LOAD_NOMINAL_LEVELS
         ]
@@ -87,17 +69,10 @@ class TestRunExperiment:
         plan = run_experiment.build_experiment_plan("dev_all")
 
         bands = len(run_experiment.DEV_LOAD_NOMINAL_LEVELS)
-        assert len(plan) == 112 * bands
-        assert {
-            execution_number
-            for scenario_id, execution_number, _ in plan
-            if scenario_id.startswith("r_")
-        } == set(run_experiment.DEV_REGULAR_EXECUTION_NUMBERS)
-        assert {
-            execution_number
-            for scenario_id, execution_number, _ in plan
-            if not scenario_id.startswith("r_")
-        } == {1}
+        assert len(plan) == 108 * bands
+        assert {execution_number for _, execution_number, _ in plan} == set(
+            run_experiment.DEV_REGULAR_EXECUTION_NUMBERS
+        )
         assert {nominal_users for _, _, nominal_users in plan} == set(
             run_experiment.DEV_LOAD_NOMINAL_LEVELS
         )
@@ -106,7 +81,7 @@ class TestRunExperiment:
         assert run_experiment.DEV_LOAD_NOMINAL_LEVELS == (62, 550, 950)
 
     @pytest.mark.parametrize(
-        ("selection", "expected_runs"), (("dev", 27), ("dev_all", 228))
+        ("selection", "expected_runs"), (("dev", 30), ("dev_all", 216))
     )
     def test_no_validation_omits_only_regular_validation_runs(
         self, selection: str, expected_runs: int
@@ -114,16 +89,7 @@ class TestRunExperiment:
         plan = run_experiment.build_experiment_plan(selection, no_validation=True)
 
         assert len(plan) == expected_runs
-        assert {
-            execution_number
-            for scenario_id, execution_number, _ in plan
-            if scenario_id.startswith("r_")
-        } == {1, 6}
-        assert {
-            execution_number
-            for scenario_id, execution_number, _ in plan
-            if not scenario_id.startswith("r_")
-        } == {1}
+        assert {execution_number for _, execution_number, _ in plan} == {1, 6}
         assert {nominal_users for _, _, nominal_users in plan} == {62, 550, 950}
 
     def test_dev_all_is_an_accepted_selection_mode(self) -> None:
@@ -142,7 +108,7 @@ class TestRunExperiment:
         assert parsed.scenario_id == selection
         assert parsed.no_validation is True
 
-    @pytest.mark.parametrize("selection", ["all", "r_01", "r_36", "e_01"])
+    @pytest.mark.parametrize("selection", ["all", "s_01", "s_36"])
     def test_no_validation_argument_rejects_non_development_modes(
         self, monkeypatch, selection: str
     ) -> None:
@@ -157,28 +123,14 @@ class TestRunExperiment:
 
     def test_regular_scenarios_run_eight_times_outside_dev(self) -> None:
         bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
-        assert run_experiment.build_experiment_plan("r_01") == [
-            ("r_01", execution_number, nominal_users)
+        assert run_experiment.build_experiment_plan("s_01") == [
+            ("s_01", execution_number, nominal_users)
             for execution_number in range(1, 9)
             for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
         ]
         all_plan = run_experiment.build_experiment_plan("all")
-        assert len(all_plan) == 292 * bands
-        assert (
-            sum(scenario_id.startswith("r_") for scenario_id, _, _ in all_plan)
-            == 288 * bands
-        )
-        assert (
-            sum(not scenario_id.startswith("r_") for scenario_id, _, _ in all_plan)
-            == 4 * bands
-        )
-
-    @pytest.mark.parametrize("scenario_id", ["e_01"])
-    def test_external_scenario_ids_still_run_once(self, scenario_id: str) -> None:
-        assert run_experiment.build_experiment_plan(scenario_id) == [
-            (scenario_id, 1, nominal_users)
-            for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
-        ]
+        assert len(all_plan) == 288 * bands
+        assert all(scenario_id.startswith("s_") for scenario_id, _, _ in all_plan)
 
     def test_dev_selects_only_known_scenarios(self) -> None:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
@@ -194,11 +146,11 @@ class TestRunExperiment:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.positive_float(value)
 
-    @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "r_01", "r_36", "e_01"])
+    @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "s_01", "s_36"])
     def test_scenario_id_accepts_known_values(self, value: str) -> None:
         assert run_experiment.scenario_id(value) == value
 
-    @pytest.mark.parametrize("value", ["r_00", "r_37", "g_01", "g_07", "e_05", "r_99"])
+    @pytest.mark.parametrize("value", ["s_00", "s_37", "r_01", "g_01", "e_01", "s_99"])
     def test_scenario_id_rejects_unknown_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.scenario_id(value)
@@ -208,27 +160,16 @@ class TestRunExperiment:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.duration(value)
 
-    def test_all_selects_every_scenario_in_the_shuffled_order(self) -> None:
+    def test_all_selects_every_scenario_of_the_catalog(self) -> None:
         observed = run_experiment.selected_scenario_ids("all")
 
-        assert observed == ALL_SCENARIO_ORDER
-        assert len(observed) == 40
+        assert observed == REGULAR_SCENARIO_ORDER
+        assert len(observed) == 36
         assert set(observed) == {
             f"{group}_{index:02d}"
             for group, limit in run_experiment.SCENARIO_GROUP_LIMITS.items()
             for index in range(1, limit + 1)
         }
-
-        expected = list(REGULAR_SCENARIO_ORDER) + list(COMBINED_EXTERNAL_SCENARIO_ORDER)
-        random.Random(RANDOM_SEED).shuffle(expected)
-        assert list(observed) == expected, (
-            "ALL_SCENARIO_ORDER no longer matches the documented shuffle; "
-            "regenerate it or update the provenance comment"
-        )
-
-        assert not "".join(
-            "r" if s.startswith("r_") else "x" for s in observed
-        ).endswith("x" * 5)
 
     def test_duration_and_timestamp_helpers(self) -> None:
         assert run_experiment.duration("5m") == "5m"
@@ -385,7 +326,7 @@ class TestRunExperiment:
     def test_the_whole_stream_survives_a_marker_with_a_log_glued_to_it(
         self, monkeypatch
     ) -> None:
-        measured_seconds = run_experiment.duration_seconds(arguments("r_01").duration)
+        measured_seconds = run_experiment.duration_seconds(arguments("s_01").duration)
         warmup = run_experiment.LOAD_WARMUP_SECONDS
         scheduled_at = [1.0] + [
             1.0 + warmup + index * 20 for index in range(measured_seconds // 20)
@@ -441,7 +382,7 @@ class TestRunExperiment:
         )
 
         observed = run_experiment.run_load_generator(
-            Path("/repository"), arguments("r_01")
+            Path("/repository"), arguments("s_01")
         )
 
         assert observed[0] == started
@@ -456,11 +397,11 @@ class TestRunExperiment:
             run_experiment.parse_events(run_experiment.EVENT_PREFIX + "[]")
 
     def test_banner_identifies_the_scenario_and_batch_progress(self, capsys) -> None:
-        run_experiment.print_scenario_banner("r_11", 32, 40)
+        run_experiment.print_scenario_banner("s_11", 32, 40)
 
         banner = capsys.readouterr().out
         assert "DIGITAL TWIN" in banner
-        assert "Scenario: r_11" in banner
+        assert "Scenario: s_11" in banner
         assert "Progress: 32/40" in banner
 
     def test_reads_both_locust_interval_markers(
@@ -533,7 +474,7 @@ class TestRunExperiment:
             observed_schedule,
             observed_levels,
         ) = run_experiment.run_load_generator(
-            Path("/repository"), arguments("r_01"), terminal_log
+            Path("/repository"), arguments("s_01"), terminal_log
         )
 
         assert observed_started == started
@@ -566,7 +507,7 @@ class TestRunExperiment:
 
         with pytest.raises(run_experiment.ExperimentError, match="exit code 7"):
             run_experiment.run_load_generator(
-                Path("/repository"), arguments("r_01"), terminal_log
+                Path("/repository"), arguments("s_01"), terminal_log
             )
 
         assert terminal_log.read_text(encoding="utf-8") == (
@@ -602,7 +543,7 @@ class TestRunExperiment:
 
         with pytest.raises(run_experiment.ExperimentError, match="Invalid Locust"):
             run_experiment.run_load_generator(
-                Path("/repository"), arguments("r_01"), terminal_log
+                Path("/repository"), arguments("s_01"), terminal_log
             )
 
         assert popen_options["start_new_session"] is True
@@ -768,29 +709,29 @@ class TestRunExperiment:
 
     def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
         run_id, output = run_experiment.create_output_dir(
-            tmp_path, "r_01", "experiment_1", 2, 550
+            tmp_path, "s_01", "experiment_1", 2, 550
         )
-        assert run_id == "experiment_1_r_01_exec2_band550"
+        assert run_id == "experiment_1_s_01_exec2_band550"
         assert output == (
             tmp_path
             / "data"
             / "raw"
             / "experiment_1"
-            / "r_01"
-            / "experiment_1_r_01_exec2_band550"
+            / "s_01"
+            / "experiment_1_s_01_exec2_band550"
         )
         assert output.is_dir()
         with pytest.raises(
             run_experiment.ExperimentError, match="Refusing to overwrite"
         ):
-            run_experiment.create_output_dir(tmp_path, "r_01", "experiment_1", 2, 550)
+            run_experiment.create_output_dir(tmp_path, "s_01", "experiment_1", 2, 550)
 
-        scenario = tmp_path / "data/scenarios/regular/regular_01.yaml"
+        scenario = tmp_path / "data/scenarios/regular/scenario_01.yaml"
         scenario.parent.mkdir(parents=True)
         scenario.touch()
-        assert run_experiment.scenario_file(tmp_path, "r_01") == scenario
+        assert run_experiment.scenario_file(tmp_path, "s_01") == scenario
         with pytest.raises(run_experiment.ExperimentError, match="Scenario not found"):
-            run_experiment.scenario_file(tmp_path, "e_01")
+            run_experiment.scenario_file(tmp_path, "s_02")
 
     def test_increments_the_experiment_id_in_a_text_file(self, tmp_path: Path) -> None:
         assert run_experiment.next_experiment_id(tmp_path) == "experiment_1"
@@ -888,7 +829,7 @@ class TestRunExperiment:
             run_experiment, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
-        item = arguments("r_01")
+        item = arguments("s_01")
         item.experiment_id = "experiment_1"
         item.execution_number = 1
 
@@ -902,9 +843,7 @@ class TestRunExperiment:
         assert metadata["warmup_seconds"] == run_experiment.LOAD_WARMUP_SECONDS
         assert metadata["load"]["nominal_users"] == 550
         assert metadata["load"]["band"] == [501, 600]
-        assert metadata["load"]["frozen_levels"] == run_experiment.load_levels(
-            550, "r_01", 1
-        )
+        assert metadata["load"]["frozen_levels"] == run_experiment.load_levels(550, 1)
         assert metadata["load"]["spawn_rate"] == run_experiment.locust_spawn_rate(
             run_experiment.load_population(550)
         )
@@ -979,7 +918,7 @@ class TestRunExperiment:
             fail_readiness,
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
-        item = arguments("r_04")
+        item = arguments("s_04")
         item.experiment_id = "experiment_1"
         item.execution_number = 2
 
@@ -991,7 +930,7 @@ class TestRunExperiment:
 
         failure = json.loads((output / "failure.json").read_text())
         assert failure["experiment_id"] == "experiment_1"
-        assert failure["scenario_id"] == "r_04"
+        assert failure["scenario_id"] == "s_04"
         assert failure["execution_number"] == 2
         assert failure["error"] == "expected failure"
 
@@ -1016,7 +955,7 @@ class TestRunExperiment:
 
         monkeypatch.setattr(run_experiment, "wait_until_ready", interrupt)
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
-        item = arguments("r_04")
+        item = arguments("s_04")
         item.experiment_id = "experiment_1"
         item.execution_number = 2
 
@@ -1024,7 +963,7 @@ class TestRunExperiment:
             run_experiment.run_experiment(item)
 
         failure = json.loads((output / "failure.json").read_text())
-        assert failure["scenario_id"] == "r_04"
+        assert failure["scenario_id"] == "s_04"
         assert failure["error"] == "Experiment interrupted by the operator"
 
     def test_propagates_the_optional_grafana_flag(
@@ -1071,7 +1010,7 @@ class TestRunExperiment:
             run_experiment, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(run_experiment, "stop_process", lambda process: None)
-        item = arguments("e_01")
+        item = arguments("s_02")
         item.experiment_id = "experiment_1"
         item.execution_number = 1
         item.grafana = "grafana"
@@ -1114,15 +1053,15 @@ class TestRunExperiment:
 
         bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
         assert return_code == 0
-        assert len(executed) == 292 * bands
+        assert len(executed) == 288 * bands
         assert set(experiment_ids) == {"experiment_1"}
         expected = [
             scenario_id
-            for scenario_id in ALL_SCENARIO_ORDER
-            for _ in range((8 if scenario_id.startswith("r_") else 1) * bands)
+            for scenario_id in REGULAR_SCENARIO_ORDER
+            for _ in range(8 * bands)
         ]
         assert executed == expected
-        assert executed[: 8 * bands] == [ALL_SCENARIO_ORDER[0]] * 8 * bands
+        assert executed[: 8 * bands] == [REGULAR_SCENARIO_ORDER[0]] * 8 * bands
         assert waits == []
 
     def test_refuses_to_start_a_campaign_on_a_stale_seed(
@@ -1148,7 +1087,7 @@ class TestRunExperiment:
     def test_checks_the_seed_before_starting_a_campaign(self, monkeypatch) -> None:
         checked = []
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"r": 1})
+        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 1})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(
             run_experiment, "verify_seed", lambda root: checked.append(root)
@@ -1170,12 +1109,12 @@ class TestRunExperiment:
         completed = []
 
         def execute(item: argparse.Namespace) -> Path:
-            if item.scenario_id == "r_02":
+            if item.scenario_id == "s_02":
                 raise run_experiment.ExperimentError("expected failure")
             completed.append(item.scenario_id)
             return Path("data/raw") / item.scenario_id
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"r": 3})
+        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 3})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(
@@ -1189,15 +1128,15 @@ class TestRunExperiment:
         assert return_code == 1
         assert completed == [
             scenario_id
-            for scenario_id in ALL_SCENARIO_ORDER
-            if scenario_id != "r_02"
-            for _ in range((8 if scenario_id.startswith("r_") else 1) * bands)
+            for scenario_id in REGULAR_SCENARIO_ORDER
+            if scenario_id != "s_02"
+            for _ in range(8 * bands)
         ]
         error_output = capsys.readouterr().out
         for execution_number in (1, 2, 3, 8):
             for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS:
                 assert (
-                    f"- r_02 execution {execution_number} "
+                    f"- s_02 execution {execution_number} "
                     f"band {nominal_users}: expected failure"
                 ) in error_output
 

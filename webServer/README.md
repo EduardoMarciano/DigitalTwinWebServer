@@ -15,15 +15,15 @@ cp .env.example .env
 Para executar um cenário, use:
 
 ```bash
-python3 run_scenario.py r_01
+python3 run_scenario.py s_01
 ```
 
 Exemplos de outros cenários:
 
 ```bash
-python3 run_scenario.py r_03
-python3 run_scenario.py g_02
-python3 run_scenario.py e_01
+python3 run_scenario.py s_03
+python3 run_scenario.py s_20
+python3 run_scenario.py s_36
 ```
 
 ## Testes e cobertura

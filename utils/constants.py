@@ -25,16 +25,18 @@ LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS = 2.0
 EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 
 # Accepted syntax and captured parts of versioned scenario identifiers.
-SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>[re])_(?P<number>[0-9]{2})$")
+SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>s)_(?P<number>[0-9]{2})$")
 
 # Directory name associated with each scenario identifier prefix.
 SCENARIO_GROUPS = {
-    "r": "regular",
-    "e": "extrapolation",
+    "s": "regular",
 }
 
 # Number of versioned scenarios available in each scenario group.
-SCENARIO_GROUP_LIMITS = {"r": 36, "e": 4}
+SCENARIO_GROUP_LIMITS = {"s": 36}
+
+# Stem shared by every scenario definition file, inside its group directory.
+SCENARIO_FILE_STEM = "scenario"
 
 
 # Base entries assigned to one-weight cache regions by per-replica memory limit.
@@ -76,7 +78,7 @@ LOAD_TRAJECTORY_FILE = "trajectories/load_trajectories.json"
 LOAD_HOLD_SECONDS = 10
 
 # Seconds the load runs at the band nominal before the measured interval starts.
-LOAD_WARMUP_SECONDS = 40
+LOAD_WARMUP_SECONDS = 30
 
 # Target period between action starts for each user. Frozen because the load
 # is now defined by the AR(1) process instead of the command line.
@@ -312,96 +314,40 @@ DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)
 
 # Fixed execution order of the regular scenarios.
 REGULAR_SCENARIO_ORDER = (
-    "r_31",
-    "r_12",
-    "r_30",
-    "r_27",
-    "r_20",
-    "r_16",
-    "r_35",
-    "r_34",
-    "r_02",
-    "r_26",
-    "r_14",
-    "r_17",
-    "r_18",
-    "r_13",
-    "r_32",
-    "r_19",
-    "r_28",
-    "r_06",
-    "r_09",
-    "r_24",
-    "r_01",
-    "r_05",
-    "r_11",
-    "r_23",
-    "r_33",
-    "r_04",
-    "r_29",
-    "r_22",
-    "r_15",
-    "r_07",
-    "r_08",
-    "r_21",
-    "r_36",
-    "r_03",
-    "r_25",
-    "r_10",
-)
-
-
-# Fixed execution order of the extrapolation scenarios.
-EXTRAPOLATION_SCENARIO_ORDER = ("e_03", "e_02", "e_04", "e_01")
-
-# External scenario order used for collection.
-COMBINED_EXTERNAL_SCENARIO_ORDER = (
-    "e_03",
-    "e_02",
-    "e_04",
-    "e_01",
-)
-
-# Every scenario in one order, shuffled with RANDOM_SEED for a full experiment.
-ALL_SCENARIO_ORDER = (
-    "r_17",
-    "r_05",
-    "r_28",
-    "r_03",
-    "r_10",
-    "r_34",
-    "r_36",
-    "r_13",
-    "e_04",
-    "r_19",
-    "r_25",
-    "r_35",
-    "e_02",
-    "r_09",
-    "r_08",
-    "r_06",
-    "r_24",
-    "r_23",
-    "r_12",
-    "r_21",
-    "r_04",
-    "r_16",
-    "r_02",
-    "r_29",
-    "r_31",
-    "r_20",
-    "r_14",
-    "r_22",
-    "r_11",
-    "e_03",
-    "r_27",
-    "r_15",
-    "r_07",
-    "r_18",
-    "r_32",
-    "r_01",
-    "e_01",
-    "r_30",
-    "r_33",
-    "r_26",
+    "s_31",
+    "s_12",
+    "s_30",
+    "s_27",
+    "s_20",
+    "s_16",
+    "s_35",
+    "s_34",
+    "s_02",
+    "s_26",
+    "s_14",
+    "s_17",
+    "s_18",
+    "s_13",
+    "s_32",
+    "s_19",
+    "s_28",
+    "s_06",
+    "s_09",
+    "s_24",
+    "s_01",
+    "s_05",
+    "s_11",
+    "s_23",
+    "s_33",
+    "s_04",
+    "s_29",
+    "s_22",
+    "s_15",
+    "s_07",
+    "s_08",
+    "s_21",
+    "s_36",
+    "s_03",
+    "s_25",
+    "s_10",
 )

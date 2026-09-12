@@ -36,10 +36,10 @@ def measurement_window(
 def frame() -> pd.DataFrame:
     rows = []
     for run, scenario, cpu, cache, throughput in (
-        ("run_a", "r_01", 1.0, True, 500.0),
-        ("run_b", "r_01", 1.0, True, 520.0),
-        ("run_c", "r_02", 1.0, False, 400.0),
-        ("run_d", "r_03", 2.0, True, 1000.0),
+        ("run_a", "s_01", 1.0, True, 500.0),
+        ("run_b", "s_01", 1.0, True, 520.0),
+        ("run_c", "s_02", 1.0, False, 400.0),
+        ("run_d", "s_03", 2.0, True, 1000.0),
     ):
         for index in range(3):
             rows.append(
@@ -73,14 +73,14 @@ class TestMatrixReport:
     def test_isolates_a_factor_only_on_pairs_that_share_the_others(self, frame) -> None:
         report = matrix.build(frame)
 
-        # r_01 e r_03 diferem apenas na CPU; r_02 muda o cache, entao nao pareia.
+        # s_01 e s_03 diferem apenas na CPU; s_02 muda o cache, entao nao pareia.
         assert "1 -> 2" in report
         assert "n" in report
 
     def test_reports_transitions_without_pairs_instead_of_estimating_them(self) -> None:
         rows = [
-            measurement_window("run_a", "r_01", 1.0, 512, 1, True, 500.0, 10.0, 50.0),
-            measurement_window("run_b", "r_02", 2.0, 1024, 2, False, 900.0, 5.0, 50.0),
+            measurement_window("run_a", "s_01", 1.0, 512, 1, True, 500.0, 10.0, 50.0),
+            measurement_window("run_b", "s_02", 2.0, 1024, 2, False, 900.0, 5.0, 50.0),
         ]
 
         report = matrix.build(pd.DataFrame(rows))

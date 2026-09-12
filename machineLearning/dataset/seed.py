@@ -4,31 +4,20 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from utils.constants import (
-    COMBINED_EXTERNAL_SCENARIO_ORDER,
-    EXTRAPOLATION_SCENARIO_ORDER,
-    REGULAR_SCENARIO_ORDER,
-)
+from utils.constants import REGULAR_SCENARIO_ORDER
 
 # Canonical scenario order used when materializing each dataset group.
 SCENARIO_ORDER_BY_GROUP = {
     "regular": REGULAR_SCENARIO_ORDER,
-    "extrapolation": EXTRAPOLATION_SCENARIO_ORDER,
-    "external": COMBINED_EXTERNAL_SCENARIO_ORDER,
 }
 
 
-def scenario_order(group: str, combine_external: bool = False) -> tuple[str, ...]:
-    """Return the selected order, optionally combining both external groups.
+def scenario_order(group: str) -> tuple[str, ...]:
+    """Return the selected order of one dataset group.
 
     :param group: Dataset group name.
-    :param combine_external: Combine external used by the operation.
     :return: tuple[str, ...] produced by the operation.
     """
-    if combine_external:
-        if group != "external":
-            raise ValueError("combine_external requires group='external'")
-        return COMBINED_EXTERNAL_SCENARIO_ORDER
     try:
         return SCENARIO_ORDER_BY_GROUP[group]
     except KeyError as error:

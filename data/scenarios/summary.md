@@ -4,80 +4,68 @@
 
 | File | ID | Name | CPU cores | Memory | Memory bytes | Replicas | Cache enabled | Cache implementation |
 |---|---|---|---:|---|---:|---:|---|---|
-| regular/regular_01.yaml | r_01 | cpu0_5_ram512mb_rep1_cache_on | 0.5 | 512 MB | 536870912 | 1 | true | hibernate_second_level_cache |
-| regular/regular_02.yaml | r_02 | cpu0_5_ram512mb_rep1_cache_off | 0.5 | 512 MB | 536870912 | 1 | false | none |
-| regular/regular_03.yaml | r_03 | cpu0_5_ram512mb_rep2_cache_on | 0.5 | 512 MB | 536870912 | 2 | true | hibernate_second_level_cache |
-| regular/regular_04.yaml | r_04 | cpu0_5_ram512mb_rep2_cache_off | 0.5 | 512 MB | 536870912 | 2 | false | none |
-| regular/regular_05.yaml | r_05 | cpu0_5_ram1024mb_rep1_cache_on | 0.5 | 1024 MB | 1073741824 | 1 | true | hibernate_second_level_cache |
-| regular/regular_06.yaml | r_06 | cpu0_5_ram1024mb_rep1_cache_off | 0.5 | 1024 MB | 1073741824 | 1 | false | none |
-| regular/regular_07.yaml | r_07 | cpu0_5_ram1024mb_rep2_cache_on | 0.5 | 1024 MB | 1073741824 | 2 | true | hibernate_second_level_cache |
-| regular/regular_08.yaml | r_08 | cpu0_5_ram1024mb_rep2_cache_off | 0.5 | 1024 MB | 1073741824 | 2 | false | none |
-| regular/regular_09.yaml | r_09 | cpu0_5_ram1536mb_rep1_cache_on | 0.5 | 1536 MB | 1610612736 | 1 | true | hibernate_second_level_cache |
-| regular/regular_10.yaml | r_10 | cpu0_5_ram1536mb_rep1_cache_off | 0.5 | 1536 MB | 1610612736 | 1 | false | none |
-| regular/regular_11.yaml | r_11 | cpu0_5_ram1536mb_rep2_cache_on | 0.5 | 1536 MB | 1610612736 | 2 | true | hibernate_second_level_cache |
-| regular/regular_12.yaml | r_12 | cpu0_5_ram1536mb_rep2_cache_off | 0.5 | 1536 MB | 1610612736 | 2 | false | none |
-| regular/regular_13.yaml | r_13 | cpu1_ram512mb_rep1_cache_on | 1 | 512 MB | 536870912 | 1 | true | hibernate_second_level_cache |
-| regular/regular_14.yaml | r_14 | cpu1_ram512mb_rep1_cache_off | 1 | 512 MB | 536870912 | 1 | false | none |
-| regular/regular_15.yaml | r_15 | cpu1_ram512mb_rep2_cache_on | 1 | 512 MB | 536870912 | 2 | true | hibernate_second_level_cache |
-| regular/regular_16.yaml | r_16 | cpu1_ram512mb_rep2_cache_off | 1 | 512 MB | 536870912 | 2 | false | none |
-| regular/regular_17.yaml | r_17 | cpu1_ram1024mb_rep1_cache_on | 1 | 1024 MB | 1073741824 | 1 | true | hibernate_second_level_cache |
-| regular/regular_18.yaml | r_18 | cpu1_ram1024mb_rep1_cache_off | 1 | 1024 MB | 1073741824 | 1 | false | none |
-| regular/regular_19.yaml | r_19 | cpu1_ram1024mb_rep2_cache_on | 1 | 1024 MB | 1073741824 | 2 | true | hibernate_second_level_cache |
-| regular/regular_20.yaml | r_20 | cpu1_ram1024mb_rep2_cache_off | 1 | 1024 MB | 1073741824 | 2 | false | none |
-| regular/regular_21.yaml | r_21 | cpu1_ram1536mb_rep1_cache_on | 1 | 1536 MB | 1610612736 | 1 | true | hibernate_second_level_cache |
-| regular/regular_22.yaml | r_22 | cpu1_ram1536mb_rep1_cache_off | 1 | 1536 MB | 1610612736 | 1 | false | none |
-| regular/regular_23.yaml | r_23 | cpu1_ram1536mb_rep2_cache_on | 1 | 1536 MB | 1610612736 | 2 | true | hibernate_second_level_cache |
-| regular/regular_24.yaml | r_24 | cpu1_ram1536mb_rep2_cache_off | 1 | 1536 MB | 1610612736 | 2 | false | none |
-| regular/regular_25.yaml | r_25 | cpu1_5_ram512mb_rep1_cache_on | 1.5 | 512 MB | 536870912 | 1 | true | hibernate_second_level_cache |
-| regular/regular_26.yaml | r_26 | cpu1_5_ram512mb_rep1_cache_off | 1.5 | 512 MB | 536870912 | 1 | false | none |
-| regular/regular_27.yaml | r_27 | cpu1_5_ram512mb_rep2_cache_on | 1.5 | 512 MB | 536870912 | 2 | true | hibernate_second_level_cache |
-| regular/regular_28.yaml | r_28 | cpu1_5_ram512mb_rep2_cache_off | 1.5 | 512 MB | 536870912 | 2 | false | none |
-| regular/regular_29.yaml | r_29 | cpu1_5_ram1024mb_rep1_cache_on | 1.5 | 1024 MB | 1073741824 | 1 | true | hibernate_second_level_cache |
-| regular/regular_30.yaml | r_30 | cpu1_5_ram1024mb_rep1_cache_off | 1.5 | 1024 MB | 1073741824 | 1 | false | none |
-| regular/regular_31.yaml | r_31 | cpu1_5_ram1024mb_rep2_cache_on | 1.5 | 1024 MB | 1073741824 | 2 | true | hibernate_second_level_cache |
-| regular/regular_32.yaml | r_32 | cpu1_5_ram1024mb_rep2_cache_off | 1.5 | 1024 MB | 1073741824 | 2 | false | none |
-| regular/regular_33.yaml | r_33 | cpu1_5_ram1536mb_rep1_cache_on | 1.5 | 1536 MB | 1610612736 | 1 | true | hibernate_second_level_cache |
-| regular/regular_34.yaml | r_34 | cpu1_5_ram1536mb_rep1_cache_off | 1.5 | 1536 MB | 1610612736 | 1 | false | none |
-| regular/regular_35.yaml | r_35 | cpu1_5_ram1536mb_rep2_cache_on | 1.5 | 1536 MB | 1610612736 | 2 | true | hibernate_second_level_cache |
-| regular/regular_36.yaml | r_36 | cpu1_5_ram1536mb_rep2_cache_off | 1.5 | 1536 MB | 1610612736 | 2 | false | none |
+| regular/scenario_01.yaml | s_01 | cpu0_5_ram512mb_rep1_cache_on | 0.5 | 512 MB | 536870912 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_02.yaml | s_02 | cpu0_5_ram512mb_rep1_cache_off | 0.5 | 512 MB | 536870912 | 1 | false | none |
+| regular/scenario_03.yaml | s_03 | cpu0_5_ram512mb_rep2_cache_on | 0.5 | 512 MB | 536870912 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_04.yaml | s_04 | cpu0_5_ram512mb_rep2_cache_off | 0.5 | 512 MB | 536870912 | 2 | false | none |
+| regular/scenario_05.yaml | s_05 | cpu0_5_ram768mb_rep1_cache_on | 0.5 | 768 MB | 805306368 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_06.yaml | s_06 | cpu0_5_ram768mb_rep1_cache_off | 0.5 | 768 MB | 805306368 | 1 | false | none |
+| regular/scenario_07.yaml | s_07 | cpu0_5_ram768mb_rep2_cache_on | 0.5 | 768 MB | 805306368 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_08.yaml | s_08 | cpu0_5_ram768mb_rep2_cache_off | 0.5 | 768 MB | 805306368 | 2 | false | none |
+| regular/scenario_09.yaml | s_09 | cpu0_5_ram1024mb_rep1_cache_on | 0.5 | 1024 MB | 1073741824 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_10.yaml | s_10 | cpu0_5_ram1024mb_rep1_cache_off | 0.5 | 1024 MB | 1073741824 | 1 | false | none |
+| regular/scenario_11.yaml | s_11 | cpu0_5_ram1024mb_rep2_cache_on | 0.5 | 1024 MB | 1073741824 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_12.yaml | s_12 | cpu0_5_ram1024mb_rep2_cache_off | 0.5 | 1024 MB | 1073741824 | 2 | false | none |
+| regular/scenario_13.yaml | s_13 | cpu1_ram512mb_rep1_cache_on | 1 | 512 MB | 536870912 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_14.yaml | s_14 | cpu1_ram512mb_rep1_cache_off | 1 | 512 MB | 536870912 | 1 | false | none |
+| regular/scenario_15.yaml | s_15 | cpu1_ram512mb_rep2_cache_on | 1 | 512 MB | 536870912 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_16.yaml | s_16 | cpu1_ram512mb_rep2_cache_off | 1 | 512 MB | 536870912 | 2 | false | none |
+| regular/scenario_17.yaml | s_17 | cpu1_ram768mb_rep1_cache_on | 1 | 768 MB | 805306368 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_18.yaml | s_18 | cpu1_ram768mb_rep1_cache_off | 1 | 768 MB | 805306368 | 1 | false | none |
+| regular/scenario_19.yaml | s_19 | cpu1_ram768mb_rep2_cache_on | 1 | 768 MB | 805306368 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_20.yaml | s_20 | cpu1_ram768mb_rep2_cache_off | 1 | 768 MB | 805306368 | 2 | false | none |
+| regular/scenario_21.yaml | s_21 | cpu1_ram1024mb_rep1_cache_on | 1 | 1024 MB | 1073741824 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_22.yaml | s_22 | cpu1_ram1024mb_rep1_cache_off | 1 | 1024 MB | 1073741824 | 1 | false | none |
+| regular/scenario_23.yaml | s_23 | cpu1_ram1024mb_rep2_cache_on | 1 | 1024 MB | 1073741824 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_24.yaml | s_24 | cpu1_ram1024mb_rep2_cache_off | 1 | 1024 MB | 1073741824 | 2 | false | none |
+| regular/scenario_25.yaml | s_25 | cpu1_5_ram512mb_rep1_cache_on | 1.5 | 512 MB | 536870912 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_26.yaml | s_26 | cpu1_5_ram512mb_rep1_cache_off | 1.5 | 512 MB | 536870912 | 1 | false | none |
+| regular/scenario_27.yaml | s_27 | cpu1_5_ram512mb_rep2_cache_on | 1.5 | 512 MB | 536870912 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_28.yaml | s_28 | cpu1_5_ram512mb_rep2_cache_off | 1.5 | 512 MB | 536870912 | 2 | false | none |
+| regular/scenario_29.yaml | s_29 | cpu1_5_ram768mb_rep1_cache_on | 1.5 | 768 MB | 805306368 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_30.yaml | s_30 | cpu1_5_ram768mb_rep1_cache_off | 1.5 | 768 MB | 805306368 | 1 | false | none |
+| regular/scenario_31.yaml | s_31 | cpu1_5_ram768mb_rep2_cache_on | 1.5 | 768 MB | 805306368 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_32.yaml | s_32 | cpu1_5_ram768mb_rep2_cache_off | 1.5 | 768 MB | 805306368 | 2 | false | none |
+| regular/scenario_33.yaml | s_33 | cpu1_5_ram1024mb_rep1_cache_on | 1.5 | 1024 MB | 1073741824 | 1 | true | hibernate_second_level_cache |
+| regular/scenario_34.yaml | s_34 | cpu1_5_ram1024mb_rep1_cache_off | 1.5 | 1024 MB | 1073741824 | 1 | false | none |
+| regular/scenario_35.yaml | s_35 | cpu1_5_ram1024mb_rep2_cache_on | 1.5 | 1024 MB | 1073741824 | 2 | true | hibernate_second_level_cache |
+| regular/scenario_36.yaml | s_36 | cpu1_5_ram1024mb_rep2_cache_off | 1.5 | 1024 MB | 1073741824 | 2 | false | none |
 
 ### Summary
 
 - Total scenarios: 36
-- CPU cores: 0.5, 1 and 1.5 — 12 scenarios each.
-- Memory: 512 MB, 1024 MB and 1536 MB — 12 scenarios each.
+- CPU cores: 0.5, 1, 1.5 — 12 scenarios each.
+- Memory: 512 MB, 768 MB, 1024 MB — 12 scenarios each.
 - Replicas: 1 and 2 — 18 scenarios each.
 - Cache enabled: true and false — 18 scenarios each.
 
-Generalization uses Leave-One-Configuration-Out over these configurations.
-There is no fixed generalization group. Each held-out configuration contributes
-all eight executions to its test fold; the other configurations use execution 5
-for validation and the remaining seven for training.
+## Evaluation protocols
 
-## Extrapolation
+These 36 configurations are the whole catalog. Every protocol is a partition
+of them; there is no separate scenario group.
 
-| File | ID | Name                       | CPU cores | Memory | Memory bytes | Replicas | Cache enabled | Cache implementation |
-|---|---|----------------------------|----------:|---|---:|---:|---|---|
-| extrapolation/extrapolation_01.yaml | e_01 | cpu2_ram1024mb_rep1_cache_off |         2 | 1024 MB | 1073741824 | 1 | false | none |
-| extrapolation/extrapolation_02.yaml | e_02 | cpu1_ram2048mb_rep2_cache_on  |         1 | 2048 MB | 2147483648 | 2 | true | hibernate_second_level_cache |
-| extrapolation/extrapolation_03.yaml | e_03 | cpu1_5_ram1536mb_rep3_cache_off |         1.5 | 1536 MB | 1610612736 | 3 | false | none |
-| extrapolation/extrapolation_04.yaml | e_04 | cpu2_ram2048mb_rep3_cache_on  |         2 | 2048 MB | 2147483648 | 3 | true | hibernate_second_level_cache |
+- `regular` keeps the execution-level split: every configuration trains, and a
+  held-out execution is scored.
+- `combinatorial_generalization` withholds one complete configuration per fold,
+  36 folds in total (leave-one-configuration-out).
+  Each held-out configuration contributes all eight executions to its test
+  fold; the others use execution 5 for validation.
+- `extrapolation` withholds one extreme level of an ordered factor per fold:
+  12 configurations test, 24 train. Today that is CPU 0.5 and 1.5 cores and
+  memory 512 MB and 1024 MB — four folds.
+- `interpolation` withholds the central level of an ordered factor per fold,
+  with the same 12/24 shape. Today that is CPU 1 core and memory 768 MB — two
+  folds.
 
-### Summary
-
-- Total scenarios: 4
-- CPU cores:
-  - 1: 1
-  - 1.5: 1
-  - 2: 2
-- Memory:
-  - 1024 MB: 1
-  - 1536 MB: 1
-  - 2048 MB: 2
-- Replicas:
-  - 1: 1
-  - 2: 1
-  - 3: 2
-- Cache enabled:
-  - true: 2
-  - false: 2
+Replicas and cache carry only two levels, so holding one out leaves a single
+level in training. They qualify for neither protocol.

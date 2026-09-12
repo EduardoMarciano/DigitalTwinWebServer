@@ -12,7 +12,7 @@ def arguments() -> argparse.Namespace:
     return argparse.Namespace(
         duration="30s",
         nominal_users=550,
-        scenario_id="r_01",
+        scenario_id="s_01",
         execution_number=1,
         load_hold_seconds=run_workload.LOAD_HOLD_SECONDS,
         warmup_seconds=run_workload.LOAD_WARMUP_SECONDS,
@@ -39,7 +39,7 @@ class TestRunLoadTest:
 
         assert command[command.index("--users") + 1] == str(population)
         assert command[command.index("--nominal-users") + 1] == "550"
-        assert command[command.index("--scenario-id") + 1] == "r_01"
+        assert command[command.index("--scenario-id") + 1] == "s_01"
         assert command[command.index("--execution-number") + 1] == "1"
         assert command[command.index("--load-hold-seconds") + 1] == str(
             run_workload.LOAD_HOLD_SECONDS
@@ -48,7 +48,9 @@ class TestRunLoadTest:
             run_workload.locust_spawn_rate(population)
         )
         assert command[command.index("--spawn-rate") + 1] == expected_spawn_rate
-        assert command[command.index("--run-time") + 1] == "70s"
+        assert command[command.index("--run-time") + 1] == (
+            f"{30 + run_workload.LOAD_WARMUP_SECONDS}s"
+        )
         assert command[command.index("--exit-code-on-error") + 1] == "0"
         assert command[command.index("--request-period-seconds") + 1] == str(
             run_workload.LOAD_REQUEST_PERIOD_SECONDS
@@ -132,7 +134,7 @@ class TestRunLoadTest:
                 "--nominal-users",
                 "550",
                 "--scenario-id",
-                "r_01",
+                "s_01",
                 "--execution-number",
                 "1",
             ],

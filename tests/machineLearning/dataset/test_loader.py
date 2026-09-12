@@ -14,15 +14,10 @@ from tests.machineLearning.dataset.support import source_frame, write_manifest
 
 
 class TestDatasetLoader:
-    def test_loads_the_five_materialized_datasets(self, tmp_path: Path) -> None:
+    def test_loads_the_three_materialized_datasets(self, tmp_path: Path) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
-        groups = [
-            "regular_train",
-            "regular_validation",
-            "regular_test",
-            "extrapolation",
-        ]
+        groups = ["regular_train", "regular_validation", "regular_test"]
         row_counts: dict[str, int] = {}
         for offset, group in enumerate(groups):
             group_frame = source_frame(
@@ -36,7 +31,7 @@ class TestDatasetLoader:
                     "regular_test": 6,
                 }[group]
                 group_frame["execution_number"] = execution_number
-                group_frame["run_id"] = f"r_01_exec{execution_number}"
+                group_frame["run_id"] = f"s_01_exec{execution_number}"
             else:
                 group_frame["scenario_id"] = group[0]
                 group_frame["run_id"] = f"{group}_run"
@@ -54,15 +49,12 @@ class TestDatasetLoader:
     ) -> None:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
-        for group in ("regular_train", "regular_test", "extrapolation"):
+        for group in ("regular_train", "regular_test"):
             frame = source_frame([0, 1])
             frame["dataset_group"] = group
             frame["run_id"] = f"{group}_run"
             frame.to_csv(dataset_directory / f"{group}.csv", index=False)
-        write_manifest(
-            dataset_directory,
-            {"regular_train": 2, "regular_test": 2, "extrapolation": 2},
-        )
+        write_manifest(dataset_directory, {"regular_train": 2, "regular_test": 2})
 
         with pytest.raises(DatasetError, match="appears in both"):
             load_datasets(tmp_path, "experiment_1")
@@ -78,7 +70,7 @@ class TestDatasetLoader:
     def test_rejects_a_manifest_declaring_other_columns(
         self, tmp_path: Path, key: str, value: list[str], message: str
     ) -> None:
-        dataset_directory = self._single_group(tmp_path)
+        dataset_directory = self._materialized(tmp_path)
         manifest_path = dataset_directory / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest[key] = value
@@ -96,55 +88,50 @@ class TestDatasetLoader:
     def test_rejects_a_manifest_that_disagrees_with_the_csv(
         self, tmp_path: Path, key: str, value: object, message: str
     ) -> None:
-        dataset_directory = self._single_group(tmp_path)
+        dataset_directory = self._materialized(tmp_path)
         manifest_path = dataset_directory / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["datasets"]["extrapolation"][key] = value
+        manifest["datasets"]["regular_test"][key] = value
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
         with pytest.raises(DatasetError, match=message):
             load_datasets(tmp_path, "experiment_1")
 
     def test_rejects_a_csv_labelled_with_another_group(self, tmp_path: Path) -> None:
-        dataset_directory = self._single_group(tmp_path)
-        frame = pd.read_csv(dataset_directory / "extrapolation.csv")
+        dataset_directory = self._materialized(tmp_path)
+        frame = pd.read_csv(dataset_directory / "regular_test.csv")
         frame["dataset_group"] = "wrong_group"
-        frame.to_csv(dataset_directory / "extrapolation.csv", index=False)
+        frame.to_csv(dataset_directory / "regular_test.csv", index=False)
 
         with pytest.raises(DatasetError, match="different dataset_group"):
             load_datasets(tmp_path, "experiment_1")
 
     @staticmethod
-    def _single_group(tmp_path: Path) -> Path:
+    def _materialized(tmp_path: Path) -> Path:
         dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
         dataset_directory.mkdir(parents=True)
-        frame = source_frame([0, 1])
-        frame["dataset_group"] = "extrapolation"
-        frame.to_csv(dataset_directory / "extrapolation.csv", index=False)
-        write_manifest(dataset_directory, {"extrapolation": len(frame)})
+        row_counts: dict[str, int] = {}
+        for offset, group in enumerate(("regular_train", "regular_test")):
+            frame = source_frame([0, 1], users=[800 + offset * 10, 801 + offset * 10])
+            frame["dataset_group"] = group
+            frame["run_id"] = f"s_01_{group}"
+            frame.to_csv(dataset_directory / f"{group}.csv", index=False)
+            row_counts[group] = len(frame)
+        write_manifest(dataset_directory, row_counts)
         return dataset_directory
 
     def test_loads_only_groups_described_by_the_manifest(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
-        dataset_directory.mkdir(parents=True)
-        frame = source_frame([0, 1])
-        frame["dataset_group"] = "extrapolation"
-        frame.to_csv(dataset_directory / "extrapolation.csv", index=False)
-        write_manifest(dataset_directory, {"extrapolation": len(frame)})
+        self._materialized(tmp_path)
 
         datasets = load_datasets(tmp_path, "experiment_1")
 
-        assert list(datasets) == ["extrapolation"]
+        assert list(datasets) == ["regular_train", "regular_test"]
 
     def test_rejects_a_dataset_from_an_older_schema(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
-        dataset_directory.mkdir(parents=True)
-        frame = source_frame([0, 1])
-        frame["dataset_group"] = "extrapolation"
-        frame.to_csv(dataset_directory / "extrapolation.csv", index=False)
+        dataset_directory = self._materialized(tmp_path)
         write_manifest(
             dataset_directory,
-            {"extrapolation": len(frame)},
+            {"regular_train": 2, "regular_test": 2},
             schema_version=DATASET_SCHEMA_VERSION - 1,
         )
 
@@ -162,7 +149,7 @@ class TestDatasetLoader:
         for offset, group in enumerate(groups):
             frame = source_frame([0, 1], users=[700 + offset * 10, 701 + offset * 10])
             frame["dataset_group"] = group
-            frame["run_id"] = f"r_01_{group}"
+            frame["run_id"] = f"s_01_{group}"
             frame.to_csv(dataset_directory / f"{group}.csv", index=False)
         write_manifest(dataset_directory, {group: 2 for group in groups})
 

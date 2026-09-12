@@ -55,7 +55,7 @@ services:
       JAVA_TOOL_OPTIONS: *cache-java-options
       #LOGGING_LEVEL_COM_ZAXXER_HIKARI: DEBUG
     volumes:
-      - ${SCENARIO_FILE:-../data/scenarios/regular/regular_01.yaml}:/config/scenario.yaml:ro
+      - ${SCENARIO_FILE:-../data/scenarios/regular/scenario_01.yaml}:/config/scenario.yaml:ro
     expose:
       - "8080"
     depends_on:

@@ -24,15 +24,15 @@ class TestSplitProtocol:
     def test_assigns_the_eight_regular_executions(
         self, execution_number: int, expected_split: str
     ) -> None:
-        assert regular_split("r_01", execution_number) == expected_split
-        assert regular_split("r_36", execution_number) == expected_split
+        assert regular_split("s_01", execution_number) == expected_split
+        assert regular_split("s_36", execution_number) == expected_split
 
     @pytest.mark.parametrize(
         ("scenario_id", "execution_number", "message"),
         [
             ("g_01", 1, "scenario_id"),
-            ("r_37", 1, "scenario_id"),
-            ("r_01", 9, "execution_number"),
+            ("s_37", 1, "scenario_id"),
+            ("s_01", 9, "execution_number"),
         ],
     )
     def test_rejects_invalid_regular_split_inputs(

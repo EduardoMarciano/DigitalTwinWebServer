@@ -36,7 +36,7 @@ class TestRunScenario:
 
     def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
         scenarios_path = Path(__file__).parents[2] / "data" / "scenarios"
-        group_sizes = {"regular": 36, "extrapolation": 4}
+        group_sizes = {"regular": 36}
         scenarios: dict[str, dict[str, tuple[float, int, int, bool]]] = {}
 
         for group, expected_size in group_sizes.items():
@@ -85,12 +85,7 @@ class TestRunScenario:
                 (False, True),
             )
         )
-        assert scenarios["extrapolation"] == {
-            "e_01": (2.0, 768, 1, False),
-            "e_02": (1.0, 1280, 2, True),
-            "e_03": (1.5, 1024, 3, False),
-            "e_04": (2.0, 1280, 3, True),
-        }
+        assert set(scenarios["regular"]) == {f"s_{index:02d}" for index in range(1, 37)}
 
     def test_serializes_the_seeded_database_before_starting_replicas(self) -> None:
         compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
@@ -250,14 +245,12 @@ class TestRunScenario:
         with pytest.raises(run_scenario.ScenarioError, match="cache sizing"):
             run_scenario.cache_entries_for_memory(1536 * 1024 * 1024)
 
-    def test_resolves_a_extrapolation_scenario(self, tmp_path: Path) -> None:
-        scenario = (
-            tmp_path / "data" / "scenarios" / "extrapolation" / "extrapolation_02.yaml"
-        )
+    def test_resolves_a_scenario(self, tmp_path: Path) -> None:
+        scenario = tmp_path / "data" / "scenarios" / "regular" / "scenario_02.yaml"
         scenario.parent.mkdir(parents=True)
         scenario.touch()
 
-        resolved = run_scenario.resolve_scenario_file(tmp_path, "e_02")
+        resolved = run_scenario.resolve_scenario_file(tmp_path, "s_02")
 
         assert resolved == scenario
 
@@ -267,7 +260,7 @@ class TestRunScenario:
 
     def test_rejects_a_missing_scenario(self, tmp_path: Path) -> None:
         with pytest.raises(run_scenario.ScenarioError, match="Scenario not found"):
-            run_scenario.resolve_scenario_file(tmp_path, "e_01")
+            run_scenario.resolve_scenario_file(tmp_path, "s_01")
 
     @pytest.mark.parametrize(
         ("document", "message"),
@@ -276,7 +269,7 @@ class TestRunScenario:
             ({"scenario": {}, "resources": {}, "deployment": {}}, "expected id"),
             (
                 {
-                    "scenario": {"id": "r_01"},
+                    "scenario": {"id": "s_01"},
                     "resources": {"cpu_limit_cores": 0, "memory_limit_bytes": 1},
                     "deployment": {"replicas": 1},
                 },
@@ -284,7 +277,7 @@ class TestRunScenario:
             ),
             (
                 {
-                    "scenario": {"id": "r_01"},
+                    "scenario": {"id": "s_01"},
                     "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": True},
                     "deployment": {"replicas": 1},
                 },
@@ -292,7 +285,7 @@ class TestRunScenario:
             ),
             (
                 {
-                    "scenario": {"id": "r_01"},
+                    "scenario": {"id": "s_01"},
                     "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": 512},
                     "deployment": {"replicas": 0},
                 },
@@ -300,7 +293,7 @@ class TestRunScenario:
             ),
             (
                 {
-                    "scenario": {"id": "r_01"},
+                    "scenario": {"id": "s_01"},
                     "resources": {"cpu_limit_cores": 1, "memory_limit_bytes": 512},
                     "deployment": {"replicas": True},
                 },
@@ -317,7 +310,7 @@ class TestRunScenario:
         )
 
         with pytest.raises(run_scenario.ScenarioError, match=message):
-            run_scenario.load_scenario(scenario, "r_01")
+            run_scenario.load_scenario(scenario, "s_01")
 
     @pytest.mark.parametrize("cache_enabled", [True, False])
     def test_reports_the_cache_state_when_starting_a_scenario(
@@ -342,19 +335,19 @@ class TestRunScenario:
             run_scenario.subprocess, "Popen", lambda command: compose_process
         )
 
-        run_scenario.run_scenario("r_21")
+        run_scenario.run_scenario("s_21")
 
         banner = next(
             line
             for line in capsys.readouterr().out.splitlines()
-            if line.startswith("Starting r_21:")
+            if line.startswith("Starting s_21:")
         )
         assert f"cache={'on' if cache_enabled else 'off'}" in banner
 
     def test_rejects_a_scenario_without_a_cache_flag(self, tmp_path: Path) -> None:
         scenario = tmp_path / "scenario.yaml"
         scenario.write_text(
-            "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1\n"
+            "scenario:\n  id: s_01\nresources:\n  cpu_limit_cores: 1\n"
             "  memory_limit_bytes: 512\ndeployment:\n  replicas: 1\n"
             "application:\n  cache:\n    enabled: yes please\n"
         )
@@ -362,16 +355,16 @@ class TestRunScenario:
         with pytest.raises(
             run_scenario.ScenarioError, match="application.cache.enabled"
         ):
-            run_scenario.load_scenario(scenario, "r_01")
+            run_scenario.load_scenario(scenario, "s_01")
 
     def test_loads_and_formats_valid_resources(self, tmp_path: Path) -> None:
         scenario = tmp_path / "scenario.yaml"
         scenario.write_text(
-            "scenario:\n  id: r_01\nresources:\n  cpu_limit_cores: 1.5\n"
+            "scenario:\n  id: s_01\nresources:\n  cpu_limit_cores: 1.5\n"
             "  memory_limit_bytes: 512\ndeployment:\n  replicas: 2\n"
             "application:\n  cache:\n    enabled: true\n"
         )
-        assert run_scenario.load_scenario(scenario, "r_01") == (1.5, 512, 2, True)
+        assert run_scenario.load_scenario(scenario, "s_01") == (1.5, 512, 2, True)
         assert run_scenario.format_cpu_limit(1.0) == "1"
         assert run_scenario.format_cpu_limit(1.5) == "1.5"
         assert run_scenario.format_memory_limit(536870912) == (
@@ -416,7 +409,7 @@ class TestRunScenario:
             or subprocess.CompletedProcess(command, 0, "", ""),
         )
         run_scenario.run_scenario(
-            "r_01",
+            "s_01",
             request_log_directory=Path("/tmp/test-nginx-logs"),
             application_log_directory=tmp_path / "application",
             prometheus_log_directory=tmp_path / "prometheus",
@@ -470,7 +463,7 @@ class TestRunScenario:
         )
 
         run_scenario.run_scenario(
-            "r_01",
+            "s_01",
             enable_grafana=True,
             request_log_directory=Path("/tmp/test-nginx-logs"),
         )
@@ -500,7 +493,7 @@ class TestRunScenario:
 
         with pytest.raises(subprocess.CalledProcessError) as error:
             run_scenario.run_scenario(
-                "r_01", request_log_directory=Path("/tmp/test-nginx-logs")
+                "s_01", request_log_directory=Path("/tmp/test-nginx-logs")
             )
         assert error.value.returncode == 2
 
@@ -520,7 +513,7 @@ class TestRunScenario:
                 "Args",
                 (),
                 {
-                    "scenario_id": "r_01",
+                    "scenario_id": "s_01",
                     "grafana": False,
                     "request_log_directory": None,
                     "application_log_directory": None,
@@ -542,7 +535,7 @@ class TestRunScenario:
                 "Args",
                 (),
                 {
-                    "scenario_id": "r_01",
+                    "scenario_id": "s_01",
                     "grafana": False,
                     "request_log_directory": None,
                     "application_log_directory": None,

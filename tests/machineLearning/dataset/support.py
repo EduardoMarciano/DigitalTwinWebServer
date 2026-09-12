@@ -25,7 +25,7 @@ def source_frame(
     return pd.DataFrame(
         {
             "run_id": ["run_1"] * len(values),
-            "scenario_id": ["r_01"] * len(values),
+            "scenario_id": ["s_01"] * len(values),
             "execution_number": [1] * len(values),
             "dataset_group": ["regular_train"] * len(values),
             "nominal_users": [550] * len(values),

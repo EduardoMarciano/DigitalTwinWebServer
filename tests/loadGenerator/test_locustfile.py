@@ -337,11 +337,11 @@ class TestVariableLoad:
 
     def test_builds_the_schedule_from_the_frozen_trajectory(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
-        expected = Utils.load_levels(nominal, "r_01", 1)
+        expected = Utils.load_levels(nominal, 1)
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
                 nominal_users=nominal,
-                scenario_id="r_01",
+                scenario_id="s_01",
                 execution_number=1,
                 load_hold_seconds=20,
                 warmup_seconds=60,
@@ -367,25 +367,12 @@ class TestVariableLoad:
         ]
         assert gaps == [20] * (len(expected) - 1)
 
-    def test_held_out_scenarios_share_one_trajectory_per_band(self) -> None:
-        for nominal in LOAD_NOMINAL_LEVELS:
-            first = Utils.load_levels(nominal, "e_01", 1)
-            last = Utils.load_levels(nominal, "e_04", 1)
-            regular = [
-                Utils.load_levels(nominal, "r_01", execution_number)
-                for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1)
-            ]
-
-            assert first == last
-            assert len(set(first)) == len(first)
-            assert first not in regular
-
     def test_the_warmup_holds_the_nominal_without_the_ar_one(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
                 nominal_users=nominal,
-                scenario_id="r_01",
+                scenario_id="s_01",
                 execution_number=1,
                 load_hold_seconds=20,
                 warmup_seconds=60,
@@ -400,7 +387,7 @@ class TestVariableLoad:
     def test_each_execution_of_a_band_visits_disjoint_levels(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
         trajectories = [
-            set(Utils.load_levels(nominal, "r_01", execution_number))
+            set(Utils.load_levels(nominal, execution_number))
             for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1)
         ]
 
@@ -412,7 +399,7 @@ class TestVariableLoad:
         seen: dict[int, tuple[int, int]] = {}
         for nominal in LOAD_NOMINAL_LEVELS:
             for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1):
-                for users in Utils.load_levels(nominal, "r_01", execution_number):
+                for users in Utils.load_levels(nominal, execution_number):
                     assert users not in seen, (
                         f"{users} appears in band {nominal} execution "
                         f"{execution_number} and in {seen.get(users)}"
@@ -492,7 +479,7 @@ class TestVariableLoad:
             runner=SimpleNamespace(),
             parsed_options=SimpleNamespace(
                 nominal_users=LOAD_NOMINAL_LEVELS[5],
-                scenario_id="r_01",
+                scenario_id="s_01",
                 execution_number=1,
                 load_hold_seconds=20,
                 warmup_seconds=60,

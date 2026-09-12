@@ -222,7 +222,7 @@ def build_fold_manifest(
         "validation_protocol": protocol.name,
         "claim": protocol.claim,
         "fold": fold.name,
-        "held_out_configuration": fold.held_out_configuration,
+        "held_out": fold.held_out,
         "validation_execution": fold.validation_execution,
         "test_dataset_group": protocol.test_group,
         "source_dataset_directory": f"machineLearning/dataset/{experiment_id}",

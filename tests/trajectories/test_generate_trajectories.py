@@ -51,10 +51,6 @@ class TestFrozenTrajectories:
                         int(nominal), seed=seed, level_count=band["level_count"]
                     )
                 )
-            held_out = band["held_out"]
-            assert held_out["levels"] == generate_trajectories.load_trajectory(
-                int(nominal), seed=held_out["seed"], level_count=band["level_count"]
-            )
 
     def test_every_band_carries_one_trajectory_per_execution(self) -> None:
         bands = frozen_document()["bands"]
@@ -109,9 +105,7 @@ class TestBandCandidates:
 
 
 class TestBuild:
-    def test_assembles_one_band_with_disjoint_and_held_out_trajectories(
-        self, monkeypatch
-    ) -> None:
+    def test_assembles_one_band_with_disjoint_trajectories(self, monkeypatch) -> None:
         monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 4_000)
         monkeypatch.setattr(generate_trajectories, "LOAD_TRAJECTORIES_PER_BAND", 3)
         monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (550,))
@@ -127,7 +121,14 @@ class TestBuild:
             level for trajectory in band["levels"].values() for level in trajectory
         ]
         assert len(set(drawn)) == len(drawn) == band["distinct_levels"]
-        assert band["held_out"]["seed"] not in set(band["seeds"].values())
+        assert set(band) == {
+            "lowest_users",
+            "highest_users",
+            "level_count",
+            "seeds",
+            "levels",
+            "distinct_levels",
+        }
 
     def test_rejects_a_band_it_cannot_pack(self, monkeypatch) -> None:
         monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 4_000)

@@ -8,7 +8,7 @@ Inicie primeiro um cenário da API. Esse processo cria a rede Docker compartilha
 
 ```bash
 cd ../webServer
-python3 run_scenario.py r_01
+python3 run_scenario.py s_01
 ```
 
 ## Executar a carga
@@ -17,22 +17,23 @@ Em outro terminal:
 
 ```bash
 cd ../loadGenerator
-python3 run_workload.py 200s --nominal-users 550 --scenario-id r_01 --execution-number 1
+python3 run_workload.py 100s --nominal-users 550 --scenario-id s_01 --execution-number 1
 ```
 
 Os argumentos obrigatórios são:
 
 1. duração, com sufixo `s`, `m` ou `h`;
 2. `--nominal-users`: faixa em torno da qual o AR(1) varia;
-3. `--scenario-id` e `--execution-number`: escolhem a trajetória fixada.
+3. `--scenario-id`: identifica o cenário;
+4. `--execution-number`: escolhe a trajetória fixada da faixa.
 
-A carga não é constante: o nível muda a cada 20 s e o aquecimento ocorre no nominal.
+A carga muda a cada 10 s, após 30 s de aquecimento no nominal.
 
 A taxa de subida não é informada: é sempre `usuários / 4`, de modo que a população completa seja criada em cerca de quatro segundos. O teste roda em modo headless e termina automaticamente.
 
 ## Workload
 
-Cada usuário assume um autor do dataset inicial carregado pelo Liquibase e reutiliza os artigos, as tags e os comentários já existentes desse autor. Não há requisições de preparação: nenhum autor, artigo, tag ou associação `article_tags` é criado, alterado ou removido durante a execução.
+Cada usuário assume um autor do dataset inicial restaurado pelo dump e reutiliza os artigos, as tags e os comentários já existentes desse autor. Não há requisições de preparação: nenhum autor, artigo, tag ou associação `article_tags` é criado, alterado ou removido durante a execução.
 
 A cada ação, sorteia um dos seis comportamentos com 16,67% de chance cada:
 

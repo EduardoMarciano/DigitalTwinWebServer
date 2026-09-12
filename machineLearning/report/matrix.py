@@ -19,7 +19,6 @@ SPLITS = (
     "regular_train",
     "regular_validation",
     "regular_test",
-    "extrapolation",
 )
 
 # Scenario factors, in the order they are reported.
