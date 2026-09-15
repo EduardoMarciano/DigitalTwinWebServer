@@ -1,0 +1,13 @@
+scenario:
+  id: s_12
+  name: cpu0_5_ram768mb_rep3_cache_off
+resources:
+  cpu_limit_cores: 0.5
+  memory_limit_bytes: 805306368
+  memory_limit_label: 768 MB
+deployment:
+  replicas: 3
+application:
+  cache:
+    enabled: false
+    implementation: none

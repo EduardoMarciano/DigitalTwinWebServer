@@ -33,7 +33,6 @@ from utils.constants import (
     REGULAR_SPLIT_SEQUENCE,
     SCENARIO_FILE_STEM,
     SCENARIO_GROUP_LIMITS,
-    SCENARIO_GROUPS,
 )
 from utils.functions import Utils
 from webServer.seed.generate_seed_sql import SeedError, verify_seed
@@ -51,7 +50,7 @@ timestamp_text = Utils.utc_timestamp
 write_json = Utils.write_json
 
 # Scenarios covered by the reduced development selection.
-DEV_SCENARIO_IDS = ("s_01", "s_02", "s_20", "s_21", "s_22")
+DEV_SCENARIO_IDS = ("s_01", "s_02", "s_28", "s_31", "s_32")
 
 # Representative load-band nominals used by the reduced development selection.
 DEV_LOAD_NOMINAL_LEVELS = (
@@ -864,12 +863,10 @@ def scenario_file(repository_dir: Path, scenario_id: str) -> Path:
     :param scenario_id: Scenario identifier.
     :return: Path produced by the operation.
     """
-    group = SCENARIO_GROUPS[scenario_id[0]]
     path = (
         repository_dir
         / "data"
         / "scenarios"
-        / group
         / f"{SCENARIO_FILE_STEM}_{scenario_id[2:]}.yaml"
     )
     if not path.is_file():

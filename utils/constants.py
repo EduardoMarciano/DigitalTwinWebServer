@@ -27,15 +27,15 @@ EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 # Accepted syntax and captured parts of versioned scenario identifiers.
 SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>s)_(?P<number>[0-9]{2})$")
 
-# Directory name associated with each scenario identifier prefix.
+# Dataset group associated with each scenario identifier prefix.
 SCENARIO_GROUPS = {
     "s": "regular",
 }
 
 # Number of versioned scenarios available in each scenario group.
-SCENARIO_GROUP_LIMITS = {"s": 36}
+SCENARIO_GROUP_LIMITS = {"s": 54}
 
-# Stem shared by every scenario definition file, inside its group directory.
+# Stem shared by every scenario definition file, inside data/scenarios.
 SCENARIO_FILE_STEM = "scenario"
 
 
@@ -313,41 +313,60 @@ REGULAR_VALIDATION_EXECUTION = REGULAR_SPLIT_SEQUENCE.index("validation") + 1
 DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)
 
 # Fixed execution order of the regular scenarios.
+# The catalog 3 order, renumbered to catalog 4, plus the 18 replica-3 scenarios shuffled apart.
 REGULAR_SCENARIO_ORDER = (
-    "s_31",
-    "s_12",
-    "s_30",
-    "s_27",
-    "s_20",
+    "s_45",
     "s_16",
-    "s_35",
-    "s_34",
-    "s_02",
-    "s_26",
-    "s_14",
-    "s_17",
-    "s_18",
-    "s_13",
-    "s_32",
-    "s_19",
+    "s_44",
+    "s_39",
     "s_28",
-    "s_06",
-    "s_09",
-    "s_24",
-    "s_01",
-    "s_05",
-    "s_11",
-    "s_23",
-    "s_33",
-    "s_04",
-    "s_29",
     "s_22",
-    "s_15",
-    "s_07",
-    "s_08",
-    "s_21",
-    "s_36",
-    "s_03",
+    "s_51",
+    "s_50",
+    "s_02",
+    "s_38",
+    "s_20",
     "s_25",
+    "s_26",
+    "s_19",
+    "s_46",
+    "s_27",
+    "s_40",
+    "s_08",
+    "s_13",
+    "s_34",
+    "s_01",
+    "s_07",
+    "s_15",
+    "s_33",
+    "s_49",
+    "s_04",
+    "s_43",
+    "s_32",
+    "s_21",
+    "s_09",
     "s_10",
+    "s_31",
+    "s_52",
+    "s_03",
+    "s_37",
+    "s_14",
+    "s_54",
+    "s_35",
+    "s_05",
+    "s_29",
+    "s_23",
+    "s_53",
+    "s_42",
+    "s_48",
+    "s_30",
+    "s_24",
+    "s_47",
+    "s_12",
+    "s_18",
+    "s_11",
+    "s_36",
+    "s_06",
+    "s_41",
+    "s_17",
 )

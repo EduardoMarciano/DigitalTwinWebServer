@@ -1,0 +1,13 @@
+scenario:
+  id: s_33
+  name: cpu1_ram1024mb_rep2_cache_on
+resources:
+  cpu_limit_cores: 1
+  memory_limit_bytes: 1073741824
+  memory_limit_label: 1024 MB
+deployment:
+  replicas: 2
+application:
+  cache:
+    enabled: true
+    implementation: hibernate_second_level_cache

@@ -22,7 +22,6 @@ from utils.constants import (
     CACHE_UPDATE_TIMESTAMPS_ENTRIES,
     INITIAL_AUTHOR_COUNT,
     SCENARIO_FILE_STEM,
-    SCENARIO_GROUPS,
     SCENARIO_ID_PATTERN,
 )
 from utils.functions import Utils
@@ -94,12 +93,10 @@ def resolve_scenario_file(repository_dir: Path, scenario_id: str) -> Path:
             f"Invalid scenario ID: {scenario_id}. Expected format: s_03."
         )
 
-    scenario_group = SCENARIO_GROUPS[match.group("prefix")]
     scenario_file = (
         repository_dir
         / "data"
         / "scenarios"
-        / scenario_group
         / f"{SCENARIO_FILE_STEM}_{match.group('number')}.yaml"
     )
     if not scenario_file.is_file():

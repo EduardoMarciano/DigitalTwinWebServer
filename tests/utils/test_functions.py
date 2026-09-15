@@ -91,7 +91,7 @@ class TestSharedRuntimeUtilities:
     def test_exposes_shared_event_and_scenario_vocabulary(self) -> None:
         assert EVENT_PREFIX == "DIGITAL_TWIN_EVENT "
         assert SCENARIO_GROUPS == {"s": "regular"}
-        assert SCENARIO_GROUP_LIMITS == {"s": 36}
+        assert SCENARIO_GROUP_LIMITS == {"s": 54}
 
 
 class TestDeterministicIdentifiers:

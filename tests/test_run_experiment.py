@@ -45,9 +45,9 @@ class TestRunExperiment:
         assert run_experiment.selected_scenario_ids("dev") == (
             "s_01",
             "s_02",
-            "s_20",
-            "s_21",
-            "s_22",
+            "s_28",
+            "s_31",
+            "s_32",
         )
         assert run_experiment.build_experiment_plan("dev") == [
             (scenario_id, execution_number, nominal_users)
@@ -69,7 +69,7 @@ class TestRunExperiment:
         plan = run_experiment.build_experiment_plan("dev_all")
 
         bands = len(run_experiment.DEV_LOAD_NOMINAL_LEVELS)
-        assert len(plan) == 108 * bands
+        assert len(plan) == 162 * bands
         assert {execution_number for _, execution_number, _ in plan} == set(
             run_experiment.DEV_REGULAR_EXECUTION_NUMBERS
         )
@@ -81,7 +81,7 @@ class TestRunExperiment:
         assert run_experiment.DEV_LOAD_NOMINAL_LEVELS == (62, 550, 950)
 
     @pytest.mark.parametrize(
-        ("selection", "expected_runs"), (("dev", 30), ("dev_all", 216))
+        ("selection", "expected_runs"), (("dev", 30), ("dev_all", 324))
     )
     def test_no_validation_omits_only_regular_validation_runs(
         self, selection: str, expected_runs: int
@@ -129,7 +129,7 @@ class TestRunExperiment:
             for nominal_users in run_experiment.LOAD_NOMINAL_LEVELS
         ]
         all_plan = run_experiment.build_experiment_plan("all")
-        assert len(all_plan) == 288 * bands
+        assert len(all_plan) == 432 * bands
         assert all(scenario_id.startswith("s_") for scenario_id, _, _ in all_plan)
 
     def test_dev_selects_only_known_scenarios(self) -> None:
@@ -150,7 +150,7 @@ class TestRunExperiment:
     def test_scenario_id_accepts_known_values(self, value: str) -> None:
         assert run_experiment.scenario_id(value) == value
 
-    @pytest.mark.parametrize("value", ["s_00", "s_37", "r_01", "g_01", "e_01", "s_99"])
+    @pytest.mark.parametrize("value", ["s_00", "s_55", "r_01", "g_01", "e_01", "s_99"])
     def test_scenario_id_rejects_unknown_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.scenario_id(value)
@@ -164,7 +164,7 @@ class TestRunExperiment:
         observed = run_experiment.selected_scenario_ids("all")
 
         assert observed == REGULAR_SCENARIO_ORDER
-        assert len(observed) == 36
+        assert len(observed) == 54
         assert set(observed) == {
             f"{group}_{index:02d}"
             for group, limit in run_experiment.SCENARIO_GROUP_LIMITS.items()
@@ -726,7 +726,7 @@ class TestRunExperiment:
         ):
             run_experiment.create_output_dir(tmp_path, "s_01", "experiment_1", 2, 550)
 
-        scenario = tmp_path / "data/scenarios/regular/scenario_01.yaml"
+        scenario = tmp_path / "data/scenarios/scenario_01.yaml"
         scenario.parent.mkdir(parents=True)
         scenario.touch()
         assert run_experiment.scenario_file(tmp_path, "s_01") == scenario
@@ -1053,7 +1053,7 @@ class TestRunExperiment:
 
         bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
         assert return_code == 0
-        assert len(executed) == 288 * bands
+        assert len(executed) == 432 * bands
         assert set(experiment_ids) == {"experiment_1"}
         expected = [
             scenario_id

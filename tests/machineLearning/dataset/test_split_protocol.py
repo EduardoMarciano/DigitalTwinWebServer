@@ -31,7 +31,7 @@ class TestSplitProtocol:
         ("scenario_id", "execution_number", "message"),
         [
             ("g_01", 1, "scenario_id"),
-            ("s_37", 1, "scenario_id"),
+            ("s_55", 1, "scenario_id"),
             ("s_01", 9, "execution_number"),
         ],
     )

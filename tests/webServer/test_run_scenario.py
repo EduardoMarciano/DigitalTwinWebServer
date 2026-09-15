@@ -36,12 +36,13 @@ class TestRunScenario:
 
     def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
         scenarios_path = Path(__file__).parents[2] / "data" / "scenarios"
-        group_sizes = {"regular": 36}
+        # Os cenarios ficam direto em data/scenarios; o grupo so nomeia o dataset.
+        group_sizes = {"regular": 54}
         scenarios: dict[str, dict[str, tuple[float, int, int, bool]]] = {}
 
         for group, expected_size in group_sizes.items():
             group_scenarios: dict[str, tuple[float, int, int, bool]] = {}
-            scenario_files = sorted((scenarios_path / group).glob("*.yaml"))
+            scenario_files = sorted(scenarios_path.glob("scenario_*.yaml"))
             assert len(scenario_files) == expected_size
 
             for scenario_file in scenario_files:
@@ -81,11 +82,11 @@ class TestRunScenario:
             product(
                 (0.5, 1.0, 1.5),
                 (512, 768, 1024),
-                (1, 2),
+                (1, 2, 3),
                 (False, True),
             )
         )
-        assert set(scenarios["regular"]) == {f"s_{index:02d}" for index in range(1, 37)}
+        assert set(scenarios["regular"]) == {f"s_{index:02d}" for index in range(1, 55)}
 
     def test_serializes_the_seeded_database_before_starting_replicas(self) -> None:
         compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
@@ -246,7 +247,7 @@ class TestRunScenario:
             run_scenario.cache_entries_for_memory(1536 * 1024 * 1024)
 
     def test_resolves_a_scenario(self, tmp_path: Path) -> None:
-        scenario = tmp_path / "data" / "scenarios" / "regular" / "scenario_02.yaml"
+        scenario = tmp_path / "data" / "scenarios" / "scenario_02.yaml"
         scenario.parent.mkdir(parents=True)
         scenario.touch()
 

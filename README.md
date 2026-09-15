@@ -6,7 +6,7 @@ Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem 
 
 - `webServer/`: Servidor alvo.
 - `loadGenerator/`: Gerador de carga.
-- `data/scenarios/`: 36 cenários.
+- `data/scenarios/`: 54 cenários.
 - `machineLearning/`: Montagem do dataset, treinamento dos modelos e avaliação dos modelos.
 
 ## Pré-Requisitos
@@ -27,7 +27,7 @@ Para executar cenários, carga e coleta de métricas, use:
 python3 run_experiment.py s_01
 ```
 
-Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 36 com plano reduzido, ou `all` para todos. Acrescente `grafana` ao final para subir o Grafana e `--no-validation` para pular a validação nos modos de desenvolvimento.
+Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 54 com plano reduzido, ou `all` para todos. Acrescente `grafana` ao final para subir o Grafana e `--no-validation` para pular a validação nos modos de desenvolvimento.
 
 Dados em `data/raw/<experiment_id>/<cenário>/`, separados por execução e faixa.
 
