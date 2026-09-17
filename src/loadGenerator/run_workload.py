@@ -11,6 +11,7 @@ from pathlib import Path
 from utils import paths
 from utils.constants import (
     EVENT_LOG_VARIABLE,
+    LOAD_DRAIN_SECONDS,
     LOAD_GENERATOR_CONTAINER_NAME,
     LOAD_GENERATOR_PROCESS_COUNT,
     LOAD_HOLD_SECONDS,
@@ -119,7 +120,11 @@ def run_workload(arguments: argparse.Namespace) -> None:
     request_period = format_number(LOAD_REQUEST_PERIOD_SECONDS)
     total_duration = (
         format_number(
-            float(duration_seconds(arguments.duration) + arguments.warmup_seconds)
+            float(
+                duration_seconds(arguments.duration)
+                + arguments.warmup_seconds
+                + LOAD_DRAIN_SECONDS
+            )
         )
         + "s"
     )
@@ -130,6 +135,7 @@ def run_workload(arguments: argparse.Namespace) -> None:
         f"spawn_rate={spawn_rate}/s, "
         f"measured_duration={arguments.duration}, "
         f"warmup={format_number(float(arguments.warmup_seconds))}s, "
+        f"drain={LOAD_DRAIN_SECONDS}s, "
         f"total_duration={total_duration}, request_period={request_period}s.",
         flush=True,
     )

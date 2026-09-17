@@ -378,3 +378,15 @@ class TestRunExperiment:
         assert "Models not trained (ValueError)" in error_output
         assert "raw data of experiment_1 is complete" in error_output
         assert "run-models experiment_1" in error_output
+
+    def test_the_estimate_includes_the_drain_of_every_run(self) -> None:
+        plan = [("s_01", 1, 62), ("s_01", 1, 950)]
+
+        estimate = run_experiment.plan_duration_seconds(plan)
+
+        assert estimate - len(plan) * run_experiment.LOAD_DRAIN_SECONDS == sum(
+            run_experiment.load_duration_seconds(band)
+            + run_experiment.LOAD_WARMUP_SECONDS
+            + run_experiment.RUN_OVERHEAD_SECONDS
+            for _, _, band in plan
+        )

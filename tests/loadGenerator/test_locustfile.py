@@ -288,11 +288,83 @@ class TestVariableLoad:
         locustfile.load_schedule = schedule_of(100, 50, 200, started=1000.0)
         locustfile.load_hold_seconds = 10
 
-        for elapsed, expected in ((0, 100), (9, 100), (10, 50), (25, 200), (999, 200)):
+        for elapsed, expected in ((0, 100), (9, 100), (10, 50), (25, 200), (29, 200)):
             monkeypatch.setattr(
                 locustfile.time, "monotonic", lambda e=elapsed: 1000.0 + e
             )
             assert locustfile.active_user_count() == expected
+
+    def test_drains_after_the_last_level_instead_of_holding_it(
+        self, monkeypatch
+    ) -> None:
+        locustfile.load_schedule = schedule_of(100, 50, 200, started=1000.0)
+        locustfile.load_hold_seconds = 10
+
+        # O ultimo patamar termina em 1020 + 10; a partir dai ninguem dispara.
+        for elapsed, expected in ((29, 200), (30, 0), (999, 0)):
+            monkeypatch.setattr(
+                locustfile.time, "monotonic", lambda e=elapsed: 1000.0 + e
+            )
+            assert locustfile.active_user_count() == expected
+
+    def test_a_draining_user_issues_no_request(self, monkeypatch) -> None:
+        locustfile.load_schedule = schedule_of(100, started=1000.0)
+        locustfile.load_hold_seconds = 10
+        monkeypatch.setattr(locustfile.time, "monotonic", lambda: 1100.0)
+
+        assert build_user(index=0).is_idle() is True
+
+    def test_blocks_both_http_helpers_at_the_drain_boundary(self, monkeypatch) -> None:
+        locustfile.load_schedule = schedule_of(100, started=1000.0)
+        locustfile.load_hold_seconds = 10
+        monkeypatch.setattr(locustfile.time, "monotonic", lambda: 1010.0)
+        user = build_user(index=0)
+
+        assert user.call("GET", "/articles", "GET /articles") is None
+        assert (
+            user.call_without_content("DELETE", "/comments/1", "DELETE /comments/{id}")
+            is False
+        )
+        assert user.client.calls == []
+
+    def test_finishes_the_inflight_call_without_starting_the_next(
+        self, monkeypatch
+    ) -> None:
+        locustfile.load_schedule = schedule_of(100, started=1000.0)
+        locustfile.load_hold_seconds = 10
+        now = [1009.0]
+        monkeypatch.setattr(locustfile.time, "monotonic", lambda: now[0])
+        user = build_user(
+            {"GET /articles": {"body": {"content": [{"id": 1}]}}}, index=0
+        )
+        original_request = user.client.request
+
+        def finish_after_the_cut(*args, **kwargs):
+            response = original_request(*args, **kwargs)
+            now[0] = 1011.0
+            return response
+
+        monkeypatch.setattr(user.client, "request", finish_after_the_cut)
+
+        user.browse_articles()
+
+        assert user.client.names() == ["GET /articles"]
+        assert user.last_failure is None
+
+    def test_http_helpers_remain_available_during_a_normal_load_drop(
+        self, monkeypatch
+    ) -> None:
+        locustfile.load_schedule = schedule_of(100, 50, started=1000.0)
+        locustfile.load_hold_seconds = 10
+        monkeypatch.setattr(locustfile.time, "monotonic", lambda: 1011.0)
+        user = build_user({"DELETE /comments/{id}": {"status": 204}}, index=99)
+
+        assert user.call("GET", "/articles", "GET /articles") == {}
+        assert (
+            user.call_without_content("DELETE", "/comments/1", "DELETE /comments/{id}")
+            is True
+        )
+        assert len(user.client.calls) == 2
 
     def test_parks_the_users_outside_the_level(self) -> None:
         locustfile.load_schedule = schedule_of(10)

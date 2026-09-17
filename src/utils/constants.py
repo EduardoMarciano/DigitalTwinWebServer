@@ -83,6 +83,10 @@ LOAD_HOLD_SECONDS = 10
 # Seconds the load runs at the band nominal before the measured interval starts.
 LOAD_WARMUP_SECONDS = 30
 
+# Seconds the generator stays up after the last level, issuing nothing, so the
+# requests still in flight finish instead of being aborted at the cut.
+LOAD_DRAIN_SECONDS = 5
+
 # Target period between action starts for each user. Frozen because the load
 # is now defined by the AR(1) process instead of the command line.
 LOAD_REQUEST_PERIOD_SECONDS = 0.5

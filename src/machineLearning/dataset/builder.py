@@ -413,7 +413,13 @@ def resolve_request_log(run_directory: Path) -> Path:
 def completions_by_measurement_window(
     path: Path, start: float, end: float
 ) -> dict[int, list[dict[str, float]]]:
-    """Align Nginx requests by completion time inside the measured window.
+    """Align Nginx requests with the window each metric belongs to.
+
+    A request is recorded twice, once per metric it feeds. Latency belongs to
+    the window the request started in, because the load level in force at that
+    moment is what produced it, and throughput belongs to the window it
+    completed in, because throughput is finished work per unit of time. The two
+    windows differ whenever a request crosses a level boundary.
 
     :param path: Input or output path.
     :param start: Start used by the operation.
@@ -471,11 +477,22 @@ def completions_by_measurement_window(
             record, "timestamp_unix_seconds", line_number, path
         )
         duration_seconds = _upstream_seconds(record, line_number, path)
+        request_seconds = _request_number(
+            record, "request_time_seconds", line_number, path
+        )
+        started_at = completed_at - request_seconds
         _request_number(record, "request_size_bytes", line_number, path)
         _request_number(record, "response_size_bytes", line_number, path)
+        if start <= started_at < end:
+            window_index = int((started_at - start) // MEASUREMENT_WINDOW_SECONDS)
+            completions[window_index].append(
+                {"duration_ms": duration_seconds * 1000, "latency": True}
+            )
         if start <= completed_at < end:
             window_index = int((completed_at - start) // MEASUREMENT_WINDOW_SECONDS)
-            completions[window_index].append({"duration_ms": duration_seconds * 1000})
+            completions[window_index].append(
+                {"duration_ms": duration_seconds * 1000, "latency": False}
+            )
 
     if not completions:
         raise DatasetError("Nginx log contains no requests during the load interval")
@@ -485,12 +502,16 @@ def completions_by_measurement_window(
 def aggregate_responses(
     completions: list[dict[str, float]],
 ) -> dict[str, float]:
-    """Summarize every response completed inside one measurement window.
+    """Summarize one measurement window from the requests assigned to it.
 
-    :param completions: Completions used by the operation.
+    :param completions: Requests attributed to the window, latency and
+        throughput carrying their own attribution.
     :return: dict[str, float] produced by the operation.
     """
-    durations = [request["duration_ms"] for request in completions]
+    durations = [
+        request["duration_ms"] for request in completions if request["latency"]
+    ]
+    completed = sum(1 for request in completions if not request["latency"])
     return {
         "response_time_avg_ms": average(durations) if durations else 0.0,
         "response_time_p95_ms": (
@@ -504,7 +525,7 @@ def aggregate_responses(
             if durations
             else 0.0
         ),
-        "throughput_rps": len(completions) / MEASUREMENT_WINDOW_SECONDS,
+        "throughput_rps": completed / MEASUREMENT_WINDOW_SECONDS,
     }
 
 
@@ -979,8 +1000,14 @@ def build_dataset_manifest(
         "request_aggregation": {
             "source": str(REQUEST_LOG),
             "timestamp_semantics": "request_completion",
+            "arrival_time_derivation": "timestamp_unix_seconds - request_time_seconds",
             "load_interval": "[started_at, finished_at)",
-            "window_assignment": "request_completion",
+            "window_assignment": {
+                "response_time_avg_ms": "request_arrival",
+                "response_time_p95_ms": "request_arrival",
+                "throughput_rps": "request_completion",
+            },
+            "include_latency_completions_after_finished_at": True,
             "duration_conversion": "upstream_response_time_seconds * 1000",
             "response_time_percentile": RESPONSE_TIME_PERCENTILE,
             "response_time_percentile_method": RESPONSE_TIME_PERCENTILE_METHOD,

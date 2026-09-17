@@ -10,7 +10,7 @@ from utils.constants import LOAD_HOLD_SECONDS, RANDOM_SEED as RANDOM_SEED
 MEASUREMENT_WINDOW_SECONDS = LOAD_HOLD_SECONDS
 
 # Version of the materialized dataset and manifest contract.
-DATASET_SCHEMA_VERSION = 16
+DATASET_SCHEMA_VERSION = 17
 
 # Scenario groups present before regular runs are partitioned.
 RAW_DATASET_GROUPS = ["regular"]

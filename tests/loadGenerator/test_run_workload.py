@@ -49,7 +49,7 @@ class TestRunLoadTest:
         )
         assert command[command.index("--spawn-rate") + 1] == expected_spawn_rate
         assert command[command.index("--run-time") + 1] == (
-            f"{30 + run_workload.LOAD_WARMUP_SECONDS}s"
+            f"{30 + run_workload.LOAD_WARMUP_SECONDS + run_workload.LOAD_DRAIN_SECONDS}s"
         )
         assert command[command.index("--exit-code-on-error") + 1] == "0"
         assert command[command.index("--request-period-seconds") + 1] == str(
@@ -95,7 +95,8 @@ class TestRunLoadTest:
 
         command = observed["command"]
         assert command[command.index("--warmup-seconds") + 1] == "45"
-        assert command[command.index("--run-time") + 1] == "75s"
+        # 30s medidos + 45s de warm-up + 5s de drenagem.
+        assert command[command.index("--run-time") + 1] == "80s"
 
     def test_main_returns_the_compose_failure_code(self, monkeypatch) -> None:
         error = subprocess.CalledProcessError(7, ["docker", "compose"])

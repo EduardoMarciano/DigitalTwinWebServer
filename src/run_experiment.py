@@ -15,6 +15,7 @@ from seed.generate_seed_sql import SeedError, verify_seed
 from utils import paths
 from utils.constants import (
     DEV_REGULAR_EXECUTION_NUMBERS,
+    LOAD_DRAIN_SECONDS,
     LOAD_NOMINAL_LEVELS,
     LOAD_WARMUP_SECONDS,
     REGULAR_EXECUTION_NUMBERS,
@@ -141,6 +142,7 @@ def plan_duration_seconds(plan: list[tuple[str, int, int]]) -> int:
     return sum(
         load_duration_seconds(nominal_users)
         + LOAD_WARMUP_SECONDS
+        + LOAD_DRAIN_SECONDS
         + RUN_OVERHEAD_SECONDS
         for _, _, nominal_users in plan
     )
@@ -306,6 +308,7 @@ def main() -> int:
             elapsed_seconds += (
                 load_duration_seconds(nominal_users)
                 + LOAD_WARMUP_SECONDS
+                + LOAD_DRAIN_SECONDS
                 + RUN_OVERHEAD_SECONDS
             )
             scenario_arguments = argparse.Namespace(**vars(arguments))

@@ -136,14 +136,26 @@ def reset_load_state() -> None:
     next_user_index = count()
 
 
+def is_draining() -> bool:
+    """Return whether the final scheduled load level has ended."""
+    return bool(load_schedule) and (
+        time.monotonic() >= load_schedule[-1]["deadline"] + load_hold_seconds
+    )
+
+
 def active_user_count() -> int:
     """Return how many users should be awake right now.
+
+    Past the last level nobody is awake: the generator drains instead of being
+    cut mid-request, which is what produced the aborted requests of a run.
 
     :return: int produced by the operation.
     """
     if not load_schedule:
         return load_default_user_count
     now = time.monotonic()
+    if now >= load_schedule[-1]["deadline"] + load_hold_seconds:
+        return 0
     level = load_schedule[0]["users"]
     for entry in load_schedule:
         if entry["deadline"] > now:
@@ -499,6 +511,8 @@ class WebServerUser(HttpUser):
         :param params: Query parameters.
         :return: HTTP response returned by the request.
         """
+        if is_draining():
+            return None
         with self.client.request(
             method,
             url,
@@ -530,6 +544,8 @@ class WebServerUser(HttpUser):
         :param expected_status: Expected HTTP status code.
         :return: Whether the request completed with the expected status.
         """
+        if is_draining():
+            return False
         with self.client.request(
             method, url, name=name, catch_response=True
         ) as response:
