@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from machineLearning import run_models
+from utils import paths
 
 
 class TestRunModels:
@@ -21,11 +22,11 @@ class TestRunModels:
     def test_parses_a_valid_experiment_id(self) -> None:
         assert run_models.parse_experiment_id("experiment_1") == "experiment_1"
 
-    def test_script_imports_from_the_machine_learning_directory(self) -> None:
-        repository_directory = Path(__file__).resolve().parents[2]
+    def test_script_runs_from_any_working_directory(self, tmp_path: Path) -> None:
+        script = paths.source_dir() / "machineLearning" / "run_models.py"
         completed = subprocess.run(
-            [sys.executable, "run_models.py", "--help"],
-            cwd=repository_directory / "machineLearning",
+            [sys.executable, str(script), "--help"],
+            cwd=tmp_path,
             capture_output=True,
             text=True,
             check=False,

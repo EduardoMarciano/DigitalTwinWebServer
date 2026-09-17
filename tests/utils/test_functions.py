@@ -11,7 +11,8 @@ import pytest
 from utils.constants import (
     LOCUST_SPAWN_DURATION_SECONDS,
     DURATION_SECONDS_BY_SUFFIX,
-    EVENT_PREFIX,
+    EVENT_LOG_FILE,
+    EVENT_LOG_VARIABLE,
     INITIAL_ARTICLES_PER_AUTHOR,
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
@@ -89,7 +90,8 @@ class TestSharedRuntimeUtilities:
             Utils.write_json(path, {"value": float("nan")})
 
     def test_exposes_shared_event_and_scenario_vocabulary(self) -> None:
-        assert EVENT_PREFIX == "DIGITAL_TWIN_EVENT "
+        assert EVENT_LOG_VARIABLE == "DIGITAL_TWIN_EVENT_LOG"
+        assert EVENT_LOG_FILE == "events.jsonl"
         assert SCENARIO_GROUPS == {"s": "regular"}
         assert SCENARIO_GROUP_LIMITS == {"s": 54}
 

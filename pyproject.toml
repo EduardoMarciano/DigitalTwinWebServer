@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "digital-twin-web-server"
+version = "0.1.0"
+description = "Digital twin of a web server: load generation, datasets and models."
+requires-python = "==3.12.9"
+dynamic = ["dependencies"]
+
+[project.scripts]
+# Collection: a campaign, one scenario, and the workload on its own.
+run-experiment = "run_experiment:main"
+run-scenario = "orchestrator.run_scenario:main"
+run-workload = "loadGenerator.run_workload:main"
+# Dataset and models.
+build-dataset = "machineLearning.dataset.builder:main"
+run-models = "machineLearning.run_models:main"
+# Reports rebuilt from an already materialised experiment.
+matrix-report = "machineLearning.report.matrix:main"
+table-report = "machineLearning.report.table:main"
+# Inputs frozen before a campaign starts.
+build-seed = "seed.generate_seed_sql:main"
+generate-initial-data = "seed.generate_initial_data:main"
+generate-trajectories = "trajectories.generate_trajectories:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+py-modules = ["run_experiment"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.black]
+target-version = ["py312"]

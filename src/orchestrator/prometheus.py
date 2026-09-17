@@ -1,0 +1,188 @@
+"""Collection of the Prometheus series a run is measured by."""
+
+from __future__ import annotations
+
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+from orchestrator.experiment_error import ExperimentError
+from orchestrator.http import http_json
+from utils.functions import Utils
+
+write_json = Utils.write_json
+
+
+# Local Prometheus endpoint queried during orchestration.
+PROMETHEUS_URL = "http://localhost:9090"
+
+
+# Step used when querying Prometheus time series.
+PROMETHEUS_STEP_SECONDS = 1
+
+
+# Range-vector window used to derive CPU usage rates.
+CPU_RATE_WINDOW = "5s"
+
+
+# PromQL query selecting CPU usage for API replicas.
+CPU_USAGE_SECONDS_TOTAL_QUERY = (
+    "irate(container_cpu_usage_seconds_total{"
+    'container_label_com_docker_compose_service="web-server"}'
+    f"[{CPU_RATE_WINDOW}])"
+)
+
+
+# PromQL query selecting working-set memory for API replicas.
+MEMORY_WORKING_SET_BYTES_QUERY = (
+    "container_memory_working_set_bytes{"
+    'container_label_com_docker_compose_service="web-server"}'
+)
+
+
+# PromQL selector excluding API replicas from infrastructure diagnostics.
+SUPPORTING_CONTAINERS_SELECTOR = (
+    'container_label_com_docker_compose_service!="",'
+    'container_label_com_docker_compose_service!="web-server"'
+)
+
+
+# PromQL query selecting CPU usage for supporting containers only.
+SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY = (
+    "irate(container_cpu_usage_seconds_total{"
+    f"{SUPPORTING_CONTAINERS_SELECTOR}}}"
+    f"[{CPU_RATE_WINDOW}])"
+)
+
+
+def query_prometheus(query: str, start: float, end: float) -> dict[str, Any]:
+    """
+    :param query: Query used by the operation.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :return: dict[str, Any] produced by the operation.
+    """
+    parameters = urllib.parse.urlencode(
+        {
+            "query": query,
+            "start": f"{start:.6f}",
+            "end": f"{end:.6f}",
+            "step": PROMETHEUS_STEP_SECONDS,
+        }
+    )
+    document = http_json(
+        f"{PROMETHEUS_URL}/api/v1/query_range?{parameters}", timeout=30
+    )
+    if document.get("status") != "success":
+        raise ExperimentError(f"Prometheus query failed: {document}")
+    return document
+
+
+def build_metric_document(
+    query: str, started_at: str, finished_at: str, response: dict[str, Any]
+) -> dict[str, Any]:
+    """Describe one collected series file, in the shape the dataset builder reads.
+
+    :param query: PromQL query that produced the response.
+    :param started_at: Start of the collected interval.
+    :param finished_at: End of the collected interval.
+    :param response: Raw Prometheus response.
+    :return: dict[str, Any] produced by the operation.
+    """
+    return {
+        "query": query,
+        "start": started_at,
+        "end": finished_at,
+        "step_seconds": PROMETHEUS_STEP_SECONDS,
+        "response": response,
+    }
+
+
+def collect_prometheus_metric(
+    prometheus_dir: Path,
+    name: str,
+    query: str,
+    start: float,
+    end: float,
+    started_at: str,
+    finished_at: str,
+) -> int:
+    """
+    :param prometheus_dir: Prometheus dir used by the operation.
+    :param name: Request or model name.
+    :param query: Query used by the operation.
+    :param start: Start used by the operation.
+    :param end: End used by the operation.
+    :param started_at: Started at used by the operation.
+    :param finished_at: Finished at used by the operation.
+    :return: int produced by the operation.
+    """
+    print(f"Collecting Prometheus metric: {name}", flush=True)
+    response = query_prometheus(query, start, end)
+    result = response.get("data", {}).get("result", [])
+    series_count = len(result) if isinstance(result, list) else 0
+    write_json(
+        prometheus_dir / f"{name}.json",
+        build_metric_document(query, started_at, finished_at, response),
+    )
+    return series_count
+
+
+def collect_prometheus_data(
+    output_dir: Path,
+    started_event: dict[str, Any],
+    finished_event: dict[str, Any],
+) -> dict[str, int]:
+    """
+    :param output_dir: Output directory.
+    :param started_event: Started event used by the operation.
+    :param finished_event: Finished event used by the operation.
+    :return: dict[str, int] produced by the operation.
+    """
+    start = float(started_event["timestamp_unix"])
+    end = float(finished_event["timestamp_unix"])
+    if end < start:
+        raise ExperimentError(
+            "The load test finish timestamp precedes its start timestamp."
+        )
+
+    prometheus_dir = output_dir / "prometheus"
+    prometheus_dir.mkdir(parents=True)
+
+    cpu_usage_seconds_total_count = collect_prometheus_metric(
+        prometheus_dir,
+        "cpu_usage_seconds_total",
+        CPU_USAGE_SECONDS_TOTAL_QUERY,
+        start,
+        end,
+        started_event["timestamp"],
+        finished_event["timestamp"],
+    )
+    memory_working_set_bytes_count = collect_prometheus_metric(
+        prometheus_dir,
+        "memory_working_set_bytes",
+        MEMORY_WORKING_SET_BYTES_QUERY,
+        start,
+        end,
+        started_event["timestamp"],
+        finished_event["timestamp"],
+    )
+
+    diagnostics_dir = prometheus_dir / "diagnostics"
+    diagnostics_dir.mkdir(parents=True)
+    supporting_counts = {
+        "cpu_usage_seconds_total": collect_prometheus_metric(
+            diagnostics_dir,
+            "cpu_usage_seconds_total",
+            SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY,
+            start,
+            end,
+            started_event["timestamp"],
+            finished_event["timestamp"],
+        ),
+    }
+
+    return {
+        "cpu_usage_seconds_total": cpu_usage_seconds_total_count,
+        "memory_working_set_bytes": memory_working_set_bytes_count,
+    }, supporting_counts

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -162,6 +163,7 @@ def create_raw_execution(
             "request_size_bytes": request_size,
             "response_size_bytes": response_size,
             "upstream_address": "172.20.0.5:8080",
+            "upstream_response_time_seconds": str(duration),
         }
         for index, (
             timestamp,
@@ -258,7 +260,7 @@ class TestDatasetBuilder:
             "timestamp_semantics": "request_completion",
             "load_interval": "[started_at, finished_at)",
             "window_assignment": "request_completion",
-            "duration_conversion": "request_time_seconds * 1000",
+            "duration_conversion": "upstream_response_time_seconds * 1000",
             "response_time_percentile": 95,
             "response_time_percentile_method": "linear",
             "empty_window_values": 0,
@@ -1047,3 +1049,54 @@ class TestDatasetBuilder:
             1: [3.0],
         }
         assert builder.iso_timestamp(0).endswith("Z")
+
+
+class TestCompressedRequestLog:
+    def test_prefers_the_compressed_log_when_both_exist(self, tmp_path) -> None:
+        nginx = tmp_path / "nginx"
+        nginx.mkdir()
+        (nginx / "requests.jsonl").write_text("{}\n", encoding="utf-8")
+        (nginx / "requests.jsonl.gz").write_bytes(b"")
+
+        assert builder.resolve_request_log(tmp_path).name == "requests.jsonl.gz"
+
+    def test_falls_back_to_the_plain_log_of_an_older_run(self, tmp_path) -> None:
+        nginx = tmp_path / "nginx"
+        nginx.mkdir()
+        (nginx / "requests.jsonl").write_text("{}\n", encoding="utf-8")
+
+        assert builder.resolve_request_log(tmp_path).name == "requests.jsonl"
+
+    def test_reads_the_same_records_from_either_form(self, tmp_path) -> None:
+        record = {
+            "request_id": "a" * 32,
+            "timestamp": "2026-09-17T00:00:05+00:00",
+            "timestamp_unix_seconds": 5.0,
+            "http_method": "GET",
+            "route": "/api/health",
+            "http_status": 200,
+            "request_time_seconds": 0.01,
+            "request_size_bytes": 128,
+            "response_size_bytes": 157,
+            "upstream_address": "172.18.0.5:8080",
+            "upstream_connect_time_seconds": "0.001",
+            "upstream_response_time_seconds": "0.010",
+        }
+        plain = tmp_path / "requests.jsonl"
+        plain.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        packed = tmp_path / "requests.jsonl.gz"
+        with gzip.open(packed, "wt", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+
+        from_plain = builder.completions_by_measurement_window(plain, 0.0, 10.0)
+        from_packed = builder.completions_by_measurement_window(packed, 0.0, 10.0)
+
+        assert from_plain == from_packed
+        assert from_plain
+
+    def test_reports_a_corrupt_archive_as_an_unreadable_log(self, tmp_path) -> None:
+        packed = tmp_path / "requests.jsonl.gz"
+        packed.write_bytes(b"not a gzip stream")
+
+        with pytest.raises(builder.DatasetError, match="Unable to read"):
+            builder.completions_by_measurement_window(packed, 0.0, 10.0)

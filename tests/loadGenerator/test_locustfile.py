@@ -118,13 +118,24 @@ def build_user(responses=None, **state) -> object:
     return user
 
 
+# Human-readable prefix of the event line printed to the terminal. The machine
+# readable copy is the JSON Lines file, not this.
+EVENT_LINE_PREFIX = "Experiment event: "
+
+
+def emitted_events(capsys) -> list[dict]:
+    return [
+        json.loads(line.removeprefix(EVENT_LINE_PREFIX))
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith(EVENT_LINE_PREFIX)
+    ]
+
+
 class TestExperimentMarkers:
     def test_emits_a_machine_readable_experiment_marker(self, capsys) -> None:
         locustfile.emit_experiment_event("load_test_started")
 
-        line = capsys.readouterr().out.strip()
-        assert line.startswith(locustfile.EVENT_PREFIX)
-        payload = json.loads(line.removeprefix(locustfile.EVENT_PREFIX))
+        payload = emitted_events(capsys)[0]
         assert payload["event"] == "load_test_started"
         assert "timestamp" in payload
         assert "timestamp_unix" in payload
@@ -338,6 +349,7 @@ class TestVariableLoad:
     def test_builds_the_schedule_from_the_frozen_trajectory(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
         expected = Utils.load_levels(nominal, 1)
+        highest = Utils.load_band(nominal)[1]
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
                 nominal_users=nominal,
@@ -350,11 +362,11 @@ class TestVariableLoad:
 
         schedule = locustfile.build_load_schedule(environment, started_at_unix=1000.0)
 
-        assert [entry["users"] for entry in schedule] == [nominal] + expected
+        assert [entry["users"] for entry in schedule] == [highest] + expected
         assert schedule[0] == {
             "level_index": 0,
             "timestamp_unix": 1000.0,
-            "users": nominal,
+            "users": highest,
         }
         assert schedule[1] == {
             "level_index": 1,
@@ -367,7 +379,7 @@ class TestVariableLoad:
         ]
         assert gaps == [20] * (len(expected) - 1)
 
-    def test_the_warmup_holds_the_nominal_without_the_ar_one(self) -> None:
+    def test_the_warmup_holds_the_band_top_without_the_ar_one(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
@@ -381,8 +393,29 @@ class TestVariableLoad:
 
         schedule = locustfile.build_load_schedule(environment, started_at_unix=1000.0)
 
-        assert schedule[0]["users"] == nominal
+        assert schedule[0]["users"] == Utils.load_band(nominal)[1]
         assert schedule[1]["timestamp_unix"] - schedule[0]["timestamp_unix"] == 60
+
+    def test_the_warmup_reaches_every_level_the_trajectory_visits(self) -> None:
+        for nominal in LOAD_NOMINAL_LEVELS:
+            for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1):
+                environment = SimpleNamespace(
+                    parsed_options=SimpleNamespace(
+                        nominal_users=nominal,
+                        scenario_id="s_01",
+                        execution_number=execution_number,
+                        load_hold_seconds=10,
+                        warmup_seconds=30,
+                    )
+                )
+
+                schedule = locustfile.build_load_schedule(
+                    environment, started_at_unix=1000.0
+                )
+
+                assert schedule[0]["users"] >= max(
+                    entry["users"] for entry in schedule[1:]
+                )
 
     def test_each_execution_of_a_band_visits_disjoint_levels(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
@@ -488,12 +521,7 @@ class TestVariableLoad:
 
         locustfile.mark_test_start(environment)
 
-        emitted = [
-            json.loads(line.removeprefix(locustfile.EVENT_PREFIX))
-            for line in capsys.readouterr().out.splitlines()
-            if line.startswith(locustfile.EVENT_PREFIX)
-        ]
-        started, schedule = emitted[:2]
+        started, schedule = emitted_events(capsys)[:2]
         assert started["event"] == "load_test_started"
         assert schedule["event"] == "load_schedule"
         assert schedule["levels"][0]["timestamp_unix"] == started["timestamp_unix"]
@@ -536,9 +564,9 @@ class TestVariableLoad:
         locustfile.emit_load_confirmations()
 
         emitted = [
-            json.loads(line.split(locustfile.EVENT_PREFIX, 1)[1])
-            for line in capsys.readouterr().out.splitlines()
-            if '"event":"load_levels_applied"' in line
+            event
+            for event in emitted_events(capsys)
+            if event["event"] == "load_levels_applied"
         ]
         assert [event["worker"] for event in emitted] == [0, 1]
         assert [len(event["confirmations"]) for event in emitted] == [1, 2]
@@ -636,7 +664,7 @@ class TestInitialState:
         locustfile.mark_test_start(worker)
         locustfile.mark_test_stop(worker)
 
-        assert locustfile.EVENT_PREFIX not in capsys.readouterr().out
+        assert emitted_events(capsys) == []
 
         master = SimpleNamespace(
             runner=SimpleNamespace(),
@@ -645,14 +673,11 @@ class TestInitialState:
         locustfile.mark_test_start(master)
         locustfile.mark_test_stop(master)
 
-        emitted = [
-            line
-            for line in capsys.readouterr().out.splitlines()
-            if line.startswith(locustfile.EVENT_PREFIX)
+        emitted = emitted_events(capsys)
+        assert [event["event"] for event in emitted] == [
+            "load_test_started",
+            "load_test_finished",
         ]
-        assert len(emitted) == 2
-        assert '"event":"load_test_started"' in emitted[0]
-        assert '"event":"load_test_finished"' in emitted[1]
 
     def test_reuses_author_ids_cyclically(self) -> None:
         locustfile.reset_author_id_sequence()
@@ -975,3 +1000,45 @@ class TestRequestHandling:
         method, url, name = user.client.calls[0]
         assert url == "/comments/50"
         assert name == "DELETE /comments/{id}"
+
+
+class TestEventLog:
+    def test_appends_every_event_to_the_configured_file(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        destination = tmp_path / "events.jsonl"
+        monkeypatch.setenv(locustfile.EVENT_LOG_VARIABLE, str(destination))
+
+        locustfile.emit_experiment_event("load_test_started")
+        locustfile.emit_experiment_event("load_test_finished")
+
+        recorded = [
+            json.loads(line)
+            for line in destination.read_text(encoding="utf-8").splitlines()
+        ]
+        assert [event["event"] for event in recorded] == [
+            "load_test_started",
+            "load_test_finished",
+        ]
+
+    def test_writes_one_self_contained_line_per_event(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        destination = tmp_path / "events.jsonl"
+        monkeypatch.setenv(locustfile.EVENT_LOG_VARIABLE, str(destination))
+
+        locustfile.emit_experiment_event("load_schedule", levels=[{"users": 550}])
+
+        lines = destination.read_text(encoding="utf-8").splitlines()
+        assert len(lines) == 1
+        assert json.loads(lines[0])["levels"] == [{"users": 550}]
+
+    def test_only_prints_when_no_file_is_configured(
+        self, monkeypatch, capsys, tmp_path
+    ) -> None:
+        monkeypatch.delenv(locustfile.EVENT_LOG_VARIABLE, raising=False)
+
+        locustfile.emit_experiment_event("load_test_started")
+
+        assert emitted_events(capsys)[0]["event"] == "load_test_started"
+        assert list(tmp_path.iterdir()) == []

@@ -12,13 +12,11 @@ repos:
     rev: v0.15.22
     hooks:
       - id: ruff-check
-        args: [--target-version=py312]
 
   - repo: https://github.com/psf/black
     rev: 26.5.1
     hooks:
       - id: black
-        args: [--target-version=py312]
 
   - repo: local
     hooks:
@@ -26,11 +24,7 @@ repos:
         name: pytest with branch coverage
         entry: >-
           .venv/bin/python -m pytest
-          --cov=machineLearning
-          --cov=loadGenerator
-          --cov=webServer
-          --cov=run_experiment
-          --cov=trajectories
+          --cov=src
           --cov-branch
           --cov-report=term-missing
           --cov-fail-under=80

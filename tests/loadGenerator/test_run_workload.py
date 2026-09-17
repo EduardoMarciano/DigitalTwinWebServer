@@ -178,3 +178,42 @@ class TestComposeLimits:
         assert compose["services"]["locust"]["container_name"] == (
             run_workload.LOAD_GENERATOR_CONTAINER_NAME
         )
+
+
+class TestEventLog:
+    def test_mounts_the_file_named_by_the_environment(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        observed = []
+        monkeypatch.setattr(
+            run_workload.subprocess,
+            "run",
+            lambda command, **_: observed.append(command),
+        )
+        destination = tmp_path / "locust" / "events.jsonl"
+        monkeypatch.setenv(run_workload.EVENT_LOG_VARIABLE, str(destination))
+
+        run_workload.run_workload(arguments())
+
+        command = observed[0]
+        assert "-v" in command
+        assert f"{tmp_path / 'locust'}:/mnt/locust/events:rw" in command
+        assert (
+            f"{run_workload.EVENT_LOG_VARIABLE}=/mnt/locust/events/events.jsonl"
+            in command
+        )
+        assert (tmp_path / "locust").is_dir()
+
+    def test_mounts_nothing_without_the_variable(self, monkeypatch) -> None:
+        observed = []
+        monkeypatch.setattr(
+            run_workload.subprocess,
+            "run",
+            lambda command, **_: observed.append(command),
+        )
+        monkeypatch.delenv(run_workload.EVENT_LOG_VARIABLE, raising=False)
+
+        run_workload.run_workload(arguments())
+
+        assert "-v" not in observed[0]
+        assert run_workload.EVENT_LOG_VARIABLE not in " ".join(observed[0])

@@ -15,7 +15,7 @@ from tests.machineLearning.dataset.support import source_frame, write_manifest
 
 class TestDatasetLoader:
     def test_loads_the_three_materialized_datasets(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory = tmp_path / "data" / "processed" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         groups = ["regular_train", "regular_validation", "regular_test"]
         row_counts: dict[str, int] = {}
@@ -47,7 +47,7 @@ class TestDatasetLoader:
     def test_rejects_a_feature_vector_shared_between_groups(
         self, tmp_path: Path
     ) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory = tmp_path / "data" / "processed" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         for group in ("regular_train", "regular_test"):
             frame = source_frame([0, 1])
@@ -108,7 +108,7 @@ class TestDatasetLoader:
 
     @staticmethod
     def _materialized(tmp_path: Path) -> Path:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory = tmp_path / "data" / "processed" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         row_counts: dict[str, int] = {}
         for offset, group in enumerate(("regular_train", "regular_test")):
@@ -143,7 +143,7 @@ class TestDatasetLoader:
     def test_loads_a_collection_without_the_validation_split(
         self, tmp_path: Path
     ) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory = tmp_path / "data" / "processed" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         groups = ("regular_train", "regular_test")
         for offset, group in enumerate(groups):
@@ -158,7 +158,7 @@ class TestDatasetLoader:
         assert list(datasets) == ["regular_train", "regular_test"]
 
     def test_rejects_missing_materialized_regular_splits(self, tmp_path: Path) -> None:
-        dataset_directory = tmp_path / "machineLearning" / "dataset" / "experiment_1"
+        dataset_directory = tmp_path / "data" / "processed" / "experiment_1"
         dataset_directory.mkdir(parents=True)
         frame = source_frame([0, 1])
         frame.to_csv(dataset_directory / "regular_train.csv", index=False)

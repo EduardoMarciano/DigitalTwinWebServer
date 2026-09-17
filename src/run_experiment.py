@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+
+"""Campaign entry point: validated input, planned runs and the resulting models."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from machineLearning import run_models
+from machineLearning.dataset import DatasetError
+from orchestrator.orchestrator import ExperimentError, execute_run
+from seed.generate_seed_sql import SeedError, verify_seed
+from utils import paths
+from utils.constants import (
+    DEV_REGULAR_EXECUTION_NUMBERS,
+    LOAD_NOMINAL_LEVELS,
+    LOAD_WARMUP_SECONDS,
+    REGULAR_EXECUTION_NUMBERS,
+    REGULAR_SCENARIO_ORDER,
+    REGULAR_SPLIT_SEQUENCE,
+    SCENARIO_GROUP_LIMITS,
+)
+from utils.functions import Utils
+
+positive_integer = Utils.positive_integer
+positive_float = Utils.positive_float
+duration = Utils.duration
+load_duration_seconds = Utils.load_duration_seconds
+
+
+# Scenarios covered by the reduced development selection.
+DEV_SCENARIO_IDS = ("s_01", "s_02", "s_28", "s_31", "s_32")
+
+# Representative load-band nominals used by the reduced development selection.
+DEV_LOAD_NOMINAL_LEVELS = (
+    LOAD_NOMINAL_LEVELS[0],
+    LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2],
+    LOAD_NOMINAL_LEVELS[-1],
+)
+
+# Command-line selections accepted for scenario execution.
+SCENARIO_SELECTION_MODES = ("all", "dev", "dev_all")
+
+# Selections that use reduced execution numbers for regular scenarios.
+REDUCED_EXECUTION_MODES = ("dev", "dev_all")
+
+# File used as the monotonic experiment identifier counter.
+EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
+
+# Estimated per-run orchestration overhead included in plan-duration reporting.
+RUN_OVERHEAD_SECONDS = 35
+
+# ASCII art printed by the experiment orchestrator at startup.
+DIGITAL_TWIN_BANNER = r"""
+                         DIGITAL TWIN
+  ____  _       _ _        _   _____          _
+ |  _ \(_) __ _(_) |_ __ _| | |_   _|_      _(_)_ __
+ | | | | |/ _` | | __/ _` | |   | | \ \ /\ / / | '_ \
+ | |_| | | (_| | | || (_| | |   | |  \ V  V /| | | | |
+ |____/|_|\__, |_|\__\__,_|_|   |_|   \_/\_/ |_|_| |_|
+          |___/
+""".strip("\n")
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        """Report a command-line parsing error.
+
+        :param message: Error message to display.
+        """
+        self.print_usage()
+        print(f"{self.prog}: error: {message}")
+        print(f"Example: python3 {self.prog} s_01 5m")
+        self.exit(2)
+
+
+def scenario_id(value: str) -> str:
+    """
+    :param value: Value received from the caller.
+    :return: str produced by the operation.
+    """
+    if value in SCENARIO_SELECTION_MODES:
+        return value
+    parts = value.split("_")
+    if len(parts) == 2:
+        group, index = parts
+        if (
+            group in SCENARIO_GROUP_LIMITS
+            and len(index) == 2
+            and index.isdigit()
+            and 1 <= int(index) <= SCENARIO_GROUP_LIMITS[group]
+        ):
+            return value
+    raise argparse.ArgumentTypeError(
+        "must be all, dev, dev_all, or a known scenario ID such as s_01"
+    )
+
+
+def parse_arguments() -> argparse.Namespace:
+    """
+    :return: argparse.Namespace produced by the operation.
+    """
+    parser = ArgumentParser(
+        description="Run a scenario and workload, then collect Prometheus data for the load interval."
+    )
+    parser.add_argument(
+        "scenario_id",
+        type=scenario_id,
+        help=(
+            "Scenario ID, such as s_01; use dev for "
+            f"{', '.join(DEV_SCENARIO_IDS)}, dev_all for every scenario with "
+            "the reduced execution plan; both development modes use only the "
+            "first, median, and last load bands; use all for every scenario."
+        ),
+    )
+    parser.add_argument(
+        "grafana",
+        nargs="?",
+        choices=("grafana",),
+        help="Optionally start Grafana for visualization.",
+    )
+    parser.add_argument(
+        "--no-validation",
+        action="store_true",
+        help="Skip validation-split regular runs in dev and dev_all modes.",
+    )
+    arguments = parser.parse_args()
+    if arguments.no_validation and arguments.scenario_id not in REDUCED_EXECUTION_MODES:
+        parser.error("--no-validation is only supported with dev and dev_all")
+    return arguments
+
+
+def plan_duration_seconds(plan: list[tuple[str, int, int]]) -> int:
+    """Return the seconds the given runs are expected to take.
+
+    :param plan: Runs as scenario, execution number and load band.
+    :return: int produced by the operation.
+    """
+    return sum(
+        load_duration_seconds(nominal_users)
+        + LOAD_WARMUP_SECONDS
+        + RUN_OVERHEAD_SECONDS
+        for _, _, nominal_users in plan
+    )
+
+
+def format_duration(seconds: int) -> str:
+    """Return the seconds as hours and minutes.
+
+    :param seconds: Seconds to format.
+    :return: str produced by the operation.
+    """
+    hours, remainder = divmod(int(seconds), 3600)
+    return f"{hours}h{remainder // 60:02d}m"
+
+
+def print_scenario_banner(
+    scenario_id: str,
+    position: int,
+    total: int,
+    execution_number: int = 1,
+    nominal_users: int = 0,
+    elapsed_seconds: int = 0,
+    total_seconds: int = 0,
+) -> None:
+    """
+    :param scenario_id: Scenario identifier.
+    :param position: Position used by the operation.
+    :param total: Total used by the operation.
+    :param execution_number: Execution number used by the operation.
+    :param nominal_users: Load band collected by the run.
+    :param elapsed_seconds: Seconds the runs already executed were expected to take.
+    :param total_seconds: Seconds the whole plan is expected to take.
+    """
+    separator = "=" * 58
+    print(
+        f"\n{separator}\n"
+        f"{DIGITAL_TWIN_BANNER}\n\n"
+        f"Scenario: {scenario_id}\n"
+        f"Execution: {execution_number}\n"
+        f"Load band: {nominal_users}\n"
+        f"Progress: {position}/{total}\n"
+        f"Time: {format_duration(elapsed_seconds)}/{format_duration(total_seconds)}\n"
+        f"{separator}",
+        flush=True,
+    )
+
+
+def next_experiment_id(repository_dir: Path) -> str:
+    """Return the next experiment id.
+
+    :param repository_dir: Repository dir used by the operation.
+    :return: str produced by the operation.
+    """
+    counter_path = repository_dir / EXPERIMENT_COUNTER_FILE
+    counter_path.parent.mkdir(parents=True, exist_ok=True)
+    last_id = 0
+    if counter_path.exists():
+        value = counter_path.read_text(encoding="utf-8").strip()
+        if not value.isdigit():
+            raise ExperimentError(
+                f"Invalid experiment counter in {counter_path}: {value!r}"
+            )
+        last_id = int(value)
+    next_id = last_id + 1
+    counter_path.write_text(f"{next_id}\n", encoding="utf-8")
+    return f"experiment_{next_id}"
+
+
+def build_experiment_plan(
+    selection: str, no_validation: bool = False
+) -> list[tuple[str, int, int]]:
+    """Expand the selection into one run per scenario, execution and load band.
+
+    :param selection: Selection used by the operation.
+    :param no_validation: Whether development modes omit validation runs.
+    :return: list[tuple[str, int, int]] produced by the operation.
+    """
+    scenario_ids = selected_scenario_ids(selection)
+    if selection in REDUCED_EXECUTION_MODES:
+        regular_execution_numbers = DEV_REGULAR_EXECUTION_NUMBERS
+        nominal_levels = DEV_LOAD_NOMINAL_LEVELS
+    else:
+        regular_execution_numbers = REGULAR_EXECUTION_NUMBERS
+        nominal_levels = LOAD_NOMINAL_LEVELS
+    return [
+        (scenario_id, execution_number, nominal_users)
+        for scenario_id in scenario_ids
+        for execution_number in regular_execution_numbers
+        if not no_validation
+        or REGULAR_SPLIT_SEQUENCE[execution_number - 1] != "validation"
+        for nominal_users in nominal_levels
+    ]
+
+
+def selected_scenario_ids(selection: str) -> tuple[str, ...]:
+    """
+    :param selection: Selection used by the operation.
+    :return: tuple[str, ...] produced by the operation.
+    """
+    if selection in ("all", "dev_all"):
+        return REGULAR_SCENARIO_ORDER
+    if selection == "dev":
+        return DEV_SCENARIO_IDS
+    return (selection,)
+
+
+def train_models(experiment_id: str) -> int:
+    """Build the dataset and train every model on the campaign that just finished.
+
+    :param experiment_id: Experiment identifier.
+    :return: int produced by the operation.
+    """
+    print(f"Training the models for {experiment_id}...", flush=True)
+    try:
+        results_directory = run_models.run(experiment_id)
+    except (DatasetError, OSError, ValueError) as error:
+        print(
+            f"Models not trained ({type(error).__name__}): {error}. The raw data "
+            f"of {experiment_id} is complete and the training can be repeated "
+            f"with run-models {experiment_id}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Machine learning results generated: {results_directory}")
+    run_models.build_tables_for(results_directory, experiment_id)
+    run_models.build_matrix_for(experiment_id)
+    return 0
+
+
+def main() -> int:
+    """Run the command-line entry point.
+
+    :return: int produced by the operation.
+    """
+    arguments = parse_arguments()
+    try:
+        verify_seed(paths.repository_root())
+    except SeedError as error:
+        print(f"Experiment failed: {error}", file=sys.stderr)
+        return 1
+    experiment_plan = build_experiment_plan(
+        arguments.scenario_id, arguments.no_validation
+    )
+    total_seconds = plan_duration_seconds(experiment_plan)
+    elapsed_seconds = 0
+    output_dirs = []
+    failures = []
+    try:
+        experiment_id = next_experiment_id(paths.repository_root())
+        print(f"Experiment ID: {experiment_id}", flush=True)
+        for position, (scenario_id, execution_number, nominal_users) in enumerate(
+            experiment_plan, start=1
+        ):
+            print_scenario_banner(
+                scenario_id,
+                position,
+                len(experiment_plan),
+                execution_number,
+                nominal_users,
+                elapsed_seconds,
+                total_seconds,
+            )
+            elapsed_seconds += (
+                load_duration_seconds(nominal_users)
+                + LOAD_WARMUP_SECONDS
+                + RUN_OVERHEAD_SECONDS
+            )
+            scenario_arguments = argparse.Namespace(**vars(arguments))
+            scenario_arguments.experiment_id = experiment_id
+            scenario_arguments.scenario_id = scenario_id
+            scenario_arguments.execution_number = execution_number
+            scenario_arguments.nominal_users = nominal_users
+            scenario_arguments.duration = f"{load_duration_seconds(nominal_users)}s"
+            try:
+                output_dirs.append(execute_run(scenario_arguments))
+            except (ExperimentError, OSError, ValueError) as error:
+                if len(experiment_plan) == 1:
+                    raise
+                failures.append(
+                    (scenario_id, execution_number, nominal_users, str(error))
+                )
+                print(
+                    f"Experiment {scenario_id} execution {execution_number} "
+                    f"band {nominal_users} failed: {error}",
+                )
+                print("Environment destroyed.", flush=True)
+
+    except Exception as error:
+        print(f"Experiment failed: {error}")
+        return 1
+
+    if failures:
+        print(
+            f"Batch completed with {len(output_dirs)} successful and "
+            f"{len(failures)} failed executions for {experiment_id}. "
+            "Raw data: data/raw/",
+        )
+        for scenario_id, execution_number, nominal_users, reason in failures:
+            print(
+                f"- {scenario_id} execution {execution_number} "
+                f"band {nominal_users}: {reason}",
+            )
+        print(
+            "The models were not trained: a partial campaign would produce a "
+            f"dataset that looks complete. Rerun the failed executions, or train "
+            f"{experiment_id} explicitly with run-models.",
+        )
+        return 1
+
+    if len(output_dirs) == 1:
+        print(f"Experiment completed. Raw data: {output_dirs[0]}")
+    else:
+        print(
+            f"All {len(output_dirs)} executions for {experiment_id} completed. "
+            "Raw data: data/raw/"
+        )
+    return train_models(experiment_id)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

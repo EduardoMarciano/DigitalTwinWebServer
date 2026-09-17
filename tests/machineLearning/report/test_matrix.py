@@ -16,10 +16,12 @@ def measurement_window(
     throughput: float,
     response: float,
     cpu_percent: float,
+    nominal_users: int = 550,
 ) -> dict:
     return {
         "run_id": run_id,
         "scenario_id": scenario_id,
+        "nominal_users": nominal_users,
         "cpu_limit_cores": cpu,
         "memory_limit_bytes": memory_mb * 1024 * 1024,
         "replicas": replicas,
@@ -103,3 +105,73 @@ class TestMatrixReport:
 
         assert output == tmp_path / "matrix.txt"
         assert "Factor space characterisation" in output.read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def banded_frame() -> pd.DataFrame:
+    rows = []
+    for band, throughput in ((62, 180.0), (550, 1600.0), (950, 1900.0)):
+        for run, scenario, cpu, cache in (
+            ("run_a", "s_01", 1.0, True),
+            ("run_b", "s_02", 1.0, False),
+            ("run_c", "s_03", 2.0, True),
+        ):
+            for _ in range(3):
+                rows.append(
+                    measurement_window(
+                        f"{run}_band{band}",
+                        scenario,
+                        cpu,
+                        1024,
+                        1,
+                        cache,
+                        throughput if cpu == 1.0 else throughput * 1.5,
+                        10.0,
+                        50.0,
+                        nominal_users=band,
+                    )
+                )
+    return pd.DataFrame(rows)
+
+
+class TestMatrixBands:
+    def test_reports_the_whole_matrix_before_the_bands(self, banded_frame) -> None:
+        report = matrix.build(banded_frame)
+
+        general = report.index("All bands - every execution of the matrix")
+        first_band = report.index("Band 62 (25-100 users)")
+        assert general < first_band
+
+    def test_reports_one_section_per_band_in_ascending_order(
+        self, banded_frame
+    ) -> None:
+        report = matrix.build(banded_frame)
+
+        positions = [report.index(f"Band {band} ") for band in (62, 550, 950)]
+        assert positions == sorted(positions)
+        assert report.count("Configuration ranking") == 4
+
+    def test_the_header_announces_the_bands(self, banded_frame) -> None:
+        report = matrix.build(banded_frame)
+
+        assert "3 load bands (62, 550, 950)" in report
+
+    def test_each_band_reports_its_own_saturation(self, banded_frame) -> None:
+        report = matrix.build(banded_frame)
+
+        assert "Highest observed throughput: 270 req/s" in report
+        assert "Highest observed throughput: 2850 req/s" in report
+
+    def test_a_single_band_is_not_repeated_after_the_general_section(
+        self, frame
+    ) -> None:
+        report = matrix.build(frame)
+
+        assert report.count("Configuration ranking") == 1
+        assert "all within band 550 (501-600 users)" in report
+
+    def test_survives_a_dataset_without_the_band_column(self, frame) -> None:
+        report = matrix.build(frame.drop(columns=["nominal_users"]))
+
+        assert "without a recorded load band" in report
+        assert report.count("Configuration ranking") == 1
