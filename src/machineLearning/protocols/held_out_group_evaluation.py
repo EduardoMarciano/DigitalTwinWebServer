@@ -9,10 +9,16 @@ from typing import Any, Callable, Sequence
 import numpy as np
 
 from machineLearning.configuration import CONFIGURATION_FACTOR_COLUMNS
-from machineLearning.dataset import DatasetError, SteadyStateDataset
+from machineLearning.dataset import (
+    DatasetError,
+    SteadyStateDataset,
+    held_out_validation_execution,
+)
 from machineLearning.protocols.evaluation import Evaluation
 from machineLearning.protocols.fold import Fold
-from utils.constants import REGULAR_VALIDATION_EXECUTION
+from machineLearning.dataset.split_protocol import (
+    HELD_OUT_VALIDATION_ASSIGNMENT_NAME,
+)
 
 # Metric that counts samples instead of measuring error, and so is summed.
 COUNT_METRIC = "positive_sample_count"
@@ -41,8 +47,7 @@ class HeldOutGroupEvaluation(Evaluation):
         :return: list[Fold] produced by the operation.
         """
         pool = self.regular_pool(datasets)
-        executions = pool.identifiers["execution_number"].to_numpy()
-        selection = executions == REGULAR_VALIDATION_EXECUTION
+        selection = self.selection_mask(pool)
         groups = self.held_out_groups(pool)
         if not groups:
             raise DatasetError(f"The {self.name} protocol produced no folds")
@@ -56,11 +61,33 @@ class HeldOutGroupEvaluation(Evaluation):
                     self.test_group: test,
                 },
                 required_groups=("regular_train", self.test_group),
-                validation_execution=REGULAR_VALIDATION_EXECUTION,
+                validation_assignment=HELD_OUT_VALIDATION_ASSIGNMENT_NAME,
                 held_out=name,
             )
             for name, test in groups
         ]
+
+    @staticmethod
+    def selection_mask(pool: SteadyStateDataset) -> np.ndarray:
+        """Select the execution each configuration reserved for model selection.
+
+        :param pool: Regular data every fold partitions.
+        :return: np.ndarray produced by the operation.
+        """
+        scenarios = pool.identifiers["scenario_id"].to_numpy()
+        executions = pool.identifiers["execution_number"].to_numpy()
+        collected = tuple(sorted({int(execution) for execution in executions}))
+        reserved = {
+            str(scenario): held_out_validation_execution(str(scenario), collected)
+            for scenario in np.unique(scenarios)
+        }
+        return np.array(
+            [
+                reserved[str(scenario)] == int(execution)
+                for scenario, execution in zip(scenarios, executions)
+            ],
+            dtype=bool,
+        )
 
     def factor_level_groups(
         self,

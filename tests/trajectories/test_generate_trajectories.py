@@ -11,6 +11,10 @@ from trajectories.generate_trajectories import LOAD_TRAJECTORIES_PER_BAND
 from utils.constants import LOAD_NOMINAL_LEVELS
 from utils.functions import Utils
 
+# Banda exercitada pelos testes, tirada do catálogo em vez de fixada.
+NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
+NIVEIS = Utils.load_level_count(NOMINAL)
+
 
 def frozen_document() -> dict:
     path = Path(generate_trajectories.__file__).resolve().parent
@@ -93,13 +97,13 @@ class TestBandCandidates:
     def test_keeps_only_seeds_that_visit_every_level_once(self, monkeypatch) -> None:
         monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 200)
 
-        candidates = generate_trajectories.band_candidates(550, 10)
+        candidates = generate_trajectories.band_candidates(NOMINAL, NIVEIS)
 
         assert candidates
         for seed, levels in candidates:
-            assert len(levels) == 10
+            assert len(levels) == NIVEIS
             drawn = generate_trajectories.load_trajectory(
-                550, seed=seed, level_count=10
+                NOMINAL, seed=seed, level_count=NIVEIS
             )
             assert frozenset(drawn) == levels
 
@@ -108,14 +112,14 @@ class TestBuild:
     def test_assembles_one_band_with_disjoint_trajectories(self, monkeypatch) -> None:
         monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 4_000)
         monkeypatch.setattr(generate_trajectories, "LOAD_TRAJECTORIES_PER_BAND", 3)
-        monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (550,))
+        monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (NOMINAL,))
 
         document = generate_trajectories.build()
 
-        band = document["bands"]["550"]
-        assert list(document["bands"]) == ["550"]
+        band = document["bands"][str(NOMINAL)]
+        assert list(document["bands"]) == [str(NOMINAL)]
         assert document["trajectories_per_band"] == 3
-        assert (band["lowest_users"], band["highest_users"]) == Utils.load_band(550)
+        assert (band["lowest_users"], band["highest_users"]) == Utils.load_band(NOMINAL)
         assert list(band["levels"]) == ["1", "2", "3"]
         drawn = [
             level for trajectory in band["levels"].values() for level in trajectory
@@ -132,7 +136,7 @@ class TestBuild:
 
     def test_rejects_a_band_it_cannot_pack(self, monkeypatch) -> None:
         monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 4_000)
-        monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (550,))
+        monkeypatch.setattr(generate_trajectories, "LOAD_NOMINAL_LEVELS", (NOMINAL,))
         monkeypatch.setattr(
             generate_trajectories, "pack_disjoint", lambda *arguments: []
         )

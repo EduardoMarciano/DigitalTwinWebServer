@@ -1,0 +1,448 @@
+Factor space characterisation of the collected system.
+Aggregated from 10s measurement windows, median within each execution and then across the executions of a configuration.
+Covers every split (regular_test, regular_train) because pairs that isolate a factor may fall on opposite sides of the split protocol.
+324 executions over 54 configurations, reported for the whole matrix and then for each of the 3 load bands (62, 550, 950).
+
+=========================================
+All bands - every execution of the matrix
+=========================================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Response avg (ms)  Response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     6              236.42            2192.65            2476.00                  1.94
+    2     s_07   0.5cpu 768MB 1rep cache_on     6              354.75            1526.60            1757.26                  1.36
+    3     s_13  0.5cpu 1024MB 1rep cache_on     6              374.15            1449.86            1697.61                  1.30
+    4     s_02  0.5cpu 512MB 1rep cache_off     6              389.92            1448.69            1557.96                  1.27
+    5     s_08  0.5cpu 768MB 1rep cache_off     6              390.38            1444.91            1567.28                  1.27
+    6     s_14 0.5cpu 1024MB 1rep cache_off     6              391.25            1443.69            1547.00                  1.27
+    7     s_03   0.5cpu 512MB 2rep cache_on     6              463.68            1063.88            1234.26                  1.88
+    8     s_19     1cpu 512MB 1rep cache_on     6              479.32            1074.23            1202.00                  1.88
+    9     s_37   1.5cpu 512MB 1rep cache_on     6              581.83             878.52             959.25                  1.86
+   10     s_05   0.5cpu 512MB 3rep cache_on     6              629.70             873.27            1452.79                  2.16
+   11     s_09   0.5cpu 768MB 2rep cache_on     6              642.38             828.33            1157.81                  1.45
+   12     s_16 0.5cpu 1024MB 2rep cache_off     6              648.33             746.95             832.75                  1.45
+   13     s_04  0.5cpu 512MB 2rep cache_off     6              649.52             859.11             956.75                  1.46
+   14     s_15  0.5cpu 1024MB 2rep cache_on     6              653.20             872.16            1309.90                  1.43
+   15     s_10  0.5cpu 768MB 2rep cache_off     6              674.08             767.51             871.25                  1.39
+   16     s_25     1cpu 768MB 1rep cache_on     6              725.10             752.15             865.00                  1.33
+   17     s_26    1cpu 768MB 1rep cache_off     6              767.30             732.32             772.71                  1.24
+   18     s_20    1cpu 512MB 1rep cache_off     6              769.22             733.82             786.25                  1.24
+   19     s_31    1cpu 1024MB 1rep cache_on     6              772.15             716.40             851.88                  1.27
+   20     s_44  1.5cpu 768MB 1rep cache_off     6              775.65             722.69             759.00                  1.24
+   21     s_50 1.5cpu 1024MB 1rep cache_off     6              778.02             733.57             768.50                  1.25
+   22     s_32   1cpu 1024MB 1rep cache_off     6              778.05             726.03             775.75                  1.24
+   23     s_38  1.5cpu 512MB 1rep cache_off     6              779.10             718.11             752.00                  1.25
+   24     s_06  0.5cpu 512MB 3rep cache_off     6              796.58             637.45             788.39                  1.62
+   25     s_18 0.5cpu 1024MB 3rep cache_off     6              806.08             593.00             712.67                  1.64
+   26     s_21     1cpu 512MB 2rep cache_on     6              881.88             588.97             672.75                  2.09
+   27     s_17  0.5cpu 1024MB 3rep cache_on     6              891.08             608.77             945.00                  1.59
+   28     s_11   0.5cpu 768MB 3rep cache_on     6              911.48             577.57             845.00                  1.55
+   29     s_12  0.5cpu 768MB 3rep cache_off     6              915.95             582.46             702.00                  1.60
+   30     s_43   1.5cpu 768MB 1rep cache_on     6              935.05             575.73             665.50                  1.30
+   31     s_49  1.5cpu 1024MB 1rep cache_on     6             1018.52             543.62             663.50                  1.26
+   32     s_27     1cpu 768MB 2rep cache_on     6             1136.45             417.37             564.25                  1.59
+   33     s_39   1.5cpu 512MB 2rep cache_on     6             1158.20             442.12             552.35                  2.26
+   34     s_28    1cpu 768MB 2rep cache_off     6             1183.47             451.22             514.50                  1.63
+   35     s_33    1cpu 1024MB 2rep cache_on     6             1203.53             386.55             546.62                  1.50
+   36     s_22    1cpu 512MB 2rep cache_off     6             1229.65             421.09             474.15                  1.62
+   37     s_34   1cpu 1024MB 2rep cache_off     6             1231.00             428.93             481.25                  1.62
+   38     s_23     1cpu 512MB 3rep cache_on     6             1237.68             376.07             569.70                  2.30
+   39     s_40  1.5cpu 512MB 2rep cache_off     6             1437.15             333.34             385.00                  1.71
+   40     s_52 1.5cpu 1024MB 2rep cache_off     6             1438.58             322.31             370.00                  1.71
+   41     s_46  1.5cpu 768MB 2rep cache_off     6             1439.50             318.96             356.87                  1.71
+   42     s_29     1cpu 768MB 3rep cache_on     6             1467.50             290.49             527.75                  1.89
+   43     s_36   1cpu 1024MB 3rep cache_off     6             1468.40             293.08             436.50                  1.96
+   44     s_41   1.5cpu 512MB 3rep cache_on     6             1488.15              34.48             142.45                  2.32
+   45     s_24    1cpu 512MB 3rep cache_off     6             1498.10             292.75             497.62                  1.93
+   46     s_30    1cpu 768MB 3rep cache_off     6             1503.57             302.61             463.26                  1.92
+   47     s_35    1cpu 1024MB 3rep cache_on     6             1608.00             129.11             295.25                  1.78
+   48     s_45   1.5cpu 768MB 2rep cache_on     6             1622.72             183.00             302.82                  1.76
+   49     s_51  1.5cpu 1024MB 2rep cache_on     6             1648.70             138.95             283.52                  1.73
+   50     s_48  1.5cpu 768MB 3rep cache_off     6             1677.07              53.74             111.25                  2.13
+   51     s_47   1.5cpu 768MB 3rep cache_on     6             1678.50              51.64             118.75                  2.19
+   52     s_42  1.5cpu 512MB 3rep cache_off     6             1678.88              41.43              98.75                  2.11
+   53     s_53  1.5cpu 1024MB 3rep cache_on     6             1697.52              70.97             153.25                  2.04
+   54     s_54 1.5cpu 1024MB 3rep cache_off     6             1703.07              71.05             135.25                  2.14
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1 18        +84% better       -51% better       -50% better            +9% worse
+        CPU  0.5 -> 1.5 18       +118% better       -66% better       -66% better           +16% worse
+        CPU    1 -> 1.5 18        +18% better       -32% better       -33% better            +7% worse
+Memory (MB)  512 -> 768 18        +15% better       -19% better       -17% better          -13% better
+Memory (MB) 512 -> 1024 18        +17% better       -21% better       -18% better          -14% better
+Memory (MB) 768 -> 1024 18         +2% better        -3% better        -1% better           -1% better
+   Replicas      1 -> 2 18        +71% better       -48% better       -42% better           +21% worse
+   Replicas      1 -> 3 18       +109% better       -68% better       -56% better           +41% worse
+   Replicas      2 -> 3 18        +22% better       -39% better       -24% better           +16% worse
+      Cache   off -> on 27          -5% worse         +9% worse        +23% worse           +10% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02              0.61x             0.66x             0.63x                0.66x
+ 0.5cpu 512MB 2rep s_03 s_04              0.71x             0.81x             0.78x                0.78x
+ 0.5cpu 512MB 3rep s_05 s_06              0.79x             0.73x             0.54x                0.75x
+ 0.5cpu 768MB 1rep s_07 s_08              0.91x             0.95x             0.89x                0.93x
+ 0.5cpu 768MB 2rep s_09 s_10              0.95x             0.93x             0.75x                0.95x
+ 0.5cpu 768MB 3rep s_11 s_12               1.0x             1.01x             0.83x                1.04x
+0.5cpu 1024MB 1rep s_13 s_14              0.96x              1.0x             0.91x                0.98x
+0.5cpu 1024MB 2rep s_15 s_16              1.01x             0.86x             0.64x                1.01x
+0.5cpu 1024MB 3rep s_17 s_18              1.11x             0.97x             0.75x                1.03x
+   1cpu 512MB 1rep s_19 s_20              0.62x             0.68x             0.65x                0.66x
+   1cpu 512MB 2rep s_21 s_22              0.72x             0.71x              0.7x                0.77x
+   1cpu 512MB 3rep s_23 s_24              0.83x             0.78x             0.87x                0.84x
+   1cpu 768MB 1rep s_25 s_26              0.95x             0.97x             0.89x                0.93x
+   1cpu 768MB 2rep s_27 s_28              0.96x             1.08x             0.91x                1.03x
+   1cpu 768MB 3rep s_29 s_30              0.98x             1.04x             0.88x                1.02x
+  1cpu 1024MB 1rep s_31 s_32              0.99x             1.01x             0.91x                0.98x
+  1cpu 1024MB 2rep s_33 s_34              0.98x             1.11x             0.88x                1.08x
+  1cpu 1024MB 3rep s_35 s_36               1.1x             2.27x             1.48x                 1.1x
+ 1.5cpu 512MB 1rep s_37 s_38              0.75x             0.82x             0.78x                0.67x
+ 1.5cpu 512MB 2rep s_39 s_40              0.81x             0.75x              0.7x                0.76x
+ 1.5cpu 512MB 3rep s_41 s_42              0.89x              1.2x             0.69x                0.91x
+ 1.5cpu 768MB 1rep s_43 s_44              1.21x             1.26x             1.14x                0.95x
+ 1.5cpu 768MB 2rep s_45 s_46              1.13x             1.74x             1.18x                0.97x
+ 1.5cpu 768MB 3rep s_47 s_48               1.0x             1.04x             0.94x                0.97x
+1.5cpu 1024MB 1rep s_49 s_50              1.31x             1.35x             1.16x                0.99x
+1.5cpu 1024MB 2rep s_51 s_52              1.15x             2.32x              1.3x                0.99x
+1.5cpu 1024MB 3rep s_53 s_54               1.0x              1.0x             0.88x                1.05x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 1703 req/s
+Configurations within 95% of it: 7 of 54
+Lowest observed throughput: 236 req/s (14% of the highest)
+
+======================
+Band 62 (25-100 users)
+======================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Response avg (ms)  Response p95 (ms)  CPU per request (ms)
+    1     s_54 1.5cpu 1024MB 3rep cache_off     2              131.75               8.40              15.60                  1.62
+    2     s_51  1.5cpu 1024MB 2rep cache_on     2              131.78               5.99              10.75                  1.47
+    3     s_50 1.5cpu 1024MB 1rep cache_off     2              132.77               8.08              15.16                  1.26
+    4     s_30    1cpu 768MB 3rep cache_off     2              132.90               8.43              16.00                  1.61
+    5     s_08  0.5cpu 768MB 1rep cache_off     2              133.15               8.10              16.00                  1.25
+    6     s_18 0.5cpu 1024MB 3rep cache_off     2              133.35               8.46              16.25                  1.64
+    7     s_35    1cpu 1024MB 3rep cache_on     2              133.55               6.05              11.00                  1.56
+    8     s_28    1cpu 768MB 2rep cache_off     2              133.57               8.21              16.00                  1.45
+    9     s_53  1.5cpu 1024MB 3rep cache_on     2              133.57               6.08              11.00                  1.64
+   10     s_32   1cpu 1024MB 1rep cache_off     2              133.62               8.08              15.50                  1.24
+   11     s_49  1.5cpu 1024MB 1rep cache_on     2              133.72               5.67              11.00                  1.22
+   12     s_15  0.5cpu 1024MB 2rep cache_on     2              133.73               5.90              10.67                  1.47
+   13     s_41   1.5cpu 512MB 3rep cache_on     2              133.73               6.36              11.00                  1.65
+   14     s_37   1.5cpu 512MB 1rep cache_on     2              133.98               6.20              11.00                  1.27
+   15     s_40  1.5cpu 512MB 2rep cache_off     2              134.07               8.28              16.00                  1.48
+   16     s_26    1cpu 768MB 1rep cache_off     2              134.12               8.01              15.55                  1.22
+   17     s_19     1cpu 512MB 1rep cache_on     2              134.22               6.59              12.75                  1.30
+   18     s_29     1cpu 768MB 3rep cache_on     2              134.52               6.12              11.00                  1.58
+   19     s_12  0.5cpu 768MB 3rep cache_off     2              156.98               8.45              17.00                  1.64
+   20     s_21     1cpu 512MB 2rep cache_on     2              157.40               6.31              11.25                  1.50
+   21     s_05   0.5cpu 512MB 3rep cache_on     2              157.45               6.42              11.00                  1.60
+   22     s_46  1.5cpu 768MB 2rep cache_off     2              157.45               8.31              16.75                  1.46
+   23     s_07   0.5cpu 768MB 1rep cache_on     2              157.57               6.72              11.96                  1.21
+   24     s_13  0.5cpu 1024MB 1rep cache_on     2              157.57               5.74              11.00                  1.18
+   25     s_24    1cpu 512MB 3rep cache_off     2              157.70               8.46              16.50                  1.59
+   26     s_52 1.5cpu 1024MB 2rep cache_off     2              157.88               8.22              15.75                  1.45
+   27     s_16 0.5cpu 1024MB 2rep cache_off     2              157.90               8.22              16.00                  1.45
+   28     s_22    1cpu 512MB 2rep cache_off     2              158.07               8.18              16.00                  1.46
+   29     s_17  0.5cpu 1024MB 3rep cache_on     2              158.22               6.10              11.00                  1.55
+   30     s_42  1.5cpu 512MB 3rep cache_off     2              158.25               8.44              16.50                  1.58
+   31     s_06  0.5cpu 512MB 3rep cache_off     2              158.60               8.39              15.75                  1.61
+   32     s_48  1.5cpu 768MB 3rep cache_off     2              158.78               8.42              16.32                  1.61
+   33     s_23     1cpu 512MB 3rep cache_on     2              158.88               6.42              11.00                  1.63
+   34     s_36   1cpu 1024MB 3rep cache_off     2              158.98               8.34              16.39                  1.60
+   35     s_47   1.5cpu 768MB 3rep cache_on     2              159.40               6.18              11.00                  1.57
+   36     s_04  0.5cpu 512MB 2rep cache_off     2              159.52               8.20              16.00                  1.45
+   37     s_38  1.5cpu 512MB 1rep cache_off     2              165.80               8.14              16.00                  1.23
+   38     s_27     1cpu 768MB 2rep cache_on     2              166.32               5.91              10.95                  1.41
+   39     s_45   1.5cpu 768MB 2rep cache_on     2              166.58               6.49              12.75                  1.43
+   40     s_01   0.5cpu 512MB 1rep cache_on     2              166.75               7.50              12.50                  1.26
+   41     s_02  0.5cpu 512MB 1rep cache_off     2              166.75               8.07              15.68                  1.22
+   42     s_10  0.5cpu 768MB 2rep cache_off     2              166.92               8.22              16.07                  1.43
+   43     s_03   0.5cpu 512MB 2rep cache_on     2              167.30               6.52              11.50                  1.49
+   44     s_11   0.5cpu 768MB 3rep cache_on     2              167.35               6.09              11.00                  1.55
+   45     s_34   1cpu 1024MB 2rep cache_off     2              167.42               8.24              16.75                  1.43
+   46     s_43   1.5cpu 768MB 1rep cache_on     2              167.55               5.93              11.00                  1.20
+   47     s_33    1cpu 1024MB 2rep cache_on     2              167.72               5.94              11.00                  1.46
+   48     s_39   1.5cpu 512MB 2rep cache_on     2              167.75               6.28              11.00                  1.50
+   49     s_09   0.5cpu 768MB 2rep cache_on     2              168.00               5.98              11.00                  1.41
+   50     s_31    1cpu 1024MB 1rep cache_on     2              168.20               5.71              10.50                  1.18
+   51     s_20    1cpu 512MB 1rep cache_off     2              168.32               8.29              15.82                  1.22
+   52     s_44  1.5cpu 768MB 1rep cache_off     2              168.32               8.13              16.00                  1.22
+   53     s_25     1cpu 768MB 1rep cache_on     2              168.35               5.90              11.00                  1.18
+   54     s_14 0.5cpu 1024MB 1rep cache_off     2              168.88               8.14              16.01                  1.23
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1 18          -4% worse        -2% better        -1% better           -0% better
+        CPU  0.5 -> 1.5 18          -5% worse        -1% better        -1% better            +1% worse
+        CPU    1 -> 1.5 18          -1% worse         +0% worse        -0% better            +1% worse
+Memory (MB)  512 -> 768 18          -0% worse        -3% better         +0% worse           -2% better
+Memory (MB) 512 -> 1024 18          -5% worse        -4% better        -2% better           -1% better
+Memory (MB) 768 -> 1024 18          -5% worse        -2% better        -2% better            +1% worse
+   Replicas      1 -> 2 18         +2% better         +0% worse         +1% worse           +19% worse
+   Replicas      1 -> 3 18          -3% worse         +2% worse         +0% worse           +31% worse
+   Replicas      2 -> 3 18          -5% worse         +2% worse        -0% better           +10% worse
+      Cache   off -> on 27         +1% better       -25% better       -30% better           -1% better
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02               1.0x             1.08x             1.25x                0.96x
+ 0.5cpu 512MB 2rep s_03 s_04              1.05x             1.26x             1.39x                0.98x
+ 0.5cpu 512MB 3rep s_05 s_06              0.99x             1.31x             1.43x                 1.0x
+ 0.5cpu 768MB 1rep s_07 s_08              1.18x             1.21x             1.34x                1.03x
+ 0.5cpu 768MB 2rep s_09 s_10              1.01x             1.38x             1.46x                1.01x
+ 0.5cpu 768MB 3rep s_11 s_12              1.07x             1.39x             1.55x                1.06x
+0.5cpu 1024MB 1rep s_13 s_14              0.93x             1.42x             1.46x                1.04x
+0.5cpu 1024MB 2rep s_15 s_16              0.85x             1.39x              1.5x                0.99x
+0.5cpu 1024MB 3rep s_17 s_18              1.19x             1.39x             1.48x                1.06x
+   1cpu 512MB 1rep s_19 s_20               0.8x             1.26x             1.24x                0.94x
+   1cpu 512MB 2rep s_21 s_22               1.0x              1.3x             1.42x                0.97x
+   1cpu 512MB 3rep s_23 s_24              1.01x             1.32x              1.5x                0.98x
+   1cpu 768MB 1rep s_25 s_26              1.26x             1.36x             1.41x                1.03x
+   1cpu 768MB 2rep s_27 s_28              1.25x             1.39x             1.46x                1.03x
+   1cpu 768MB 3rep s_29 s_30              1.01x             1.38x             1.45x                1.02x
+  1cpu 1024MB 1rep s_31 s_32              1.26x             1.41x             1.48x                1.05x
+  1cpu 1024MB 2rep s_33 s_34               1.0x             1.39x             1.52x                0.98x
+  1cpu 1024MB 3rep s_35 s_36              0.84x             1.38x             1.49x                1.02x
+ 1.5cpu 512MB 1rep s_37 s_38              0.81x             1.31x             1.45x                0.97x
+ 1.5cpu 512MB 2rep s_39 s_40              1.25x             1.32x             1.45x                0.99x
+ 1.5cpu 512MB 3rep s_41 s_42              0.85x             1.33x              1.5x                0.96x
+ 1.5cpu 768MB 1rep s_43 s_44               1.0x             1.37x             1.45x                1.02x
+ 1.5cpu 768MB 2rep s_45 s_46              1.06x             1.28x             1.31x                1.02x
+ 1.5cpu 768MB 3rep s_47 s_48               1.0x             1.36x             1.48x                1.03x
+1.5cpu 1024MB 1rep s_49 s_50              1.01x             1.42x             1.38x                1.03x
+1.5cpu 1024MB 2rep s_51 s_52              0.83x             1.37x             1.47x                0.99x
+1.5cpu 1024MB 3rep s_53 s_54              1.01x             1.38x             1.42x                0.98x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 169 req/s
+Configurations within 95% of it: 18 of 54
+Lowest observed throughput: 132 req/s (78% of the highest)
+
+========================
+Band 550 (501-600 users)
+========================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Response avg (ms)  Response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     2              257.70            2192.65            2476.00                  1.94
+    2     s_07   0.5cpu 768MB 1rep cache_on     2              368.20            1526.60            1757.26                  1.36
+    3     s_13  0.5cpu 1024MB 1rep cache_on     2              384.35            1449.86            1697.61                  1.30
+    4     s_02  0.5cpu 512MB 1rep cache_off     2              391.60            1448.69            1557.96                  1.27
+    5     s_08  0.5cpu 768MB 1rep cache_off     2              391.72            1444.91            1567.28                  1.28
+    6     s_14 0.5cpu 1024MB 1rep cache_off     2              393.52            1443.69            1547.00                  1.27
+    7     s_03   0.5cpu 512MB 2rep cache_on     2              529.80            1063.88            1234.26                  1.88
+    8     s_19     1cpu 512MB 1rep cache_on     2              531.38            1074.23            1202.00                  1.88
+    9     s_05   0.5cpu 512MB 3rep cache_on     2              629.70             873.27            1452.79                  2.38
+   10     s_04  0.5cpu 512MB 2rep cache_off     2              649.52             859.11             956.75                  1.54
+   11     s_37   1.5cpu 512MB 1rep cache_on     2              650.42             878.52             959.25                  1.86
+   12     s_15  0.5cpu 1024MB 2rep cache_on     2              653.20             872.16            1309.90                  1.53
+   13     s_09   0.5cpu 768MB 2rep cache_on     2              685.78             828.33            1157.81                  1.47
+   14     s_10  0.5cpu 768MB 2rep cache_off     2              732.18             767.51             871.25                  1.36
+   15     s_16 0.5cpu 1024MB 2rep cache_off     2              742.35             746.95             832.75                  1.35
+   16     s_25     1cpu 768MB 1rep cache_on     2              746.40             752.15             865.00                  1.33
+   17     s_20    1cpu 512MB 1rep cache_off     2              772.30             733.82             786.25                  1.24
+   18     s_26    1cpu 768MB 1rep cache_off     2              775.58             732.32             772.71                  1.24
+   19     s_50 1.5cpu 1024MB 1rep cache_off     2              778.02             733.57             768.50                  1.24
+   20     s_32   1cpu 1024MB 1rep cache_off     2              781.58             726.03             775.75                  1.24
+   21     s_38  1.5cpu 512MB 1rep cache_off     2              784.62             718.11             752.00                  1.25
+   22     s_44  1.5cpu 768MB 1rep cache_off     2              784.95             722.69             759.00                  1.25
+   23     s_31    1cpu 1024MB 1rep cache_on     2              785.50             716.40             851.88                  1.27
+   24     s_06  0.5cpu 512MB 3rep cache_off     2              869.70             637.45             788.39                  1.73
+   25     s_17  0.5cpu 1024MB 3rep cache_on     2              893.10             608.77             945.00                  1.68
+   26     s_12  0.5cpu 768MB 3rep cache_off     2              943.58             582.46             702.00                  1.59
+   27     s_21     1cpu 512MB 2rep cache_on     2              948.92             588.97             672.75                  2.09
+   28     s_18 0.5cpu 1024MB 3rep cache_off     2              949.62             593.00             712.67                  1.58
+   29     s_11   0.5cpu 768MB 3rep cache_on     2              967.42             577.57             845.00                  1.55
+   30     s_43   1.5cpu 768MB 1rep cache_on     2              991.25             575.73             665.50                  1.30
+   31     s_49  1.5cpu 1024MB 1rep cache_on     2             1048.65             543.62             663.50                  1.26
+   32     s_28    1cpu 768MB 2rep cache_off     2             1201.15             451.22             514.50                  1.66
+   33     s_39   1.5cpu 512MB 2rep cache_on     2             1202.88             442.12             552.35                  2.26
+   34     s_34   1cpu 1024MB 2rep cache_off     2             1235.85             428.93             481.25                  1.62
+   35     s_22    1cpu 512MB 2rep cache_off     2             1236.75             421.09             474.15                  1.62
+   36     s_27     1cpu 768MB 2rep cache_on     2             1256.28             417.37             564.25                  1.59
+   37     s_23     1cpu 512MB 3rep cache_on     2             1306.47             376.07             569.70                  2.30
+   38     s_33    1cpu 1024MB 2rep cache_on     2             1329.75             386.55             546.62                  1.50
+   39     s_52 1.5cpu 1024MB 2rep cache_off     2             1438.58             322.31             370.00                  1.71
+   40     s_40  1.5cpu 512MB 2rep cache_off     2             1443.75             333.34             385.00                  1.71
+   41     s_46  1.5cpu 768MB 2rep cache_off     2             1453.92             318.96             356.87                  1.71
+   42     s_24    1cpu 512MB 3rep cache_off     2             1498.10             292.75             497.62                  1.99
+   43     s_29     1cpu 768MB 3rep cache_on     2             1498.62             290.49             527.75                  2.01
+   44     s_36   1cpu 1024MB 3rep cache_off     2             1502.12             293.08             436.50                  1.99
+   45     s_30    1cpu 768MB 3rep cache_off     2             1505.60             302.61             463.26                  1.99
+   46     s_41   1.5cpu 512MB 3rep cache_on     2             1634.08              34.48             142.45                  2.32
+   47     s_45   1.5cpu 768MB 2rep cache_on     2             1663.18             183.00             302.82                  1.76
+   48     s_51  1.5cpu 1024MB 2rep cache_on     2             1664.65             138.95             283.52                  1.73
+   49     s_35    1cpu 1024MB 3rep cache_on     2             1675.58             129.11             295.25                  1.78
+   50     s_48  1.5cpu 768MB 3rep cache_off     2             1677.07              53.74             111.25                  2.13
+   51     s_47   1.5cpu 768MB 3rep cache_on     2             1678.50              51.64             118.75                  2.19
+   52     s_42  1.5cpu 512MB 3rep cache_off     2             1678.88              41.43              98.75                  2.11
+   53     s_53  1.5cpu 1024MB 3rep cache_on     2             1697.52              70.97             153.25                  2.04
+   54     s_54 1.5cpu 1024MB 3rep cache_off     2             1703.07              71.05             135.25                  2.14
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1 18        +80% better       -51% better       -50% better            +8% worse
+        CPU  0.5 -> 1.5 18       +110% better       -66% better       -66% better           +14% worse
+        CPU    1 -> 1.5 18        +16% better       -32% better       -33% better            +5% worse
+Memory (MB)  512 -> 768 18        +14% better       -19% better       -17% better          -14% better
+Memory (MB) 512 -> 1024 18        +16% better       -21% better       -18% better          -15% better
+Memory (MB) 768 -> 1024 18         +2% better        -3% better        -1% better           -2% better
+   Replicas      1 -> 2 18        +73% better       -48% better       -42% better           +22% worse
+   Replicas      1 -> 3 18       +109% better       -68% better       -56% better           +43% worse
+   Replicas      2 -> 3 18        +21% better       -39% better       -24% better           +18% worse
+      Cache   off -> on 27          -2% worse         +9% worse        +23% worse           +11% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02              0.66x             0.66x             0.63x                0.66x
+ 0.5cpu 512MB 2rep s_03 s_04              0.82x             0.81x             0.78x                0.82x
+ 0.5cpu 512MB 3rep s_05 s_06              0.72x             0.73x             0.54x                0.73x
+ 0.5cpu 768MB 1rep s_07 s_08              0.94x             0.95x             0.89x                0.94x
+ 0.5cpu 768MB 2rep s_09 s_10              0.94x             0.93x             0.75x                0.93x
+ 0.5cpu 768MB 3rep s_11 s_12              1.03x             1.01x             0.83x                1.02x
+0.5cpu 1024MB 1rep s_13 s_14              0.98x              1.0x             0.91x                0.98x
+0.5cpu 1024MB 2rep s_15 s_16              0.88x             0.86x             0.64x                0.88x
+0.5cpu 1024MB 3rep s_17 s_18              0.94x             0.97x             0.75x                0.94x
+   1cpu 512MB 1rep s_19 s_20              0.69x             0.68x             0.65x                0.66x
+   1cpu 512MB 2rep s_21 s_22              0.77x             0.71x              0.7x                0.77x
+   1cpu 512MB 3rep s_23 s_24              0.87x             0.78x             0.87x                0.87x
+   1cpu 768MB 1rep s_25 s_26              0.96x             0.97x             0.89x                0.93x
+   1cpu 768MB 2rep s_27 s_28              1.05x             1.08x             0.91x                1.04x
+   1cpu 768MB 3rep s_29 s_30               1.0x             1.04x             0.88x                0.99x
+  1cpu 1024MB 1rep s_31 s_32              1.01x             1.01x             0.91x                0.98x
+  1cpu 1024MB 2rep s_33 s_34              1.08x             1.11x             0.88x                1.08x
+  1cpu 1024MB 3rep s_35 s_36              1.12x             2.27x             1.48x                1.12x
+ 1.5cpu 512MB 1rep s_37 s_38              0.83x             0.82x             0.78x                0.67x
+ 1.5cpu 512MB 2rep s_39 s_40              0.83x             0.75x              0.7x                0.76x
+ 1.5cpu 512MB 3rep s_41 s_42              0.97x              1.2x             0.69x                0.91x
+ 1.5cpu 768MB 1rep s_43 s_44              1.26x             1.26x             1.14x                0.95x
+ 1.5cpu 768MB 2rep s_45 s_46              1.14x             1.74x             1.18x                0.97x
+ 1.5cpu 768MB 3rep s_47 s_48               1.0x             1.04x             0.94x                0.97x
+1.5cpu 1024MB 1rep s_49 s_50              1.35x             1.35x             1.16x                0.99x
+1.5cpu 1024MB 2rep s_51 s_52              1.16x             2.32x              1.3x                0.99x
+1.5cpu 1024MB 3rep s_53 s_54               1.0x              1.0x             0.88x                1.05x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 1703 req/s
+Configurations within 95% of it: 9 of 54
+Lowest observed throughput: 258 req/s (15% of the highest)
+
+=========================
+Band 950 (901-1000 users)
+=========================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Response avg (ms)  Response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     2              236.42            4111.24            4351.31                  2.12
+    2     s_07   0.5cpu 768MB 1rep cache_on     2              354.75            2758.97            2963.75                  1.41
+    3     s_13  0.5cpu 1024MB 1rep cache_on     2              374.15            2588.40            2843.39                  1.34
+    4     s_02  0.5cpu 512MB 1rep cache_off     2              389.92            2483.68            2585.72                  1.28
+    5     s_14 0.5cpu 1024MB 1rep cache_off     2              392.95            2456.25            2572.11                  1.27
+    6     s_08  0.5cpu 768MB 1rep cache_off     2              393.80            2456.99            2593.00                  1.27
+    7     s_03   0.5cpu 512MB 2rep cache_on     2              463.68            2085.05            2365.49                  2.15
+    8     s_19     1cpu 512MB 1rep cache_on     2              479.32            2017.52            2147.61                  2.08
+    9     s_37   1.5cpu 512MB 1rep cache_on     2              581.83            1659.73            1759.25                  2.04
+   10     s_16 0.5cpu 1024MB 2rep cache_off     2              648.33            1498.22            1638.25                  1.54
+   11     s_09   0.5cpu 768MB 2rep cache_on     2              663.42            1452.93            1743.75                  1.50
+   12     s_10  0.5cpu 768MB 2rep cache_off     2              680.80            1440.44            1548.50                  1.48
+   13     s_05   0.5cpu 512MB 3rep cache_on     2              695.78            1402.45            1892.90                  2.16
+   14     s_04  0.5cpu 512MB 2rep cache_off     2              722.72            1340.37            1451.75                  1.38
+   15     s_25     1cpu 768MB 1rep cache_on     2              725.10            1329.24            1436.75                  1.38
+   16     s_15  0.5cpu 1024MB 2rep cache_on     2              756.82            1272.29            1563.50                  1.32
+   17     s_26    1cpu 768MB 1rep cache_off     2              767.30            1272.57            1346.50                  1.24
+   18     s_31    1cpu 1024MB 1rep cache_on     2              772.15            1257.94            1399.25                  1.29
+   19     s_44  1.5cpu 768MB 1rep cache_off     2              775.65            1241.39            1285.50                  1.25
+   20     s_20    1cpu 512MB 1rep cache_off     2              776.00            1248.24            1298.50                  1.24
+   21     s_32   1cpu 1024MB 1rep cache_off     2              779.52            1230.75            1274.32                  1.24
+   22     s_38  1.5cpu 512MB 1rep cache_off     2              780.40            1246.78            1295.50                  1.25
+   23     s_50 1.5cpu 1024MB 1rep cache_off     2              791.15            1216.70            1257.07                  1.25
+   24     s_18 0.5cpu 1024MB 3rep cache_off     2              806.08            1200.57            1910.49                  1.86
+   25     s_06  0.5cpu 512MB 3rep cache_off     2              876.78            1117.13            1616.02                  1.72
+   26     s_21     1cpu 512MB 2rep cache_on     2              881.88            1110.95            1261.67                  2.27
+   27     s_12  0.5cpu 768MB 3rep cache_off     2              934.50            1037.21            1404.02                  1.61
+   28     s_43   1.5cpu 768MB 1rep cache_on     2              935.05            1039.80            1133.50                  1.37
+   29     s_17  0.5cpu 1024MB 3rep cache_on     2              942.08            1024.81            1443.91                  1.59
+   30     s_11   0.5cpu 768MB 3rep cache_on     2              956.40            1020.51            1374.31                  1.57
+   31     s_49  1.5cpu 1024MB 1rep cache_on     2             1018.52             936.65            1046.70                  1.28
+   32     s_27     1cpu 768MB 2rep cache_on     2             1136.45             846.88            1072.09                  1.76
+   33     s_39   1.5cpu 512MB 2rep cache_on     2             1158.20             839.22             935.75                  2.33
+   34     s_33    1cpu 1024MB 2rep cache_on     2             1203.53             799.13            1025.31                  1.66
+   35     s_28    1cpu 768MB 2rep cache_off     2             1206.80             800.08             883.05                  1.65
+   36     s_22    1cpu 512MB 2rep cache_off     2             1230.82             796.22             862.75                  1.62
+   37     s_34   1cpu 1024MB 2rep cache_off     2             1231.00             779.21             844.25                  1.62
+   38     s_23     1cpu 512MB 3rep cache_on     2             1237.68             776.68            1207.79                  2.42
+   39     s_46  1.5cpu 768MB 2rep cache_off     2             1439.50             671.29             751.25                  1.71
+   40     s_40  1.5cpu 512MB 2rep cache_off     2             1441.20             664.60             725.50                  1.72
+   41     s_52 1.5cpu 1024MB 2rep cache_off     2             1445.58             667.99             717.25                  1.72
+   42     s_41   1.5cpu 512MB 3rep cache_on     2             1488.15             634.77            1034.50                  2.78
+   43     s_36   1cpu 1024MB 3rep cache_off     2             1497.45             634.32            1031.25                  2.01
+   44     s_24    1cpu 512MB 3rep cache_off     2             1553.82             613.22             989.75                  1.93
+   45     s_29     1cpu 768MB 3rep cache_on     2             1554.20             605.84             988.50                  1.93
+   46     s_30    1cpu 768MB 3rep cache_off     2             1559.70             608.69             978.75                  1.92
+   47     s_35    1cpu 1024MB 3rep cache_on     2             1610.08             583.36             940.50                  1.86
+   48     s_45   1.5cpu 768MB 2rep cache_on     2             1622.72             606.68             826.47                  1.80
+   49     s_51  1.5cpu 1024MB 2rep cache_on     2             1688.32             568.72             753.09                  1.76
+   50     s_42  1.5cpu 512MB 3rep cache_off     2             1770.90             530.22             869.50                  2.17
+   51     s_54 1.5cpu 1024MB 3rep cache_off     2             1780.57             520.75             859.40                  2.16
+   52     s_48  1.5cpu 768MB 3rep cache_off     2             1780.60             526.09             865.75                  2.16
+   53     s_47   1.5cpu 768MB 3rep cache_on     2             1948.98             462.32             793.50                  2.27
+   54     s_53  1.5cpu 1024MB 3rep cache_on     2             2060.00             422.41             715.75                  2.16
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1 18        +79% better       -47% better       -45% better            +9% worse
+        CPU  0.5 -> 1.5 18       +117% better       -56% better       -53% better           +16% worse
+        CPU    1 -> 1.5 18        +21% better       -16% better       -16% better            +7% worse
+Memory (MB)  512 -> 768 18        +16% better       -18% better       -16% better          -16% better
+Memory (MB) 512 -> 1024 18        +18% better       -20% better       -17% better          -17% better
+Memory (MB) 768 -> 1024 18         +2% better        -3% better        -1% better           -1% better
+   Replicas      1 -> 2 18        +73% better       -44% better       -39% better           +21% worse
+   Replicas      1 -> 3 18       +121% better       -58% better       -40% better           +42% worse
+   Replicas      2 -> 3 18        +28% better       -25% better        -0% better           +17% worse
+      Cache   off -> on 27          -3% worse        +13% worse        +16% worse           +15% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Response avg (ms) Response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02              0.61x              0.6x             0.59x                0.61x
+ 0.5cpu 512MB 2rep s_03 s_04              0.64x             0.64x             0.61x                0.65x
+ 0.5cpu 512MB 3rep s_05 s_06              0.79x              0.8x             0.85x                 0.8x
+ 0.5cpu 768MB 1rep s_07 s_08               0.9x             0.89x             0.87x                 0.9x
+ 0.5cpu 768MB 2rep s_09 s_10              0.97x             0.99x             0.89x                0.99x
+ 0.5cpu 768MB 3rep s_11 s_12              1.02x             1.02x             1.02x                1.02x
+0.5cpu 1024MB 1rep s_13 s_14              0.95x             0.95x              0.9x                0.95x
+0.5cpu 1024MB 2rep s_15 s_16              1.17x             1.18x             1.05x                1.17x
+0.5cpu 1024MB 3rep s_17 s_18              1.17x             1.17x             1.32x                1.17x
+   1cpu 512MB 1rep s_19 s_20              0.62x             0.62x              0.6x                 0.6x
+   1cpu 512MB 2rep s_21 s_22              0.72x             0.72x             0.68x                0.72x
+   1cpu 512MB 3rep s_23 s_24               0.8x             0.79x             0.82x                 0.8x
+   1cpu 768MB 1rep s_25 s_26              0.95x             0.96x             0.94x                 0.9x
+   1cpu 768MB 2rep s_27 s_28              0.94x             0.94x             0.82x                0.94x
+   1cpu 768MB 3rep s_29 s_30               1.0x              1.0x             0.99x                 1.0x
+  1cpu 1024MB 1rep s_31 s_32              0.99x             0.98x             0.91x                0.96x
+  1cpu 1024MB 2rep s_33 s_34              0.98x             0.98x             0.82x                0.98x
+  1cpu 1024MB 3rep s_35 s_36              1.08x             1.09x              1.1x                1.08x
+ 1.5cpu 512MB 1rep s_37 s_38              0.75x             0.75x             0.74x                0.61x
+ 1.5cpu 512MB 2rep s_39 s_40               0.8x             0.79x             0.78x                0.74x
+ 1.5cpu 512MB 3rep s_41 s_42              0.84x             0.84x             0.84x                0.78x
+ 1.5cpu 768MB 1rep s_43 s_44              1.21x             1.19x             1.13x                0.91x
+ 1.5cpu 768MB 2rep s_45 s_46              1.13x             1.11x             0.91x                0.95x
+ 1.5cpu 768MB 3rep s_47 s_48              1.09x             1.14x             1.09x                0.95x
+1.5cpu 1024MB 1rep s_49 s_50              1.29x              1.3x              1.2x                0.98x
+1.5cpu 1024MB 2rep s_51 s_52              1.17x             1.17x             0.95x                0.98x
+1.5cpu 1024MB 3rep s_53 s_54              1.16x             1.23x              1.2x                 1.0x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 2060 req/s
+Configurations within 95% of it: 1 of 54
+Lowest observed throughput: 236 req/s (11% of the highest)

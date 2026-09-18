@@ -18,7 +18,7 @@ from machineLearning.dataset import builder
 from machineLearning.dataset.builder import DatasetError, build_dataset
 from machineLearning.dataset import regular_split
 from machineLearning.dataset.seed import order_dataset_rows, scenario_order
-from utils.constants import REGULAR_SCENARIO_ORDER
+from utils.constants import REGULAR_EXECUTION_NUMBERS, REGULAR_SCENARIO_ORDER
 
 GROUP_SCENARIOS = {"regular": "s_01"}
 
@@ -272,12 +272,12 @@ class TestDatasetBuilder:
             "empty_window_values": 0,
         }
         assert manifest["regular_split"] == {
-            "source": "metadata.json:regular_split",
+            "source": "constants:REGULAR_SPLIT_ASSIGNMENT",
             "unit": "complete_run_id",
             "overlap_policy": "forbidden",
         }
 
-    def test_preserves_the_split_recorded_by_an_older_execution(
+    def test_ignores_the_split_recorded_by_an_older_execution(
         self, tmp_path: Path
     ) -> None:
         run_id = create_raw_execution(
@@ -293,24 +293,19 @@ class TestDatasetBuilder:
             (output_directory / "manifest.json").read_text(encoding="utf-8")
         )
 
-        assert not (output_directory / "regular_train.csv").exists()
-        assert (output_directory / "regular_validation.csv").is_file()
-        assert manifest["datasets"]["regular_validation"]["included_executions"] == [
-            run_id
-        ]
+        assert not (output_directory / "regular_validation.csv").exists()
+        assert (output_directory / "regular_train.csv").is_file()
+        assert manifest["datasets"]["regular_train"]["included_executions"] == [run_id]
 
     def test_builds_one_dataset_for_each_experimental_group(
         self, tmp_path: Path
     ) -> None:
+        executions = (1, 3, 6)
         regular_runs = {
-            f"regular_{split}": create_raw_execution(
-                tmp_path, "regular", "s_01", execution_number
+            f"regular_{regular_split('s_01', execution_number, executions)}": (
+                create_raw_execution(tmp_path, "regular", "s_01", execution_number)
             )
-            for execution_number, split in (
-                (1, "train"),
-                (3, "validation"),
-                (6, "test"),
-            )
+            for execution_number in executions
         }
         expected_runs = dict(regular_runs)
         expected_scenarios = {group: "s_01" for group in regular_runs}
@@ -413,10 +408,10 @@ class TestDatasetBuilder:
     def test_duplicate_in_later_group_preserves_existing_dataset(
         self, tmp_path: Path
     ) -> None:
-        create_raw_execution(tmp_path, "regular", "s_01")
-        run_id = create_raw_execution(
-            tmp_path, "regular", "s_02", recorded_regular_split="test"
-        )
+        create_raw_execution(tmp_path, "regular", "s_01", execution_number=6)
+        run_id = create_raw_execution(tmp_path, "regular", "s_02", execution_number=1)
+        assert regular_split("s_01", 6, (1, 6)) == "train"
+        assert regular_split("s_02", 1, (1, 6)) == "test"
         output_directory = build_dataset("experiment_1", tmp_path)
         stale_path = output_directory / "regular_validation.csv"
         stale_path.write_bytes(b"previous validation dataset\n")
@@ -717,15 +712,11 @@ class TestDatasetBuilder:
             ordered_runs = regular.drop_duplicates("run_id")[
                 ["scenario_id", "execution_number"]
             ]
-            expected_execution_numbers = {
-                "train": [1, 2, 4, 5, 7, 8],
-                "validation": [3],
-                "test": [6],
-            }[split]
             assert ordered_runs.to_records(index=False).tolist() == [
                 (scenario_id, execution_number)
                 for scenario_id in expected_scenarios
-                for execution_number in expected_execution_numbers
+                for execution_number in REGULAR_EXECUTION_NUMBERS
+                if regular_split(scenario_id, execution_number) == split
             ]
             assert all(
                 regular_split(scenario_id, execution_number) == split

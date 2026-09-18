@@ -11,6 +11,7 @@ import pytest
 
 from orchestrator import http, manifests, orchestrator, prometheus
 from tests.orchestrator.support import (
+    NOMINAL,
     arguments,
     write_event_log,
     write_request_log,
@@ -296,20 +297,20 @@ class TestOrchestrator:
 
     def test_create_output_directory_and_resolve_scenario(self, tmp_path: Path) -> None:
         run_id, output = orchestrator.create_output_dir(
-            tmp_path, "s_01", "experiment_1", 2, 550
+            tmp_path, "s_01", "experiment_1", 2, NOMINAL
         )
-        assert run_id == "experiment_1_s_01_exec2_band550"
+        assert run_id == f"experiment_1_s_01_exec2_band{NOMINAL}"
         assert output == (
             tmp_path
             / "data"
             / "raw"
             / "experiment_1"
             / "s_01"
-            / "experiment_1_s_01_exec2_band550"
+            / f"experiment_1_s_01_exec2_band{NOMINAL}"
         )
         assert output.is_dir()
         with pytest.raises(orchestrator.ExperimentError, match="Refusing to overwrite"):
-            orchestrator.create_output_dir(tmp_path, "s_01", "experiment_1", 2, 550)
+            orchestrator.create_output_dir(tmp_path, "s_01", "experiment_1", 2, NOMINAL)
 
         scenario = tmp_path / "data/scenarios/scenario_01.yaml"
         scenario.parent.mkdir(parents=True)
@@ -418,11 +419,11 @@ class TestOrchestrator:
         assert metadata["execution_number"] == 1
         assert metadata["grafana_enabled"] is False
         assert metadata["warmup_seconds"] == orchestrator.LOAD_WARMUP_SECONDS
-        assert metadata["load"]["nominal_users"] == 550
-        assert metadata["load"]["band"] == [501, 600]
-        assert metadata["load"]["frozen_levels"] == manifests.load_levels(550, 1)
+        assert metadata["load"]["nominal_users"] == NOMINAL
+        assert metadata["load"]["band"] == list(orchestrator.Utils.load_band(NOMINAL))
+        assert metadata["load"]["frozen_levels"] == manifests.load_levels(NOMINAL, 1)
         assert metadata["load"]["spawn_rate"] == orchestrator.locust_spawn_rate(
-            orchestrator.load_population(550)
+            orchestrator.load_population(NOMINAL)
         )
         assert metadata["load"]["worker_processes"] == 4
         assert metadata["load"]["confirmation_tolerance_seconds"] == 2.0

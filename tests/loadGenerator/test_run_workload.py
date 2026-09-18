@@ -6,12 +6,17 @@ import subprocess
 import pytest
 
 from loadGenerator import run_workload
+from utils.constants import LOAD_NOMINAL_LEVELS
+
+# Band the tests exercise; taken from the catalog so a change of bands does not
+# require editing every assertion.
+NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
 
 
 def arguments() -> argparse.Namespace:
     return argparse.Namespace(
         duration="30s",
-        nominal_users=550,
+        nominal_users=NOMINAL,
         scenario_id="s_01",
         execution_number=1,
         load_hold_seconds=run_workload.LOAD_HOLD_SECONDS,
@@ -35,10 +40,10 @@ class TestRunLoadTest:
         assert command[:3] == ["docker", "compose", "--project-directory"]
         assert "--rm" in command
         assert command[command.index("--host") + 1] == "http://nginx:80"
-        population = run_workload.load_population(550)
+        population = run_workload.load_population(NOMINAL)
 
         assert command[command.index("--users") + 1] == str(population)
-        assert command[command.index("--nominal-users") + 1] == "550"
+        assert command[command.index("--nominal-users") + 1] == str(NOMINAL)
         assert command[command.index("--scenario-id") + 1] == "s_01"
         assert command[command.index("--execution-number") + 1] == "1"
         assert command[command.index("--load-hold-seconds") + 1] == str(
@@ -133,7 +138,7 @@ class TestRunLoadTest:
                 "run_workload.py",
                 "30s",
                 "--nominal-users",
-                "550",
+                str(NOMINAL),
                 "--scenario-id",
                 "s_01",
                 "--execution-number",

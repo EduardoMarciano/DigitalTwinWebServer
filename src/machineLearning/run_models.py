@@ -221,7 +221,7 @@ def build_fold_manifest(
         "claim": protocol.claim,
         "fold": fold.name,
         "held_out": fold.held_out,
-        "validation_execution": fold.validation_execution,
+        "validation_assignment": fold.validation_assignment,
         "test_dataset_group": protocol.test_group,
         "source_dataset_directory": f"data/processed/{experiment_id}",
         "partition_file": PARTITION_FILE,

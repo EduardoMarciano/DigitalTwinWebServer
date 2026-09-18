@@ -13,10 +13,13 @@ DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
 DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 
 # Number of seconds used to spawn the complete Locust user population.
-# The ramp may not outrun the warm-up of the target: spawning the population in
-# 10 s forms a queue while the JVM is still interpreted, and that queue sustains
-# itself for the whole measurement.
-LOCUST_SPAWN_DURATION_SECONDS = 30
+# The ramp may not outrun the warm-up of the target, and it may not end with it
+# either: a queue formed while the JVM is still interpreted sustains itself for
+# the whole measurement unless the rest of the warm-up drains it.
+LOCUST_SPAWN_DURATION_SECONDS = 50
+
+# Seconds between readiness checks while the orchestrator waits for a service.
+READINESS_POLL_SECONDS = 0.25
 
 # Number of Locust worker processes used by the load generator.
 LOAD_GENERATOR_PROCESS_COUNT = 4
@@ -69,10 +72,10 @@ CACHE_UPDATE_TIMESTAMPS_ENTRIES = 1_000
 RANDOM_SEED = 312
 
 # Edges tiling the operating range, with one load band between consecutive values.
-LOAD_BAND_EDGES = (25, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000)
+LOAD_BAND_EDGES = (25, 125, 250, 375, 500, 625, 750, 875, 1000)
 
 # Nominal user level the AR(1) reverts to, at the centre of each band.
-LOAD_NOMINAL_LEVELS = (62, 150, 250, 350, 450, 550, 650, 750, 850, 950)
+LOAD_NOMINAL_LEVELS = (75, 188, 313, 438, 563, 688, 813, 938)
 
 # Levels drawn for the widest band, scaled by width for the narrower ones.
 LOAD_LEVELS_PER_BAND = 10
@@ -84,7 +87,7 @@ LOAD_TRAJECTORY_FILE = "src/trajectories/load_trajectories.json"
 LOAD_HOLD_SECONDS = 10
 
 # Seconds the load runs at the band nominal before the measured interval starts.
-LOAD_WARMUP_SECONDS = 30
+LOAD_WARMUP_SECONDS = 60
 
 # Seconds the generator stays up after the last level, issuing nothing, so the
 # requests still in flight finish instead of being aborted at the cut.
@@ -301,23 +304,240 @@ LOREM_WORDS = (
 # Dataset partitions assigned to complete regular runs.
 REGULAR_SPLITS = ("train", "validation", "test")
 
-# Split assigned to each regular execution number, starting at execution one.
-REGULAR_SPLIT_SEQUENCE = (
-    "train",
-    "train",
-    "validation",
-    "train",
-    "train",
-    "test",
-    "train",
-    "train",
+# Execution numbers used by a complete regular experiment.
+REGULAR_EXECUTION_NUMBERS = (1, 2, 3, 4, 5, 6, 7, 8)
+
+# Executions reserved for validation and for test in each regular configuration.
+REGULAR_SPLIT_ASSIGNMENT = {
+    "s_01": (5, 2),
+    "s_02": (2, 6),
+    "s_03": (8, 5),
+    "s_04": (5, 2),
+    "s_05": (4, 1),
+    "s_06": (5, 2),
+    "s_07": (1, 3),
+    "s_08": (7, 4),
+    "s_09": (7, 4),
+    "s_10": (7, 4),
+    "s_11": (1, 3),
+    "s_12": (8, 5),
+    "s_13": (8, 5),
+    "s_14": (2, 6),
+    "s_15": (6, 8),
+    "s_16": (7, 4),
+    "s_17": (3, 7),
+    "s_18": (5, 2),
+    "s_19": (3, 7),
+    "s_20": (6, 8),
+    "s_21": (6, 8),
+    "s_22": (8, 5),
+    "s_23": (2, 6),
+    "s_24": (6, 8),
+    "s_25": (4, 1),
+    "s_26": (2, 6),
+    "s_27": (3, 7),
+    "s_28": (4, 1),
+    "s_29": (5, 2),
+    "s_30": (1, 3),
+    "s_31": (4, 1),
+    "s_32": (7, 4),
+    "s_33": (6, 8),
+    "s_34": (8, 5),
+    "s_35": (2, 6),
+    "s_36": (1, 3),
+    "s_37": (3, 7),
+    "s_38": (2, 6),
+    "s_39": (1, 3),
+    "s_40": (8, 5),
+    "s_41": (1, 3),
+    "s_42": (7, 4),
+    "s_43": (5, 2),
+    "s_44": (4, 1),
+    "s_45": (3, 7),
+    "s_46": (3, 7),
+    "s_47": (2, 6),
+    "s_48": (7, 4),
+    "s_49": (6, 8),
+    "s_50": (4, 1),
+    "s_51": (6, 8),
+    "s_52": (4, 1),
+    "s_53": (3, 7),
+    "s_54": (8, 5),
+}
+
+# Configuration order the regular roles were dealt over, followed by a reduced campaign.
+REGULAR_SPLIT_ORDER = (
+    "s_13",
+    "s_25",
+    "s_15",
+    "s_16",
+    "s_14",
+    "s_19",
+    "s_06",
+    "s_11",
+    "s_54",
+    "s_52",
+    "s_33",
+    "s_32",
+    "s_23",
+    "s_27",
+    "s_29",
+    "s_36",
+    "s_03",
+    "s_28",
+    "s_24",
+    "s_10",
+    "s_35",
+    "s_17",
+    "s_43",
+    "s_30",
+    "s_22",
+    "s_31",
+    "s_51",
+    "s_48",
+    "s_02",
+    "s_37",
+    "s_04",
+    "s_39",
+    "s_40",
+    "s_05",
+    "s_20",
+    "s_08",
+    "s_47",
+    "s_45",
+    "s_18",
+    "s_07",
+    "s_34",
+    "s_50",
+    "s_21",
+    "s_09",
+    "s_26",
+    "s_46",
+    "s_01",
+    "s_41",
+    "s_12",
+    "s_44",
+    "s_49",
+    "s_42",
+    "s_38",
+    "s_53",
 )
 
-# Execution numbers used by a complete regular experiment.
-REGULAR_EXECUTION_NUMBERS = tuple(range(1, len(REGULAR_SPLIT_SEQUENCE) + 1))
+# Execution reserved for validation in each configuration of the held-out protocols.
+HELD_OUT_VALIDATION_ASSIGNMENT = {
+    "s_01": 8,
+    "s_02": 5,
+    "s_03": 6,
+    "s_04": 5,
+    "s_05": 6,
+    "s_06": 1,
+    "s_07": 8,
+    "s_08": 2,
+    "s_09": 1,
+    "s_10": 4,
+    "s_11": 7,
+    "s_12": 8,
+    "s_13": 7,
+    "s_14": 5,
+    "s_15": 1,
+    "s_16": 2,
+    "s_17": 7,
+    "s_18": 7,
+    "s_19": 4,
+    "s_20": 2,
+    "s_21": 5,
+    "s_22": 8,
+    "s_23": 4,
+    "s_24": 7,
+    "s_25": 4,
+    "s_26": 6,
+    "s_27": 3,
+    "s_28": 3,
+    "s_29": 1,
+    "s_30": 8,
+    "s_31": 4,
+    "s_32": 2,
+    "s_33": 6,
+    "s_34": 2,
+    "s_35": 3,
+    "s_36": 1,
+    "s_37": 5,
+    "s_38": 3,
+    "s_39": 7,
+    "s_40": 4,
+    "s_41": 1,
+    "s_42": 2,
+    "s_43": 5,
+    "s_44": 8,
+    "s_45": 3,
+    "s_46": 2,
+    "s_47": 6,
+    "s_48": 6,
+    "s_49": 3,
+    "s_50": 1,
+    "s_51": 4,
+    "s_52": 6,
+    "s_53": 5,
+    "s_54": 3,
+}
 
-# Execution reserved for model selection, shared by every evaluation protocol.
-REGULAR_VALIDATION_EXECUTION = REGULAR_SPLIT_SEQUENCE.index("validation") + 1
+# Configuration order the held-out validation was dealt over, followed by a reduced campaign.
+HELD_OUT_SPLIT_ORDER = (
+    "s_37",
+    "s_16",
+    "s_51",
+    "s_48",
+    "s_50",
+    "s_49",
+    "s_18",
+    "s_01",
+    "s_14",
+    "s_34",
+    "s_40",
+    "s_47",
+    "s_06",
+    "s_38",
+    "s_11",
+    "s_12",
+    "s_04",
+    "s_42",
+    "s_23",
+    "s_26",
+    "s_41",
+    "s_45",
+    "s_24",
+    "s_22",
+    "s_43",
+    "s_08",
+    "s_25",
+    "s_05",
+    "s_09",
+    "s_28",
+    "s_39",
+    "s_30",
+    "s_21",
+    "s_32",
+    "s_10",
+    "s_33",
+    "s_29",
+    "s_35",
+    "s_17",
+    "s_07",
+    "s_02",
+    "s_46",
+    "s_19",
+    "s_52",
+    "s_15",
+    "s_27",
+    "s_13",
+    "s_44",
+    "s_53",
+    "s_20",
+    "s_31",
+    "s_03",
+    "s_36",
+    "s_54",
+)
 
 # Representative regular executions retained by the reduced development plan.
 DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)

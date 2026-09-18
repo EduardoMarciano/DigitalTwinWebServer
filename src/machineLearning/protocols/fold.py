@@ -18,7 +18,7 @@ class Fold:
     :param masks: Boolean mask over the pool, by dataset group.
     :param external: Datasets that do not come from the pool, by group.
     :param required_groups: Groups that must not be empty.
-    :param validation_execution: Execution reserved for model selection.
+    :param validation_assignment: Frozen table that reserved the selection rows.
     :param held_out: Group withheld from training by this fold.
     """
 
@@ -27,7 +27,7 @@ class Fold:
     masks: Mapping[str, np.ndarray] = field(default_factory=dict)
     external: Mapping[str, SteadyStateDataset] = field(default_factory=dict)
     required_groups: Sequence[str] = ("regular_train",)
-    validation_execution: int | None = None
+    validation_assignment: str | None = None
     held_out: str | None = None
 
     def datasets(self) -> dict[str, SteadyStateDataset]:

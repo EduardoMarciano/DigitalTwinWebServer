@@ -3,12 +3,18 @@ from __future__ import annotations
 import json
 from itertools import product
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from machineLearning import run_models
 from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
 from machineLearning.dataset import DatasetError, SteadyStateDataset, create_dataset
+from machineLearning.dataset.split_protocol import (
+    held_out_validation_execution,
+    regular_roles,
+    regular_split,
+)
 from machineLearning.models.dummy import DummyRegressor
 from machineLearning.protocols import (
     CombinatorialGeneralizationEvaluation,
@@ -18,12 +24,7 @@ from machineLearning.protocols import (
 )
 from machineLearning.protocols.evaluation import Evaluation
 from machineLearning.protocols.fold import Fold
-from utils.constants import (
-    LOAD_NOMINAL_LEVELS,
-    REGULAR_EXECUTION_NUMBERS,
-    REGULAR_SPLIT_SEQUENCE,
-    REGULAR_VALIDATION_EXECUTION,
-)
+from utils.constants import LOAD_NOMINAL_LEVELS, REGULAR_EXECUTION_NUMBERS
 
 # Ordered levels of every configuration factor, as the catalog collects them.
 CPU_LEVELS = (0.5, 1.0, 1.5)
@@ -37,7 +38,7 @@ CONFIGURATIONS_PER_LEVEL = len(CONFIGURATIONS) // 3
 
 BANDS = len(LOAD_NOMINAL_LEVELS)
 EXECUTIONS = len(REGULAR_EXECUTION_NUMBERS)
-TRAIN_EXECUTIONS = REGULAR_SPLIT_SEQUENCE.count("train")
+TRAIN_EXECUTIONS = len(REGULAR_EXECUTION_NUMBERS) - 2
 CONFIGURATION_IDS = {f"s_{index:02d}" for index in range(1, len(CONFIGURATIONS) + 1)}
 
 
@@ -76,7 +77,7 @@ def datasets() -> dict[str, SteadyStateDataset]:
     for index, configuration in enumerate(CONFIGURATIONS, start=1):
         scenario_id = f"s_{index:02d}"
         for execution, band in product(REGULAR_EXECUTION_NUMBERS, LOAD_NOMINAL_LEVELS):
-            split = REGULAR_SPLIT_SEQUENCE[execution - 1]
+            split = regular_split(scenario_id, execution)
             row = measurement_window(scenario_id, configuration, execution, band)
             rows.append(row | {"dataset_group": f"regular_{split}"})
     frame = pd.DataFrame(rows)
@@ -86,13 +87,12 @@ def datasets() -> dict[str, SteadyStateDataset]:
     }
 
 
-def without_execution(
-    datasets: dict[str, SteadyStateDataset], execution: int
+def without_selection_executions(
+    datasets: dict[str, SteadyStateDataset],
 ) -> dict[str, SteadyStateDataset]:
-    """Drop one execution from every regular group of the data.
+    """Drop the execution every configuration reserved for selection.
 
     :param datasets: Datasets of the experiment, by group.
-    :param execution: Execution number to drop.
     :return: dict[str, SteadyStateDataset] produced by the operation.
     """
     reduced = {}
@@ -100,10 +100,32 @@ def without_execution(
         if not group.startswith("regular_"):
             reduced[group] = dataset
             continue
-        kept = (dataset.identifiers["execution_number"] != execution).to_numpy()
+        kept = np.array(
+            [
+                held_out_validation_execution(scenario) != execution
+                for scenario, execution in zip(
+                    dataset.identifiers["scenario_id"],
+                    dataset.identifiers["execution_number"],
+                )
+            ]
+        )
         if kept.any():
             reduced[group] = Fold.subset(dataset, kept, group)
     return reduced
+
+
+def selected_runs(dataset: SteadyStateDataset) -> set[tuple[str, int]]:
+    """Name the configuration and execution of every row of a group.
+
+    :param dataset: Group the rows belong to.
+    :return: set[tuple[str, int]] produced by the operation.
+    """
+    return set(
+        zip(
+            dataset.identifiers["scenario_id"],
+            dataset.identifiers["execution_number"],
+        )
+    )
 
 
 def fold_summary(fold: str, sample_count: int, error: float | None) -> dict:
@@ -147,11 +169,7 @@ def record_training(monkeypatch, datasets, tmp_path) -> list[tuple]:
             (
                 seconds,
                 set(training.identifiers["scenario_id"]),
-                (
-                    set(validation.identifiers["execution_number"])
-                    if validation is not None
-                    else set()
-                ),
+                selected_runs(validation) if validation is not None else set(),
             )
         )
         model = model_class()
@@ -178,8 +196,8 @@ class TestRegularEvaluation:
             "regular_validation": len(CONFIGURATIONS) * BANDS,
             "regular_test": len(CONFIGURATIONS) * BANDS,
         }
-        assert set(datasets["regular_test"].identifiers["execution_number"]) == {
-            REGULAR_SPLIT_SEQUENCE.index("test") + 1
+        assert selected_runs(datasets["regular_test"]) == {
+            (scenario, regular_roles(scenario)[1]) for scenario in CONFIGURATION_IDS
         }
 
     def test_refuses_data_without_the_materialized_splits(self, datasets) -> None:
@@ -232,15 +250,16 @@ class TestCombinatorialGeneralizationEvaluation:
 
     def test_selects_on_one_execution_never_used_for_training(self, datasets) -> None:
         for fold in CombinatorialGeneralizationEvaluation().folds(datasets):
-            datasets = fold.datasets()
-            fitted = set(datasets["regular_train"].identifiers["execution_number"])
+            partitions = fold.datasets()
+            selection = selected_runs(partitions["regular_validation"])
 
-            assert set(
-                datasets["regular_validation"].identifiers["execution_number"]
-            ) == {REGULAR_VALIDATION_EXECUTION}
-            assert fitted == set(REGULAR_EXECUTION_NUMBERS) - {
-                REGULAR_VALIDATION_EXECUTION
+            assert selection == {
+                (scenario, held_out_validation_execution(scenario))
+                for scenario in set(
+                    partitions["regular_validation"].identifiers["scenario_id"]
+                )
             }
+            assert not selection & selected_runs(partitions["regular_train"])
 
     def test_scores_every_run_exactly_once_across_the_folds(self, datasets) -> None:
         scored = [
@@ -255,7 +274,7 @@ class TestCombinatorialGeneralizationEvaluation:
         assert len(scored) == len(CONFIGURATIONS) * EXECUTIONS * BANDS
 
     def test_runs_without_the_selection_execution(self, datasets) -> None:
-        reduced = without_execution(datasets, REGULAR_VALIDATION_EXECUTION)
+        reduced = without_selection_executions(datasets)
 
         folds = CombinatorialGeneralizationEvaluation().folds(reduced)
 
@@ -447,7 +466,10 @@ class TestRun:
         assert {seconds for seconds, _, _ in calls} == {60}
         for _, fitted, selected in calls[1 : len(CONFIGURATIONS) + 1]:
             assert len(fitted) == len(CONFIGURATIONS) - 1
-            assert selected == {REGULAR_VALIDATION_EXECUTION}
+            assert selected == {
+                (scenario, held_out_validation_execution(scenario))
+                for scenario in fitted
+            }
 
     def test_writes_one_directory_per_protocol_and_per_fold(
         self, datasets, monkeypatch, tmp_path

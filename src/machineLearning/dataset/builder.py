@@ -30,6 +30,7 @@ from machineLearning.configuration import (
     MEASUREMENT_WINDOW_SECONDS,
 )
 from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
+from machineLearning.dataset.split_protocol import regular_split
 from utils import paths
 from utils.constants import REGULAR_SPLITS, SCENARIO_GROUPS
 from utils.functions import Utils
@@ -862,7 +863,7 @@ def write_dataset(path: Path, rows: list[dict[str, Any]]) -> None:
 def split_regular_rows(
     rows: list[dict[str, Any]],
 ) -> dict[str, list[dict[str, Any]]]:
-    """Materialize the deterministic run-level regular split without row leakage.
+    """Materialize the frozen per-configuration regular split without row leakage.
 
     :param rows: Rows to transform or write.
     :return: dict[str, list[dict[str, Any]]] produced by the operation.
@@ -872,16 +873,17 @@ def split_regular_rows(
     rows_by_split = {
         f"regular_{split}": [] for split in ("train", "validation", "test")
     }
+    collected = tuple(sorted({int(row["execution_number"]) for row in rows}))
 
     for row in rows:
         run_id = str(row["run_id"])
         scenario_id = str(row["scenario_id"])
         execution_number = int(row["execution_number"])
         nominal_users = int(row["nominal_users"])
-        split = row.get("_regular_split")
-        if split not in REGULAR_SPLITS:
-            raise DatasetError(f"Invalid recorded regular split: {split}")
-        group = f"regular_{split}"
+        recorded = row.get("_regular_split")
+        if recorded not in REGULAR_SPLITS:
+            raise DatasetError(f"Invalid recorded regular split: {recorded}")
+        group = f"regular_{regular_split(scenario_id, execution_number, collected)}"
         metadata = (scenario_id, execution_number, nominal_users)
         previous_metadata = run_metadata.setdefault(run_id, metadata)
         if previous_metadata != metadata:
@@ -967,7 +969,7 @@ def build_dataset_manifest(
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "datasets": datasets,
         "regular_split": {
-            "source": "metadata.json:regular_split",
+            "source": "constants:REGULAR_SPLIT_ASSIGNMENT",
             "unit": "complete_run_id",
             "overlap_policy": "forbidden",
         },

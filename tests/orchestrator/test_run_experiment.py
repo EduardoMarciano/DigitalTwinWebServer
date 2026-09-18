@@ -7,10 +7,15 @@ from pathlib import Path
 
 import pytest
 
+from machineLearning.dataset import regular_roles
 from orchestrator import http, orchestrator
 from tests.orchestrator.support import arguments
 from utils import paths
-from utils.constants import REGULAR_SCENARIO_ORDER
+from utils.constants import (
+    DEV_REGULAR_EXECUTION_NUMBERS,
+    LOAD_NOMINAL_LEVELS,
+    REGULAR_SCENARIO_ORDER,
+)
 
 import run_experiment
 
@@ -53,7 +58,11 @@ class TestRunExperiment:
         )
 
     def test_development_modes_use_first_upper_median_and_last_bands(self) -> None:
-        assert run_experiment.DEV_LOAD_NOMINAL_LEVELS == (62, 550, 950)
+        assert run_experiment.DEV_LOAD_NOMINAL_LEVELS == (
+            LOAD_NOMINAL_LEVELS[0],
+            LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2],
+            LOAD_NOMINAL_LEVELS[-1],
+        )
 
     @pytest.mark.parametrize(
         ("selection", "expected_runs"), (("dev", 30), ("dev_all", 324))
@@ -64,8 +73,17 @@ class TestRunExperiment:
         plan = run_experiment.build_experiment_plan(selection, no_validation=True)
 
         assert len(plan) == expected_runs
-        assert {execution_number for _, execution_number, _ in plan} == {1, 6}
-        assert {nominal_users for _, _, nominal_users in plan} == {62, 550, 950}
+        assert {nominal_users for _, _, nominal_users in plan} == set(
+            run_experiment.DEV_LOAD_NOMINAL_LEVELS
+        )
+        for scenario_id in {scenario_id for scenario_id, _, _ in plan}:
+            validation, _ = regular_roles(scenario_id, DEV_REGULAR_EXECUTION_NUMBERS)
+
+            assert {
+                execution_number
+                for planned, execution_number, _ in plan
+                if planned == scenario_id
+            } == set(DEV_REGULAR_EXECUTION_NUMBERS) - {validation}
 
     def test_dev_all_is_an_accepted_selection_mode(self) -> None:
         assert run_experiment.scenario_id("dev_all") == "dev_all"
@@ -380,7 +398,10 @@ class TestRunExperiment:
         assert "run-models experiment_1" in error_output
 
     def test_the_estimate_includes_the_drain_of_every_run(self) -> None:
-        plan = [("s_01", 1, 62), ("s_01", 1, 950)]
+        plan = [
+            ("s_01", 1, LOAD_NOMINAL_LEVELS[0]),
+            ("s_01", 1, LOAD_NOMINAL_LEVELS[-1]),
+        ]
 
         estimate = run_experiment.plan_duration_seconds(plan)
 

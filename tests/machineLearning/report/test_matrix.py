@@ -4,6 +4,15 @@ import pandas as pd
 import pytest
 
 from machineLearning.report import matrix
+from utils.constants import LOAD_NOMINAL_LEVELS
+from utils.functions import Utils
+
+# Bandas exercitadas pelos testes, tiradas do catálogo em vez de fixadas.
+BAIXA, MEDIA, ALTA = (
+    LOAD_NOMINAL_LEVELS[0],
+    LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2],
+    LOAD_NOMINAL_LEVELS[-1],
+)
 
 
 def measurement_window(
@@ -16,7 +25,7 @@ def measurement_window(
     throughput: float,
     response: float,
     cpu_percent: float,
-    nominal_users: int = 550,
+    nominal_users: int = MEDIA,
 ) -> dict:
     return {
         "run_id": run_id,
@@ -110,7 +119,7 @@ class TestMatrixReport:
 @pytest.fixture
 def banded_frame() -> pd.DataFrame:
     rows = []
-    for band, throughput in ((62, 180.0), (550, 1600.0), (950, 1900.0)):
+    for band, throughput in ((BAIXA, 180.0), (MEDIA, 1600.0), (ALTA, 1900.0)):
         for run, scenario, cpu, cache in (
             ("run_a", "s_01", 1.0, True),
             ("run_b", "s_02", 1.0, False),
@@ -139,7 +148,8 @@ class TestMatrixBands:
         report = matrix.build(banded_frame)
 
         general = report.index("All bands - every execution of the matrix")
-        first_band = report.index("Band 62 (25-100 users)")
+        lowest, highest = Utils.load_band(BAIXA)
+        first_band = report.index(f"Band {BAIXA} ({lowest}-{highest} users)")
         assert general < first_band
 
     def test_reports_one_section_per_band_in_ascending_order(
@@ -147,14 +157,14 @@ class TestMatrixBands:
     ) -> None:
         report = matrix.build(banded_frame)
 
-        positions = [report.index(f"Band {band} ") for band in (62, 550, 950)]
+        positions = [report.index(f"Band {band} ") for band in (BAIXA, MEDIA, ALTA)]
         assert positions == sorted(positions)
         assert report.count("Configuration ranking") == 4
 
     def test_the_header_announces_the_bands(self, banded_frame) -> None:
         report = matrix.build(banded_frame)
 
-        assert "3 load bands (62, 550, 950)" in report
+        assert f"3 load bands ({BAIXA}, {MEDIA}, {ALTA})" in report
 
     def test_each_band_reports_its_own_saturation(self, banded_frame) -> None:
         report = matrix.build(banded_frame)
@@ -168,7 +178,8 @@ class TestMatrixBands:
         report = matrix.build(frame)
 
         assert report.count("Configuration ranking") == 1
-        assert "all within band 550 (501-600 users)" in report
+        lowest, highest = Utils.load_band(MEDIA)
+        assert f"all within band {MEDIA} ({lowest}-{highest} users)" in report
 
     def test_survives_a_dataset_without_the_band_column(self, frame) -> None:
         report = matrix.build(frame.drop(columns=["nominal_users"]))

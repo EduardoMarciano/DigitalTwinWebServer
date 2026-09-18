@@ -16,7 +16,11 @@ from machineLearning.dataset.prediction_input import (
     PredictionInput,
     require_prediction_input,
 )
-from machineLearning.dataset.split_protocol import regular_split
+from machineLearning.dataset.split_protocol import (
+    held_out_validation_execution,
+    regular_roles,
+    regular_split,
+)
 from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
 
 __all__ = [
@@ -24,7 +28,9 @@ __all__ = [
     "PredictionInput",
     "SteadyStateDataset",
     "create_dataset",
+    "held_out_validation_execution",
     "load_datasets",
+    "regular_roles",
     "regular_split",
     "require_features",
     "require_prediction_input",

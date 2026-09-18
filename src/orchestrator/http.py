@@ -10,6 +10,7 @@ import urllib.request
 from typing import Any
 
 from orchestrator.experiment_error import ExperimentError
+from utils.constants import READINESS_POLL_SECONDS
 
 
 def http_json(url: str, timeout: float = 10) -> dict[str, Any]:
@@ -73,5 +74,5 @@ def wait_until_ready(
         except (OSError, ValueError, urllib.error.URLError) as error:
             last_error = error
             successful_checks = 0
-        time.sleep(1)
+        time.sleep(READINESS_POLL_SECONDS)
     raise ExperimentError(f"Timed out waiting for {name}: {last_error}")

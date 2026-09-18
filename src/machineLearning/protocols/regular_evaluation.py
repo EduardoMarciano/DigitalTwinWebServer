@@ -5,7 +5,7 @@ from __future__ import annotations
 from machineLearning.dataset import DatasetError, SteadyStateDataset
 from machineLearning.protocols.evaluation import Evaluation
 from machineLearning.protocols.fold import Fold
-from utils.constants import REGULAR_VALIDATION_EXECUTION
+from machineLearning.dataset.split_protocol import REGULAR_SPLIT_ASSIGNMENT_NAME
 
 # Partitions this protocol reuses from the split the dataset builder assigned.
 GROUPS = ("regular_train", "regular_validation", "regular_test")
@@ -41,6 +41,6 @@ class RegularEvaluation(Evaluation):
                 pool=pool,
                 masks={group: assigned == group for group in GROUPS},
                 required_groups=("regular_train", "regular_test"),
-                validation_execution=REGULAR_VALIDATION_EXECUTION,
+                validation_assignment=REGULAR_SPLIT_ASSIGNMENT_NAME,
             )
         ]

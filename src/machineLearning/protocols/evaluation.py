@@ -83,7 +83,7 @@ class Evaluation:
             "test_group": self.test_group,
             "fold_count": len(folds),
             "folds": [fold.name for fold in folds],
-            "validation_execution": folds[0].validation_execution,
+            "validation_assignment": folds[0].validation_assignment,
             "tuning_seconds_per_model_per_fold": tuning_seconds,
             "status": "completed",
         }

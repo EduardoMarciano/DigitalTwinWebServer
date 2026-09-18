@@ -18,6 +18,7 @@ from utils.constants import (
     LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS,
     LOAD_REQUEST_PERIOD_SECONDS,
     LOAD_WARMUP_SECONDS,
+    REGULAR_EXECUTION_NUMBERS,
 )
 from utils.functions import Utils
 
@@ -65,7 +66,9 @@ def build_run_manifest(
         "scenario_id": arguments.scenario_id,
         "execution_number": arguments.execution_number,
         "regular_split": regular_split(
-            arguments.scenario_id, arguments.execution_number
+            arguments.scenario_id,
+            arguments.execution_number,
+            getattr(arguments, "campaign_executions", REGULAR_EXECUTION_NUMBERS),
         ),
         "grafana_enabled": arguments.grafana == "grafana",
         "seed_strategy": "seed-sql",

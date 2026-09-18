@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from machineLearning import run_models
-from machineLearning.dataset import DatasetError
+from machineLearning.dataset import DatasetError, regular_split
 from orchestrator.orchestrator import ExperimentError, execute_run
 from seed.generate_seed_sql import SeedError, verify_seed
 from utils import paths
@@ -20,7 +20,6 @@ from utils.constants import (
     LOAD_WARMUP_SECONDS,
     REGULAR_EXECUTION_NUMBERS,
     REGULAR_SCENARIO_ORDER,
-    REGULAR_SPLIT_SEQUENCE,
     SCENARIO_GROUP_LIMITS,
 )
 from utils.functions import Utils
@@ -221,20 +220,31 @@ def build_experiment_plan(
     :return: list[tuple[str, int, int]] produced by the operation.
     """
     scenario_ids = selected_scenario_ids(selection)
-    if selection in REDUCED_EXECUTION_MODES:
-        regular_execution_numbers = DEV_REGULAR_EXECUTION_NUMBERS
-        nominal_levels = DEV_LOAD_NOMINAL_LEVELS
-    else:
-        regular_execution_numbers = REGULAR_EXECUTION_NUMBERS
-        nominal_levels = LOAD_NOMINAL_LEVELS
+    executions = campaign_executions(selection)
+    nominal_levels = (
+        DEV_LOAD_NOMINAL_LEVELS
+        if selection in REDUCED_EXECUTION_MODES
+        else LOAD_NOMINAL_LEVELS
+    )
     return [
         (scenario_id, execution_number, nominal_users)
         for scenario_id in scenario_ids
-        for execution_number in regular_execution_numbers
+        for execution_number in executions
         if not no_validation
-        or REGULAR_SPLIT_SEQUENCE[execution_number - 1] != "validation"
+        or regular_split(scenario_id, execution_number, executions) != "validation"
         for nominal_users in nominal_levels
     ]
+
+
+def campaign_executions(selection: str) -> tuple[int, ...]:
+    """Return the execution numbers the selection collects for every configuration.
+
+    :param selection: Selection used by the operation.
+    :return: tuple[int, ...] produced by the operation.
+    """
+    if selection in REDUCED_EXECUTION_MODES:
+        return DEV_REGULAR_EXECUTION_NUMBERS
+    return REGULAR_EXECUTION_NUMBERS
 
 
 def selected_scenario_ids(selection: str) -> tuple[str, ...]:
@@ -315,6 +325,9 @@ def main() -> int:
             scenario_arguments.experiment_id = experiment_id
             scenario_arguments.scenario_id = scenario_id
             scenario_arguments.execution_number = execution_number
+            scenario_arguments.campaign_executions = campaign_executions(
+                arguments.scenario_id
+            )
             scenario_arguments.nominal_users = nominal_users
             scenario_arguments.duration = f"{load_duration_seconds(nominal_users)}s"
             try:
