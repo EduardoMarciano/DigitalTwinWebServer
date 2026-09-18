@@ -13,7 +13,10 @@ DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
 DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
 
 # Number of seconds used to spawn the complete Locust user population.
-LOCUST_SPAWN_DURATION_SECONDS = 10
+# The ramp may not outrun the warm-up of the target: spawning the population in
+# 10 s forms a queue while the JVM is still interpreted, and that queue sustains
+# itself for the whole measurement.
+LOCUST_SPAWN_DURATION_SECONDS = 30
 
 # Number of Locust worker processes used by the load generator.
 LOAD_GENERATOR_PROCESS_COUNT = 4
