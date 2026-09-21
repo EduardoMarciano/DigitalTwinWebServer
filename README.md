@@ -45,7 +45,7 @@ Para executar cenários, carga e coleta de métricas, use:
 run-experiment s_01
 ```
 
-Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 54 com plano reduzido, ou `all` para todos. Acrescente `grafana` ao final para subir o Grafana e `--no-validation` para pular a validação nos modos de desenvolvimento.
+Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 54 com plano reduzido, ou `all` para todos. Acrescente `--no-validation` para pular a validação nos modos de desenvolvimento.
 
 Dados em `data/raw/<experiment_id>/<cenário>/`, separados por execução e faixa.
 

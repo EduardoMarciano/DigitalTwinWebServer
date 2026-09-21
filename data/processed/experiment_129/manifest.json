@@ -1,0 +1,221 @@
+{
+  "schema_version": 17,
+  "experiment_id": "experiment_129",
+  "formulation": "steady_state",
+  "measurement_window_seconds": 10,
+  "hold_seconds": 10,
+  "warmup_seconds": 60,
+  "scenario_order": {
+    "regular": [
+      "s_45",
+      "s_16",
+      "s_44",
+      "s_39",
+      "s_28",
+      "s_22",
+      "s_51",
+      "s_50",
+      "s_02",
+      "s_38",
+      "s_20",
+      "s_25",
+      "s_26",
+      "s_19",
+      "s_46",
+      "s_27",
+      "s_40",
+      "s_08",
+      "s_13",
+      "s_34",
+      "s_01",
+      "s_07",
+      "s_15",
+      "s_33",
+      "s_49",
+      "s_04",
+      "s_43",
+      "s_32",
+      "s_21",
+      "s_09",
+      "s_10",
+      "s_31",
+      "s_52",
+      "s_03",
+      "s_37",
+      "s_14",
+      "s_54",
+      "s_35",
+      "s_05",
+      "s_29",
+      "s_23",
+      "s_53",
+      "s_42",
+      "s_48",
+      "s_30",
+      "s_24",
+      "s_47",
+      "s_12",
+      "s_18",
+      "s_11",
+      "s_36",
+      "s_06",
+      "s_41",
+      "s_17"
+    ]
+  },
+  "generated_at": "2026-09-20T23:25:16.319608Z",
+  "datasets": {
+    "regular_train": {
+      "dataset_file": "regular_train.csv",
+      "row_count": 308,
+      "included_executions": [
+        "experiment_129_s_45_exec1_band75",
+        "experiment_129_s_45_exec1_band563",
+        "experiment_129_s_45_exec1_band938",
+        "experiment_129_s_16_exec6_band75",
+        "experiment_129_s_16_exec6_band563",
+        "experiment_129_s_16_exec6_band938",
+        "experiment_129_s_44_exec1_band75",
+        "experiment_129_s_44_exec1_band563",
+        "experiment_129_s_44_exec1_band938",
+        "experiment_129_s_39_exec1_band75",
+        "experiment_129_s_39_exec1_band563",
+        "experiment_129_s_39_exec1_band938",
+        "experiment_129_s_28_exec3_band75",
+        "experiment_129_s_28_exec3_band563",
+        "experiment_129_s_28_exec3_band938",
+        "experiment_129_s_22_exec6_band75",
+        "experiment_129_s_22_exec6_band563",
+        "experiment_129_s_22_exec6_band938",
+        "experiment_129_s_51_exec3_band75",
+        "experiment_129_s_51_exec3_band563",
+        "experiment_129_s_51_exec3_band938",
+        "experiment_129_s_50_exec3_band75",
+        "experiment_129_s_50_exec3_band563",
+        "experiment_129_s_50_exec3_band938",
+        "experiment_129_s_02_exec1_band75",
+        "experiment_129_s_02_exec1_band563",
+        "experiment_129_s_02_exec1_band938",
+        "experiment_129_s_38_exec1_band75",
+        "experiment_129_s_38_exec1_band563",
+        "experiment_129_s_38_exec1_band938",
+        "experiment_129_s_20_exec1_band75",
+        "experiment_129_s_20_exec1_band563",
+        "experiment_129_s_20_exec1_band938"
+      ]
+    },
+    "regular_test": {
+      "dataset_file": "regular_test.csv",
+      "row_count": 280,
+      "included_executions": [
+        "experiment_129_s_45_exec3_band75",
+        "experiment_129_s_45_exec3_band563",
+        "experiment_129_s_45_exec3_band938",
+        "experiment_129_s_16_exec1_band75",
+        "experiment_129_s_16_exec1_band563",
+        "experiment_129_s_16_exec1_band938",
+        "experiment_129_s_44_exec3_band75",
+        "experiment_129_s_44_exec3_band563",
+        "experiment_129_s_44_exec3_band938",
+        "experiment_129_s_39_exec3_band75",
+        "experiment_129_s_39_exec3_band563",
+        "experiment_129_s_39_exec3_band938",
+        "experiment_129_s_28_exec6_band75",
+        "experiment_129_s_28_exec6_band563",
+        "experiment_129_s_28_exec6_band938",
+        "experiment_129_s_22_exec1_band75",
+        "experiment_129_s_22_exec1_band563",
+        "experiment_129_s_22_exec1_band938",
+        "experiment_129_s_51_exec6_band75",
+        "experiment_129_s_51_exec6_band563",
+        "experiment_129_s_51_exec6_band938",
+        "experiment_129_s_50_exec6_band75",
+        "experiment_129_s_50_exec6_band563",
+        "experiment_129_s_50_exec6_band938",
+        "experiment_129_s_02_exec3_band75",
+        "experiment_129_s_02_exec3_band563",
+        "experiment_129_s_02_exec3_band938",
+        "experiment_129_s_38_exec3_band75",
+        "experiment_129_s_38_exec3_band563",
+        "experiment_129_s_38_exec3_band938"
+      ]
+    }
+  },
+  "regular_split": {
+    "source": "constants:REGULAR_SPLIT_ASSIGNMENT",
+    "unit": "complete_run_id",
+    "overlap_policy": "forbidden"
+  },
+  "sample_unit": {
+    "unit": "one measured load level",
+    "row_key": [
+      "run_id",
+      "level_index"
+    ],
+    "feature_key": [
+      "cpu_limit_cores",
+      "memory_limit_bytes",
+      "replicas",
+      "cache_enabled",
+      "users"
+    ],
+    "duplicate_feature_vectors": "forbidden"
+  },
+  "features": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "users"
+  ],
+  "labels": [
+    "previous_users",
+    "users_step"
+  ],
+  "load_aggregation": {
+    "source": "metadata.json:load.schedule",
+    "schedule_timestamp": "timestamp_unix",
+    "measurement_window": "the whole hold of one scheduled level",
+    "applied_level": "users",
+    "band_nominal": "nominal_users",
+    "warmup_level": "schedule entry zero, excluded from the measured interval",
+    "transient": "included in the window and labelled by users_step"
+  },
+  "targets": [
+    "response_time_avg_ms",
+    "response_time_p95_ms",
+    "throughput_rps",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "replica_aggregation": {
+    "replica_label": "container_label_com_docker_compose_container_number",
+    "expected_replicas_source": "scenario.yaml:deployment.replicas",
+    "cpu_core_aggregation": "sum_prometheus_irate_per_replica",
+    "replica_aggregation": "arithmetic_mean_per_timestamp",
+    "incomplete_timestamp_policy": "discard",
+    "window_aggregation": "arithmetic_mean_over_complete_timestamps"
+  },
+  "request_aggregation": {
+    "source": "nginx/requests.jsonl",
+    "timestamp_semantics": "request_completion",
+    "arrival_time_derivation": "timestamp_unix_seconds - request_time_seconds",
+    "load_interval": "[started_at, finished_at)",
+    "window_assignment": {
+      "response_time_avg_ms": "request_arrival",
+      "response_time_p95_ms": "request_arrival",
+      "throughput_rps": "request_completion"
+    },
+    "include_latency_completions_after_finished_at": true,
+    "duration_conversion": "upstream_response_time_seconds * 1000",
+    "response_time_percentile": 95,
+    "response_time_percentile_method": "linear",
+    "empty_window_values": 0
+  },
+  "skipped_executions": [
+    {
+      "run_id": "experiment_129_s_20_exec3_band75",
+      "reason": "Execution failed: Experiment interrupted by the operator"
+    }
+  ]
+}
