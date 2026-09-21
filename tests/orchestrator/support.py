@@ -16,8 +16,8 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
         duration="200s",
         nominal_users=NOMINAL,
         execution_number=1,
-        grafana=None,
         no_validation=False,
+        no_training=False,
     )
 
 

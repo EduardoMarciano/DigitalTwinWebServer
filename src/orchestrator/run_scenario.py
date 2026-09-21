@@ -26,6 +26,12 @@ from utils.functions import Utils
 
 format_cpu_limit = Utils.format_number
 
+DEFAULT_RUN_DIRECTORY_NAME = "digital-twin-run"
+REQUEST_LOG_DIRECTORY_NAME = "nginx"
+APPLICATION_LOG_DIRECTORY_NAME = "application"
+PROMETHEUS_LOG_DIRECTORY_NAME = "prometheus"
+CADVISOR_LOG_DIRECTORY_NAME = "cadvisor"
+
 
 class ScenarioError(ValueError):
     pass
@@ -52,29 +58,9 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument("scenario_id", help="Scenario ID, such as s_03.")
     parser.add_argument(
-        "--request-log-directory",
+        "--run-directory",
         type=Path,
-        help="Directory where Nginx writes the raw per-request JSON Lines log.",
-    )
-    parser.add_argument(
-        "--application-log-directory",
-        type=Path,
-        help="Directory where the container logs are stored before teardown.",
-    )
-    parser.add_argument(
-        "--prometheus-log-directory",
-        type=Path,
-        help="Directory where the Prometheus terminal log is stored before teardown.",
-    )
-    parser.add_argument(
-        "--cadvisor-log-directory",
-        type=Path,
-        help="Directory where the cAdvisor terminal log is stored before teardown.",
-    )
-    parser.add_argument(
-        "--grafana",
-        action="store_true",
-        help="Start the optional Grafana visualization service.",
+        help="Run directory receiving the Nginx and container logs.",
     )
     return parser.parse_args()
 
@@ -258,21 +244,33 @@ def store_container_logs(
     print(f"Container logs stored in {destination}.", flush=True)
 
 
-def run_scenario(
-    scenario_id: str,
-    enable_grafana: bool = False,
-    request_log_directory: Path | None = None,
-    application_log_directory: Path | None = None,
-    prometheus_log_directory: Path | None = None,
-    cadvisor_log_directory: Path | None = None,
-) -> None:
+def prepare_run_log_directories(run_directory: Path | None) -> dict[str, Path]:
+    """Create the log directories of a run, falling back to a temporary one.
+
+    :param run_directory: Run directory, or None when invoked outside a run.
+    :return: dict produced by the operation, keyed by log directory name.
+    """
+    if run_directory is None:
+        run_directory = Path(tempfile.gettempdir()) / DEFAULT_RUN_DIRECTORY_NAME
+    run_directory = run_directory.resolve()
+    directories = {
+        name: run_directory / name
+        for name in (
+            REQUEST_LOG_DIRECTORY_NAME,
+            APPLICATION_LOG_DIRECTORY_NAME,
+            PROMETHEUS_LOG_DIRECTORY_NAME,
+            CADVISOR_LOG_DIRECTORY_NAME,
+        )
+    }
+    for directory in directories.values():
+        directory.mkdir(parents=True, exist_ok=True)
+    return directories
+
+
+def run_scenario(scenario_id: str, run_directory: Path | None = None) -> None:
     """
     :param scenario_id: Scenario identifier.
-    :param enable_grafana: Enable grafana used by the operation.
-    :param request_log_directory: Directory containing the request log.
-    :param application_log_directory: Directory receiving the container logs.
-    :param prometheus_log_directory: Directory receiving the Prometheus terminal log.
-    :param cadvisor_log_directory: Directory receiving the cAdvisor terminal log.
+    :param run_directory: Run directory receiving the Nginx and container logs.
     """
     web_server_dir = paths.web_server_dir()
     repository_dir = paths.repository_root()
@@ -283,27 +281,8 @@ def run_scenario(
     cpu_limit_text = format_cpu_limit(cpu_limit)
     memory_limit_text = format_memory_limit(memory_limit)
     cache_entries = cache_entries_for_memory(memory_limit)
-    if request_log_directory is None:
-        request_log_directory = (
-            Path(tempfile.gettempdir()) / "digital-twin-nginx-request-logs"
-        )
-    request_log_directory = request_log_directory.resolve()
-    request_log_directory.mkdir(parents=True, exist_ok=True)
-    if application_log_directory is None:
-        application_log_directory = (
-            Path(tempfile.gettempdir()) / "digital-twin-application-logs"
-        )
-    application_log_directory = application_log_directory.resolve()
-    if prometheus_log_directory is None:
-        prometheus_log_directory = (
-            Path(tempfile.gettempdir()) / "digital-twin-prometheus-logs"
-        )
-    prometheus_log_directory = prometheus_log_directory.resolve()
-    if cadvisor_log_directory is None:
-        cadvisor_log_directory = (
-            Path(tempfile.gettempdir()) / "digital-twin-cadvisor-logs"
-        )
-    cadvisor_log_directory = cadvisor_log_directory.resolve()
+
+    log_directories = prepare_run_log_directories(run_directory)
 
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", prefix="scenario-", suffix=".env"
@@ -311,7 +290,10 @@ def run_scenario(
         env_file.write(f"SCENARIO_FILE={scenario_file}\n")
         env_file.write(f"SCENARIO_CPU_LIMIT_CORES={cpu_limit_text}\n")
         env_file.write(f"SCENARIO_MEMORY_LIMIT_BYTES={memory_limit}\n")
-        env_file.write(f"SCENARIO_REQUEST_LOG_DIRECTORY={request_log_directory}\n")
+        env_file.write(
+            "SCENARIO_REQUEST_LOG_DIRECTORY="
+            f"{log_directories[REQUEST_LOG_DIRECTORY_NAME]}\n"
+        )
         for region in cache_entries:
             environment_variable = cache_environment_variable(region)
             env_file.write(f"{environment_variable}={cache_entries[region]}\n")
@@ -321,7 +303,7 @@ def run_scenario(
             f"Starting {scenario_id}: CPU={cpu_limit_text} cores, "
             f"memory={memory_limit_text}, replicas={replicas}, "
             f"cache={'on' if cache_enabled else 'off'}, "
-            f"Nginx request logs={request_log_directory}.",
+            f"Nginx request logs={log_directories[REQUEST_LOG_DIRECTORY_NAME]}.",
             flush=True,
         )
         compose_prefix = [
@@ -336,14 +318,8 @@ def run_scenario(
             "--env-file",
             env_file.name,
         ]
-        destroy_prefix = [*compose_prefix, "--profile", "grafana"]
-        up_prefix = (
-            [*compose_prefix, "--profile", "grafana"]
-            if enable_grafana
-            else compose_prefix
-        )
         destroy_command = [
-            *destroy_prefix,
+            *compose_prefix,
             "down",
             "--volumes",
             "--remove-orphans",
@@ -352,7 +328,7 @@ def run_scenario(
         subprocess.run(destroy_command, check=True)
         compose_process = subprocess.Popen(
             [
-                *up_prefix,
+                *compose_prefix,
                 "up",
                 "--build",
                 "--scale",
@@ -365,16 +341,17 @@ def run_scenario(
         finally:
             signal.signal(signal.SIGINT, previous_sigint_handler)
             store_container_logs(
-                compose_prefix, application_log_directory / "containers.log"
+                compose_prefix,
+                log_directories[APPLICATION_LOG_DIRECTORY_NAME] / "containers.log",
             )
             store_container_logs(
                 compose_prefix,
-                prometheus_log_directory / "terminal.log",
+                log_directories[PROMETHEUS_LOG_DIRECTORY_NAME] / "terminal.log",
                 ("prometheus",),
             )
             store_container_logs(
                 compose_prefix,
-                cadvisor_log_directory / "terminal.log",
+                log_directories[CADVISOR_LOG_DIRECTORY_NAME] / "terminal.log",
                 ("cadvisor",),
             )
             print(
@@ -394,14 +371,7 @@ def main() -> int:
     """
     arguments = parse_arguments()
     try:
-        run_scenario(
-            arguments.scenario_id,
-            arguments.grafana,
-            arguments.request_log_directory,
-            arguments.application_log_directory,
-            arguments.prometheus_log_directory,
-            arguments.cadvisor_log_directory,
-        )
+        run_scenario(arguments.scenario_id, arguments.run_directory)
     except ScenarioError as error:
         print(error, file=sys.stderr)
         return 1

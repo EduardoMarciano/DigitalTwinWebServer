@@ -37,6 +37,25 @@ class TestPrometheus:
         assert (diagnostics_dir / "cpu_usage_seconds_total.json").is_file()
         assert not (diagnostics_dir / "memory_working_set_bytes.json").exists()
 
+    def test_collects_into_the_directory_the_run_already_created(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        (tmp_path / "prometheus").mkdir()
+        monkeypatch.setattr(
+            prometheus,
+            "query_prometheus",
+            lambda *args: {"status": "success", "data": {"result": [{}]}},
+        )
+
+        counts, _ = prometheus.collect_prometheus_data(
+            tmp_path,
+            {"timestamp_unix": 1.0, "timestamp": "start"},
+            {"timestamp_unix": 2.0, "timestamp": "end"},
+        )
+
+        assert counts == {"cpu_usage_seconds_total": 1, "memory_working_set_bytes": 1}
+        assert (tmp_path / "prometheus" / "cpu_usage_seconds_total.json").is_file()
+
     def test_rejects_an_inverted_collection_interval(self, tmp_path: Path) -> None:
         with pytest.raises(prometheus.ExperimentError, match="precedes"):
             prometheus.collect_prometheus_data(

@@ -378,6 +378,30 @@ class TestRunScenario:
             "1.5 GB (1610612736 bytes)"
         )
 
+    def test_creates_every_log_directory_of_the_run(self, tmp_path: Path) -> None:
+        run_directory = tmp_path / "run"
+
+        directories = run_scenario.prepare_run_log_directories(run_directory)
+
+        assert directories == {
+            "nginx": run_directory / "nginx",
+            "application": run_directory / "application",
+            "prometheus": run_directory / "prometheus",
+            "cadvisor": run_directory / "cadvisor",
+        }
+        assert all(directory.is_dir() for directory in directories.values())
+
+    def test_falls_back_to_a_temporary_run_directory(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setattr(run_scenario.tempfile, "gettempdir", lambda: str(tmp_path))
+
+        directories = run_scenario.prepare_run_log_directories(None)
+
+        expected = tmp_path.resolve() / run_scenario.DEFAULT_RUN_DIRECTORY_NAME
+        assert directories["nginx"] == expected / "nginx"
+        assert all(directory.is_dir() for directory in directories.values())
+
     def test_removes_containers_and_volumes_before_and_after_the_scenario(
         self, monkeypatch, tmp_path: Path
     ) -> None:
@@ -409,13 +433,7 @@ class TestRunScenario:
             )
             or subprocess.CompletedProcess(command, 0, "", ""),
         )
-        run_scenario.run_scenario(
-            "s_01",
-            request_log_directory=Path("/tmp/test-nginx-logs"),
-            application_log_directory=tmp_path / "application",
-            prometheus_log_directory=tmp_path / "prometheus",
-            cadvisor_log_directory=tmp_path / "cadvisor",
-        )
+        run_scenario.run_scenario("s_01", run_directory=tmp_path / "run")
 
         destroy_calls = [call for call in compose_calls if "down" in call[0]]
         assert len(destroy_calls) == 2
@@ -438,41 +456,9 @@ class TestRunScenario:
         assert "--profile" not in up_commands[0]
         assert up_commands[0][-2:] == ["--scale", "web-server=2"]
 
-    def test_enables_grafana_profile_only_for_up_when_requested(
-        self, monkeypatch
+    def test_raises_when_compose_exits_unsuccessfully(
+        self, monkeypatch, tmp_path: Path
     ) -> None:
-        compose_process = MagicMock()
-        compose_process.wait.return_value = 0
-        up_commands = []
-        monkeypatch.setattr(
-            run_scenario, "resolve_scenario_file", lambda *_: Path("scenario.yaml")
-        )
-        monkeypatch.setattr(
-            run_scenario,
-            "load_scenario",
-            lambda *_: (1.0, 536870912, 1, True),
-        )
-        monkeypatch.setattr(
-            run_scenario.subprocess,
-            "Popen",
-            lambda command: up_commands.append(command) or compose_process,
-        )
-        monkeypatch.setattr(
-            run_scenario.subprocess,
-            "run",
-            lambda command, **_: subprocess.CompletedProcess(command, 0, "", ""),
-        )
-
-        run_scenario.run_scenario(
-            "s_01",
-            enable_grafana=True,
-            request_log_directory=Path("/tmp/test-nginx-logs"),
-        )
-
-        assert "--profile" in up_commands[0]
-        assert "grafana" in up_commands[0]
-
-    def test_raises_when_compose_exits_unsuccessfully(self, monkeypatch) -> None:
         compose_process = MagicMock(args=["docker", "compose"])
         compose_process.wait.return_value = 2
         monkeypatch.setattr(
@@ -493,9 +479,7 @@ class TestRunScenario:
         )
 
         with pytest.raises(subprocess.CalledProcessError) as error:
-            run_scenario.run_scenario(
-                "s_01", request_log_directory=Path("/tmp/test-nginx-logs")
-            )
+            run_scenario.run_scenario("s_01", run_directory=tmp_path / "run")
         assert error.value.returncode == 2
 
     @pytest.mark.parametrize(
@@ -513,14 +497,7 @@ class TestRunScenario:
             lambda: type(
                 "Args",
                 (),
-                {
-                    "scenario_id": "s_01",
-                    "grafana": False,
-                    "request_log_directory": None,
-                    "application_log_directory": None,
-                    "prometheus_log_directory": None,
-                    "cadvisor_log_directory": None,
-                },
+                {"scenario_id": "s_01", "run_directory": None},
             )(),
         )
         monkeypatch.setattr(
@@ -535,14 +512,7 @@ class TestRunScenario:
             lambda: type(
                 "Args",
                 (),
-                {
-                    "scenario_id": "s_01",
-                    "grafana": False,
-                    "request_log_directory": None,
-                    "application_log_directory": None,
-                    "prometheus_log_directory": None,
-                    "cadvisor_log_directory": None,
-                },
+                {"scenario_id": "s_01", "run_directory": None},
             )(),
         )
         monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: None)

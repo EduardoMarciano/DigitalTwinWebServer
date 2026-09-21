@@ -91,7 +91,7 @@ class TestOrchestrator:
         assert observed_schedule == schedule
         assert observed_levels == confirmations
         assert terminal_log.read_text(encoding="utf-8") == "docker-managed output\n"
-        assert "--preserve-container" in observed_command
+        assert "--warmup-seconds" not in observed_command
         assert observed_environment[orchestrator.EVENT_LOG_VARIABLE] == str(
             locust_directory / "events.jsonl"
         )
@@ -368,6 +368,7 @@ class TestOrchestrator:
             ),
         )
         monkeypatch.setattr(http.time, "sleep", lambda _: None)
+        monkeypatch.setattr(orchestrator, "validate_load_schedule", lambda *args: None)
         monkeypatch.setattr(
             orchestrator,
             "run_load_generator",
@@ -397,6 +398,7 @@ class TestOrchestrator:
 
         def write_request_log(*_args) -> Path:
             # O diretorio so existe depois que a run comeca, como na coleta real.
+            raw_log.parent.mkdir(parents=True, exist_ok=True)
             raw_log.write_text('{"http_status": 200}\n', encoding="utf-8")
             return raw_log
 
@@ -413,17 +415,18 @@ class TestOrchestrator:
 
         assert orchestrator.execute_run(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 9
+        assert metadata["schema_version"] == 11
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
-        assert metadata["grafana_enabled"] is False
         assert metadata["warmup_seconds"] == orchestrator.LOAD_WARMUP_SECONDS
         assert metadata["load"]["nominal_users"] == NOMINAL
         assert metadata["load"]["band"] == list(orchestrator.Utils.load_band(NOMINAL))
         assert metadata["load"]["frozen_levels"] == manifests.load_levels(NOMINAL, 1)
+        assert metadata["load"]["population"] == orchestrator.load_population(NOMINAL)
+        assert metadata["load"]["created_users"] == manifests.locust_population(NOMINAL)
         assert metadata["load"]["spawn_rate"] == orchestrator.locust_spawn_rate(
-            orchestrator.load_population(NOMINAL)
+            manifests.locust_population(NOMINAL)
         )
         assert metadata["load"]["worker_processes"] == 4
         assert metadata["load"]["confirmation_tolerance_seconds"] == 2.0
@@ -512,6 +515,97 @@ class TestOrchestrator:
         assert failure["execution_number"] == 2
         assert failure["error"] == "expected failure"
 
+    def test_collects_prometheus_when_the_load_generator_is_rejected(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        source = tmp_path / "source.yaml"
+        source.write_text("scenario: {}\n")
+        output = tmp_path / "run"
+        output.mkdir()
+        collected = []
+        monkeypatch.setattr(orchestrator, "scenario_file", lambda *args: source)
+        monkeypatch.setattr(
+            orchestrator, "create_output_dir", lambda *args: ("run_id", output)
+        )
+        monkeypatch.setattr(
+            orchestrator.subprocess, "Popen", lambda *args, **kwargs: MagicMock()
+        )
+        monkeypatch.setattr(orchestrator, "wait_until_ready", lambda *args: None)
+        monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
+        monkeypatch.setattr(http.time, "sleep", lambda _: None)
+
+        def reject(*args):
+            raise orchestrator.ExperimentError("Locust worker 2 did not confirm")
+
+        monkeypatch.setattr(orchestrator, "run_load_generator", reject)
+        monkeypatch.setattr(
+            prometheus,
+            "collect_prometheus_data",
+            lambda directory, started, finished: collected.append(
+                (directory, started["timestamp_unix"], finished["timestamp_unix"])
+            )
+            or ({}, {}),
+        )
+        item = arguments("s_02")
+        item.experiment_id = "experiment_1"
+        item.execution_number = 1
+
+        with pytest.raises(orchestrator.ExperimentError, match="did not confirm"):
+            orchestrator.execute_run(item)
+
+        assert len(collected) == 1
+        directory, started_at, finished_at = collected[0]
+        assert directory == output
+        assert started_at < finished_at
+        assert json.loads((output / "failure.json").read_text())["error"].startswith(
+            "Locust worker 2"
+        )
+
+    def test_collects_prometheus_before_rejecting_an_invalid_schedule(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        source = tmp_path / "source.yaml"
+        source.write_text("scenario: {}\n")
+        output = tmp_path / "run"
+        output.mkdir()
+        collected = []
+        monkeypatch.setattr(orchestrator, "scenario_file", lambda *args: source)
+        monkeypatch.setattr(
+            orchestrator, "create_output_dir", lambda *args: ("run_id", output)
+        )
+        monkeypatch.setattr(
+            orchestrator.subprocess, "Popen", lambda *args, **kwargs: MagicMock()
+        )
+        monkeypatch.setattr(orchestrator, "wait_until_ready", lambda *args: None)
+        monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
+        monkeypatch.setattr(http.time, "sleep", lambda _: None)
+        monkeypatch.setattr(
+            orchestrator,
+            "run_load_generator",
+            lambda *args: (
+                {"timestamp": "start", "timestamp_unix": 1000.0},
+                {"timestamp": "end", "timestamp_unix": 1400.0},
+                None,
+                [],
+            ),
+        )
+        monkeypatch.setattr(
+            orchestrator,
+            "collect_prometheus_data",
+            lambda directory, started, finished: collected.append(directory)
+            or ({}, {}),
+        )
+
+        item = arguments("s_02")
+        item.experiment_id = "experiment_1"
+        item.execution_number = 1
+
+        with pytest.raises(orchestrator.ExperimentError, match="load schedule"):
+            orchestrator.execute_run(item)
+
+        assert collected == [output]
+        assert (output / "failure.json").is_file()
+
     def test_interrupted_experiment_records_failure_before_propagating_interrupt(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -544,7 +638,7 @@ class TestOrchestrator:
         assert failure["scenario_id"] == "s_04"
         assert failure["error"] == "Experiment interrupted by the operator"
 
-    def test_propagates_the_optional_grafana_flag(
+    def test_passes_the_run_directory_to_the_scenario(
         self, tmp_path: Path, monkeypatch
     ) -> None:
         source = tmp_path / "source.yaml"
@@ -564,6 +658,7 @@ class TestOrchestrator:
         )
         monkeypatch.setattr(orchestrator, "wait_until_ready", lambda *args: None)
         monkeypatch.setattr(http.time, "sleep", lambda _: None)
+        monkeypatch.setattr(orchestrator, "validate_load_schedule", lambda *args: None)
         monkeypatch.setattr(
             orchestrator,
             "run_load_generator",
@@ -584,6 +679,7 @@ class TestOrchestrator:
 
         def write_request_log(*_args) -> Path:
             # O diretorio so existe depois que a run comeca, como na coleta real.
+            raw_log.parent.mkdir(parents=True, exist_ok=True)
             raw_log.write_text('{"http_status": 200}\n', encoding="utf-8")
             return raw_log
 
@@ -597,22 +693,12 @@ class TestOrchestrator:
         item = arguments("s_02")
         item.experiment_id = "experiment_1"
         item.execution_number = 1
-        item.grafana = "grafana"
 
         orchestrator.execute_run(item)
 
-        assert "--grafana" in commands[0]
         assert "--seed-strategy" not in commands[0]
-        assert commands[0][commands[0].index("--prometheus-log-directory") + 1] == str(
-            output / "prometheus"
-        )
-        assert commands[0][commands[0].index("--cadvisor-log-directory") + 1] == str(
-            output / "cadvisor"
-        )
-        assert (
-            json.loads((output / "metadata.json").read_text())["grafana_enabled"]
-            is True
-        )
+        assert commands[0][commands[0].index("--run-directory") + 1] == str(output)
+        assert not any(argument.endswith("-log-directory") for argument in commands[0])
 
     def test_accepts_a_server_error_ratio_within_the_threshold(
         self, tmp_path, capsys

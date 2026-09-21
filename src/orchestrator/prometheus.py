@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import sys
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +13,8 @@ from orchestrator.http import http_json
 from utils.functions import Utils
 
 write_json = Utils.write_json
+utc_now = Utils.utc_now
+timestamp_text = Utils.utc_timestamp
 
 
 # Local Prometheus endpoint queried during orchestration.
@@ -147,7 +151,7 @@ def collect_prometheus_data(
         )
 
     prometheus_dir = output_dir / "prometheus"
-    prometheus_dir.mkdir(parents=True)
+    prometheus_dir.mkdir(parents=True, exist_ok=True)
 
     cpu_usage_seconds_total_count = collect_prometheus_metric(
         prometheus_dir,
@@ -186,3 +190,40 @@ def collect_prometheus_data(
         "cpu_usage_seconds_total": cpu_usage_seconds_total_count,
         "memory_working_set_bytes": memory_working_set_bytes_count,
     }, supporting_counts
+
+
+def prometheus_marker(instant: datetime) -> dict[str, Any]:
+    """Describe an instant the way the Locust interval markers describe theirs.
+
+    :param instant: Instant delimiting a collection interval.
+    :return: dict[str, Any] produced by the operation.
+    """
+    return {
+        "timestamp_unix": instant.timestamp(),
+        "timestamp": timestamp_text(instant),
+    }
+
+
+def collect_prometheus_after_failure(output_dir: Path, started_at: datetime) -> None:
+    """Collect the series of a rejected run, which teardown destroys with the volume.
+
+    :param output_dir: Output directory.
+    :param started_at: Instant the orchestrator started the run.
+    """
+    try:
+        collect_prometheus_data(
+            output_dir,
+            prometheus_marker(started_at),
+            prometheus_marker(utc_now()),
+        )
+    except Exception as error:
+        print(
+            f"Unable to collect the Prometheus series of the rejected run: {error}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return
+    print(
+        "Prometheus series of the rejected run collected over the whole run interval.",
+        flush=True,
+    )

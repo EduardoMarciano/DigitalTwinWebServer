@@ -559,23 +559,41 @@ def build_matrix_for(experiment_id: str) -> None:
     print(f"Matrix report generated: {matrix_path}")
 
 
+def run_and_report(
+    experiment_id: str, skip_build: bool = False, tuning_seconds: float = 0.0
+) -> int:
+    """Train every model and write the reports the training results feed.
+
+    :param experiment_id: Experiment identifier.
+    :param skip_build: Whether the materialized dataset should be reused.
+    :param tuning_seconds: Search budget per model and per fold.
+    :return: int produced by the operation.
+    """
+    print(f"Training the models for {experiment_id}...", flush=True)
+    try:
+        results_directory = run(experiment_id, skip_build, tuning_seconds)
+    except (DatasetError, OSError, ValueError) as error:
+        print(
+            f"Models not trained ({type(error).__name__}): {error}. The training "
+            f"can be repeated with run-models {experiment_id}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Machine learning results generated: {results_directory}")
+    build_tables_for(results_directory, experiment_id)
+    build_matrix_for(experiment_id)
+    return 0
+
+
 def main() -> int:
     """Run the command-line entry point.
 
     :return: int produced by the operation.
     """
     arguments = parse_arguments()
-    try:
-        output_directory = run(
-            arguments.experiment_id, arguments.skip_build, arguments.tuning_seconds
-        )
-    except (DatasetError, OSError, ValueError) as error:
-        print(f"Machine learning run failed: {error}", file=sys.stderr)
-        return 1
-    print(f"Machine learning results generated: {output_directory}")
-    build_tables_for(output_directory, arguments.experiment_id)
-    build_matrix_for(arguments.experiment_id)
-    return 0
+    return run_and_report(
+        arguments.experiment_id, arguments.skip_build, arguments.tuning_seconds
+    )
 
 
 if __name__ == "__main__":

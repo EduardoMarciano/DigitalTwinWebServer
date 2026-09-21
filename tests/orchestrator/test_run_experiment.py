@@ -101,6 +101,16 @@ class TestRunExperiment:
         assert parsed.scenario_id == selection
         assert parsed.no_validation is True
 
+    def test_no_training_argument_is_accepted_for_every_selection(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["run_experiment.py", "all", "--no-training"])
+
+        parsed = run_experiment.parse_arguments()
+
+        assert parsed.no_training is True
+        assert parsed.no_validation is False
+
     @pytest.mark.parametrize("selection", ["all", "s_01", "s_36"])
     def test_no_validation_argument_rejects_non_development_modes(
         self, monkeypatch, selection: str
@@ -211,7 +221,9 @@ class TestRunExperiment:
 
         monkeypatch.setattr(run_experiment, "execute_run", execute)
         monkeypatch.setattr(http.time, "sleep", waits.append)
-        monkeypatch.setattr(run_experiment, "train_models", lambda experiment_id: 0)
+        monkeypatch.setattr(
+            run_experiment.run_models, "run_and_report", lambda experiment_id: 0
+        )
         return_code = run_experiment.main()
 
         bands = len(run_experiment.LOAD_NOMINAL_LEVELS)
@@ -262,7 +274,9 @@ class TestRunExperiment:
             run_experiment, "execute_run", lambda parsed: Path("data/raw")
         )
         monkeypatch.setattr(http.time, "sleep", lambda seconds: None)
-        monkeypatch.setattr(run_experiment, "train_models", lambda experiment_id: 0)
+        monkeypatch.setattr(
+            run_experiment.run_models, "run_and_report", lambda experiment_id: 0
+        )
 
         assert run_experiment.main() == 0
         assert checked == [paths.repository_root()]
@@ -322,10 +336,36 @@ class TestRunExperiment:
         monkeypatch.setattr(
             run_experiment, "execute_run", lambda parsed: Path("data/raw")
         )
-        monkeypatch.setattr(run_experiment, "train_models", train)
+        monkeypatch.setattr(run_experiment.run_models, "run_and_report", train)
 
         assert run_experiment.main() == 0
         assert trained == ["experiment_1"]
+
+    def test_does_not_train_when_training_was_declined(
+        self, monkeypatch, capsys
+    ) -> None:
+        trained = []
+        declined = arguments()
+        declined.no_training = True
+
+        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 1})
+        monkeypatch.setattr(run_experiment, "parse_arguments", lambda: declined)
+        monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
+        monkeypatch.setattr(
+            run_experiment, "next_experiment_id", lambda root: "experiment_1"
+        )
+        monkeypatch.setattr(
+            run_experiment, "execute_run", lambda parsed: Path("data/raw")
+        )
+        monkeypatch.setattr(
+            run_experiment.run_models,
+            "run_and_report",
+            lambda experiment_id: trained.append(1),
+        )
+
+        assert run_experiment.main() == 0
+        assert trained == []
+        assert "--no-training" in capsys.readouterr().out
 
     def test_does_not_train_a_campaign_that_has_a_failed_execution(
         self, monkeypatch, capsys
@@ -346,56 +386,14 @@ class TestRunExperiment:
         monkeypatch.setattr(run_experiment, "execute_run", execute)
         monkeypatch.setattr(http.time, "sleep", lambda seconds: None)
         monkeypatch.setattr(
-            run_experiment, "train_models", lambda experiment_id: trained.append(1)
+            run_experiment.run_models,
+            "run_and_report",
+            lambda experiment_id: trained.append(1),
         )
 
         assert run_experiment.main() == 1
         assert trained == []
         assert "The models were not trained" in capsys.readouterr().out
-
-    def test_training_reports_the_results_and_the_derived_reports(
-        self, monkeypatch, capsys
-    ) -> None:
-        calls = []
-
-        monkeypatch.setattr(
-            run_experiment.run_models,
-            "run",
-            lambda experiment_id: calls.append(("run", experiment_id))
-            or Path("data/results/experiment_1/training"),
-        )
-        monkeypatch.setattr(
-            run_experiment.run_models,
-            "build_tables_for",
-            lambda directory, experiment_id: calls.append(("tables", experiment_id)),
-        )
-        monkeypatch.setattr(
-            run_experiment.run_models,
-            "build_matrix_for",
-            lambda experiment_id: calls.append(("matrix", experiment_id)),
-        )
-
-        assert run_experiment.train_models("experiment_1") == 0
-        assert calls == [
-            ("run", "experiment_1"),
-            ("tables", "experiment_1"),
-            ("matrix", "experiment_1"),
-        ]
-        assert "data/results/experiment_1/training" in capsys.readouterr().out
-
-    def test_training_failure_keeps_the_raw_data_of_the_campaign(
-        self, monkeypatch, capsys
-    ) -> None:
-        def fail(experiment_id: str) -> Path:
-            raise ValueError("regular_train.csv is missing")
-
-        monkeypatch.setattr(run_experiment.run_models, "run", fail)
-
-        assert run_experiment.train_models("experiment_1") == 1
-        error_output = capsys.readouterr().err
-        assert "Models not trained (ValueError)" in error_output
-        assert "raw data of experiment_1 is complete" in error_output
-        assert "run-models experiment_1" in error_output
 
     def test_the_estimate_includes_the_drain_of_every_run(self) -> None:
         plan = [

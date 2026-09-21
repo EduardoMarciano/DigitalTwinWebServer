@@ -55,7 +55,7 @@ class TestRunModels:
 
         assert run_models.parse_arguments().skip_build is True
 
-    def test_main_reports_a_dataset_failure(self, monkeypatch) -> None:
+    def test_main_reports_a_dataset_failure(self, monkeypatch, capsys) -> None:
         monkeypatch.setattr(
             run_models,
             "parse_arguments",
@@ -71,6 +71,9 @@ class TestRunModels:
         return_code = run_models.main()
 
         assert return_code == 1
+        error_output = capsys.readouterr().err
+        assert "Models not trained (DatasetError)" in error_output
+        assert "run-models experiment_1" in error_output
 
     def test_main_reports_success(self, monkeypatch, tmp_path: Path, capsys) -> None:
         monkeypatch.setattr(
@@ -95,8 +98,43 @@ class TestRunModels:
         )
 
         assert run_models.main() == 0
-        assert str(tmp_path) in capsys.readouterr().out
+        output = capsys.readouterr().out
+        assert "Training the models for experiment_1" in output
+        assert str(tmp_path) in output
         assert observed == [(tmp_path, "experiment_1")]
+
+    def test_run_and_report_writes_every_derived_report(
+        self, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        calls = []
+        monkeypatch.setattr(
+            run_models,
+            "run",
+            lambda experiment_id, skip_build=False, tuning_seconds=0.0: calls.append(
+                ("run", experiment_id, skip_build, tuning_seconds)
+            )
+            or tmp_path,
+        )
+        monkeypatch.setattr(
+            run_models,
+            "build_tables_for",
+            lambda results_directory, experiment_id: calls.append(
+                ("tables", experiment_id)
+            ),
+        )
+        monkeypatch.setattr(
+            run_models,
+            "build_matrix_for",
+            lambda experiment_id: calls.append(("matrix", experiment_id)),
+        )
+
+        assert run_models.run_and_report("experiment_1", True, 30.0) == 0
+        assert calls == [
+            ("run", "experiment_1", True, 30.0),
+            ("tables", "experiment_1"),
+            ("matrix", "experiment_1"),
+        ]
+        assert str(tmp_path) in capsys.readouterr().out
 
     def test_failing_tables_do_not_invalidate_the_training(
         self, monkeypatch, tmp_path: Path, capsys

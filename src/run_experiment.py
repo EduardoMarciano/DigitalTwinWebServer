@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from machineLearning import run_models
-from machineLearning.dataset import DatasetError, regular_split
+from machineLearning.dataset import regular_split
 from orchestrator.orchestrator import ExperimentError, execute_run
 from seed.generate_seed_sql import SeedError, verify_seed
 from utils import paths
@@ -116,15 +116,14 @@ def parse_arguments() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
-        "grafana",
-        nargs="?",
-        choices=("grafana",),
-        help="Optionally start Grafana for visualization.",
-    )
-    parser.add_argument(
         "--no-validation",
         action="store_true",
         help="Skip validation-split regular runs in dev and dev_all modes.",
+    )
+    parser.add_argument(
+        "--no-training",
+        action="store_true",
+        help="Collect the campaign without training the models at the end.",
     )
     arguments = parser.parse_args()
     if arguments.no_validation and arguments.scenario_id not in REDUCED_EXECUTION_MODES:
@@ -259,29 +258,6 @@ def selected_scenario_ids(selection: str) -> tuple[str, ...]:
     return (selection,)
 
 
-def train_models(experiment_id: str) -> int:
-    """Build the dataset and train every model on the campaign that just finished.
-
-    :param experiment_id: Experiment identifier.
-    :return: int produced by the operation.
-    """
-    print(f"Training the models for {experiment_id}...", flush=True)
-    try:
-        results_directory = run_models.run(experiment_id)
-    except (DatasetError, OSError, ValueError) as error:
-        print(
-            f"Models not trained ({type(error).__name__}): {error}. The raw data "
-            f"of {experiment_id} is complete and the training can be repeated "
-            f"with run-models {experiment_id}",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"Machine learning results generated: {results_directory}")
-    run_models.build_tables_for(results_directory, experiment_id)
-    run_models.build_matrix_for(experiment_id)
-    return 0
-
-
 def main() -> int:
     """Run the command-line entry point.
 
@@ -302,7 +278,6 @@ def main() -> int:
     failures = []
     try:
         experiment_id = next_experiment_id(paths.repository_root())
-        print(f"Experiment ID: {experiment_id}", flush=True)
         for position, (scenario_id, execution_number, nominal_users) in enumerate(
             experiment_plan, start=1
         ):
@@ -373,7 +348,13 @@ def main() -> int:
             f"All {len(output_dirs)} executions for {experiment_id} completed. "
             "Raw data: data/raw/"
         )
-    return train_models(experiment_id)
+    if arguments.no_training:
+        print(
+            f"The models were not trained because --no-training was requested. "
+            f"Train {experiment_id} with run-models when the data is reviewed.",
+        )
+        return 0
+    return run_models.run_and_report(experiment_id)
 
 
 if __name__ == "__main__":

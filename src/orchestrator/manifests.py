@@ -24,6 +24,7 @@ from utils.functions import Utils
 
 locust_spawn_rate = Utils.locust_spawn_rate
 load_population = Utils.load_population
+locust_population = Utils.locust_population
 load_levels = Utils.load_levels
 utc_now = Utils.utc_now
 timestamp_text = Utils.utc_timestamp
@@ -60,7 +61,7 @@ def build_run_manifest(
     :return: dict[str, Any] produced by the operation.
     """
     return {
-        "schema_version": 9,
+        "schema_version": 11,
         "experiment_id": arguments.experiment_id,
         "run_id": run_id,
         "scenario_id": arguments.scenario_id,
@@ -70,7 +71,6 @@ def build_run_manifest(
             arguments.execution_number,
             getattr(arguments, "campaign_executions", REGULAR_EXECUTION_NUMBERS),
         ),
-        "grafana_enabled": arguments.grafana == "grafana",
         "seed_strategy": "seed-sql",
         "orchestrator_started_at": timestamp_text(orchestrator_started_at),
         "orchestrator_finished_at": timestamp_text(utc_now()),
@@ -78,8 +78,9 @@ def build_run_manifest(
         "load": {
             "nominal_users": arguments.nominal_users,
             "band": Utils.load_band(arguments.nominal_users),
-            "spawn_rate": locust_spawn_rate(load_population(arguments.nominal_users)),
+            "spawn_rate": locust_spawn_rate(locust_population(arguments.nominal_users)),
             "population": load_population(arguments.nominal_users),
+            "created_users": locust_population(arguments.nominal_users),
             "frozen_levels": load_levels(
                 arguments.nominal_users, arguments.execution_number
             ),

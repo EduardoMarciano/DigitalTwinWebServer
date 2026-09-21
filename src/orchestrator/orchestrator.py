@@ -18,7 +18,11 @@ from typing import Any
 from orchestrator.experiment_error import ExperimentError
 from orchestrator.http import wait_until_ready
 from orchestrator.manifests import build_failure_manifest, build_run_manifest
-from orchestrator.prometheus import PROMETHEUS_URL, collect_prometheus_data
+from orchestrator.prometheus import (
+    PROMETHEUS_URL,
+    collect_prometheus_after_failure,
+    collect_prometheus_data,
+)
 from utils import paths
 from utils.constants import (
     EVENT_LOG_FILE,
@@ -227,15 +231,9 @@ def run_load_generator(
         arguments.duration,
         "--nominal-users",
         str(arguments.nominal_users),
-        "--scenario-id",
-        arguments.scenario_id,
         "--execution-number",
         str(arguments.execution_number),
-        "--warmup-seconds",
-        str(LOAD_WARMUP_SECONDS),
     ]
-    if terminal_log_path is not None:
-        command.append("--preserve-container")
     process = subprocess.Popen(
         command,
         cwd=repository_dir,
@@ -267,14 +265,6 @@ def run_load_generator(
                     observed_levels.extend(confirmations)
         if started_event is None or finished_event is None:
             raise ExperimentError("Locust did not record both load interval markers.")
-        validate_load_schedule(
-            started_event,
-            finished_event,
-            schedule_event,
-            observed_levels,
-            duration_seconds(arguments.duration),
-            LOAD_WARMUP_SECONDS,
-        )
         observed_levels.sort(
             key=lambda item: (int(item["worker"]), int(item["level_index"]))
         )
@@ -295,7 +285,7 @@ def run_load_generator(
 
 
 def store_locust_container_log(destination: Path) -> None:
-    """Store Locust's Docker log and remove its preserved container.
+    """Store Locust's Docker log and remove the container that holds it.
 
     :param destination: File receiving stdout and stderr from the container.
     """
@@ -504,27 +494,14 @@ def execute_run(arguments: argparse.Namespace) -> Path:
         arguments.nominal_users,
     )
     shutil.copy2(source_scenario_file, output_dir / "scenario.yaml")
-    nginx_log_directory = output_dir / "nginx"
-    nginx_log_directory.mkdir()
-    application_log_directory = output_dir / "application"
-    prometheus_log_directory = output_dir / "prometheus"
-    cadvisor_log_directory = output_dir / "cadvisor"
     locust_terminal_log = output_dir / "locust" / "terminal.log"
     scenario_command = [
         sys.executable,
         str(paths.orchestrator_dir(root=repository_dir) / "run_scenario.py"),
         arguments.scenario_id,
-        "--request-log-directory",
-        str(nginx_log_directory),
-        "--application-log-directory",
-        str(application_log_directory),
-        "--prometheus-log-directory",
-        str(prometheus_log_directory),
-        "--cadvisor-log-directory",
-        str(cadvisor_log_directory),
+        "--run-directory",
+        str(output_dir),
     ]
-    if arguments.grafana == "grafana":
-        scenario_command.append("--grafana")
     scenario_process = subprocess.Popen(
         scenario_command,
         cwd=repository_dir,
@@ -548,17 +525,21 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             PROMETHEUS_READINESS_SUCCESSFUL_CHECKS,
         )
 
-        (
-            started_event,
-            finished_event,
-            schedule_event,
-            observed_levels,
-        ) = run_load_generator(
-            repository_dir,
-            arguments,
-            locust_terminal_log.parent,
-            locust_terminal_log,
-        )
+        try:
+            (
+                started_event,
+                finished_event,
+                schedule_event,
+                observed_levels,
+            ) = run_load_generator(
+                repository_dir,
+                arguments,
+                locust_terminal_log.parent,
+                locust_terminal_log,
+            )
+        except ExperimentError:
+            collect_prometheus_after_failure(output_dir, orchestrator_started_at)
+            raise
         workload_started_at = datetime.fromtimestamp(
             float(started_event["timestamp_unix"]), timezone.utc
         )
@@ -574,10 +555,14 @@ def execute_run(arguments: argparse.Namespace) -> Path:
         series_counts, supporting_series_counts = collect_prometheus_data(
             output_dir, started_event, canonical_finished_event
         )
-        if load_finished_at <= load_started_at:
-            raise ExperimentError(
-                "The Locust workload ended before the warm-up interval completed."
-            )
+        validate_load_schedule(
+            started_event,
+            finished_event,
+            schedule_event,
+            observed_levels,
+            duration_seconds(arguments.duration),
+            LOAD_WARMUP_SECONDS,
+        )
         request_log_path = require_nginx_request_log(output_dir)
         require_acceptable_server_error_ratio(
             request_log_path,
