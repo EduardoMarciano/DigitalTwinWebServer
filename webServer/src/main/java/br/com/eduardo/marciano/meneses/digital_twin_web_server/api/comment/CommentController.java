@@ -36,11 +36,13 @@ public class CommentController {
 
 	@PutMapping("/comments")
 	public ResponseEntity<@NonNull CommentResponse> replace(@RequestBody CommentRequest request) {
+		requireIdentifier(request);
 		return ResponseEntity.ok(this.commentService.replace(request));
 	}
 
 	@PatchMapping("/comments")
 	public ResponseEntity<@NonNull CommentResponse> update(@RequestBody CommentRequest request) {
+		requireIdentifier(request);
 		return ResponseEntity.ok(this.commentService.update(request));
 	}
 
@@ -48,5 +50,11 @@ public class CommentController {
 	public ResponseEntity<@NonNull Void> delete(@PathVariable Long id) {
 		this.commentService.delete(id);
 		return ResponseEntity.noContent().build();
+	}
+
+	private static void requireIdentifier(CommentRequest request) {
+		if (request.id() == null) {
+			throw new IllegalArgumentException("This request must provide the comment id");
+		}
 	}
 }

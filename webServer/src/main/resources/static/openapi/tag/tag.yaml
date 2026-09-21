@@ -28,75 +28,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TagPageResponse"
-    post:
-      tags:
-        - Tags
-      summary: Creates a tag
-      operationId: createTag
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              allOf:
-                - $ref: "#/components/schemas/TagRequest"
-                - type: object
-                  required:
-                    - name
-      responses:
-        "200":
-          description: Tag created successfully.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TagResponse"
-        "400":
-          description: Malformed or missing request body.
-        "500":
-          description: Tag persistence failed because a database constraint was violated.
-  /tags/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: Tag identifier.
-        schema:
-          type: integer
-          format: int64
-    patch:
-      tags:
-        - Tags
-      summary: Updates a tag name
-      operationId: updateTag
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TagRequest"
-      responses:
-        "200":
-          description: Tag name updated successfully.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TagResponse"
-        "400":
-          description: Malformed or missing request body.
-        "404":
-          description: Tag not found.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-        "409":
-          description: Tag changed or was removed by another request.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-        "500":
-          description: Tag update failed because a database constraint was violated.
 components:
   parameters:
     Page:
@@ -126,14 +57,6 @@ components:
         type: string
       example: "name,asc"
   schemas:
-    ApiErrorResponse:
-      type: object
-      required:
-        - message
-      properties:
-        message:
-          type: string
-          example: "Tag not found: 99"
     TagRequest:
       type: object
       properties:

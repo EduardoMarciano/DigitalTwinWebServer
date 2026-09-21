@@ -1,8 +1,4 @@
-# Throwaway environment used only by webServer/seed/generate_seed_sql.py to run
-# the Liquibase migration once and dump its result. It never takes part in a
-# measured run: it publishes no port and lives in its own Compose project so it
-# cannot collide with an experiment already running on the machine.
-
+#Throwaway environment used only by webServer/seed/generate_seed_sql.py to run the Liquibase migration once and dump its result.
 services:
   mariadb:
     image: mariadb:11.8

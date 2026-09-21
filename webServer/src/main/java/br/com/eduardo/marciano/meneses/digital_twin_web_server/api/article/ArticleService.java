@@ -1,9 +1,7 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article;
 
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorService;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRequest;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagRequest;
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.TagService;
 
 import jakarta.persistence.EntityNotFoundException;
 
@@ -20,12 +18,6 @@ import java.util.stream.Collectors;
 
 @Service
 public class ArticleService {
-
-    @Autowired
-    private TagService tagService;
-
-    @Autowired
-    private AuthorService authorService;
 
     @Autowired
     private ArticleConverter articleConverter;
@@ -80,55 +72,5 @@ public class ArticleService {
 				tagIds,
 				pageable)
 				.map(this.articleConverter::toDTO);
-	}
-
-	@Transactional
-	public ArticleResponse create(ArticleRequest request) {
-		Article article = this.articleConverter.toEntity(request);
-		return this.articleConverter.toDTO(this.articleRepository.save(article));
-	}
-
-    @Transactional
-    public ArticleResponse replace(ArticleRequest request) {
-        Article article = this.articleRepository.findById(request.id()).orElse(null);
-        if (article == null) {
-            return this.create(request);
-        }
-        return this.update(article, request);
-    }
-
-    @Transactional
-    public ArticleResponse update(ArticleRequest request) {
-        return this.update(this.articleRepository.findById(request.id()).orElse(null), request);
-    }
-
-    private ArticleResponse update(Article article, ArticleRequest request) {
-        if (article == null) {
-            throw new EntityNotFoundException("Article not found.");
-        }
-		if (request.slug() != null) {
-			article.setSlug(request.slug());
-		}
-		if (request.title() != null) {
-			article.setTitle(request.title());
-		}
-		if (request.description() != null) {
-			article.setDescription(request.description());
-		}
-		if (request.body() != null) {
-			article.setBody(request.body());
-		}
-		if (request.author() != null && request.author().id() != null) {
-			article.setAuthor(this.authorService.findEntityById(request.author().id()));
-		}
-		if (request.tags() != null) {
-			article.setTags(this.tagService.findEntitiesByRequestTags(request.tags()));
-		}
-		return this.articleConverter.toDTO(this.articleRepository.save(article));
-	}
-
-	@Transactional
-	public void delete(Long id) {
-		this.articleRepository.delete(this.findEntityById(id));
 	}
 }

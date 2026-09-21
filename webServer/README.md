@@ -53,12 +53,6 @@ Prometheus:
 http://localhost:9090
 ```
 
-Grafana:
-
-```text
-http://localhost:3000
-```
-
 cAdvisor:
 
 ```text

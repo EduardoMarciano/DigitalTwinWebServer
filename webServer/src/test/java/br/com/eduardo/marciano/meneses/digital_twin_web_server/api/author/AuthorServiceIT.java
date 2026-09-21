@@ -1,5 +1,6 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author;
 
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,51 +36,56 @@ class AuthorServiceIT {
 	}
 
 	@Test
-	void persistsAuthorAndReturnsGeneratedFields() {
-		AuthorResponse response = this.authorService.create(new AuthorRequest(null, "Eduardo Meneses", "eduardo@example.com"));
+	void resolvesAnAuthorThatBelongsToTheInitialDataset() {
+		Author persisted = this.save(null, "Eduardo Meneses", "eduardo@example.com");
 
-		assertThat(response.id()).isNotNull();
-		assertThat(response.name()).isEqualTo("Eduardo Meneses");
-		assertThat(response.email()).isEqualTo("eduardo@example.com");
-		assertThat(response.createdAt()).isNotNull();
-		assertThat(response.updatedAt()).isNotNull();
-		assertThat(response.updatedAt()).isAfterOrEqualTo(response.createdAt());
-		assertThat(this.authorRepository.findById(response.id()))
-				.get()
-				.extracting(Author::getName, Author::getEmail)
-				.containsExactly("Eduardo Meneses", "eduardo@example.com");
+		Author resolved = this.authorService.findEntityById(persisted.getId());
+
+		assertThat(resolved.getName()).isEqualTo("Eduardo Meneses");
+		assertThat(resolved.getEmail()).isEqualTo("eduardo@example.com");
+		assertThat(resolved.getCreatedAt()).isNotNull();
+		assertThat(resolved.getUpdatedAt()).isAfterOrEqualTo(resolved.getCreatedAt());
 	}
 
 	@Test
-	void continuesIdentityGenerationAfterCreatingAuthorWithAssignedIdentifier() {
+	void failsWhenTheReferencedAuthorDoesNotExist() {
+		assertThatThrownBy(() -> this.authorService.findEntityById(999L))
+				.isInstanceOf(EntityNotFoundException.class)
+				.hasMessage("Author not found: 999");
+	}
+
+	@Test
+	void continuesIdentityGenerationAfterPersistingAuthorWithAssignedIdentifier() {
 		this.jdbcTemplate.execute("ALTER TABLE authors ALTER COLUMN id RESTART WITH 1");
 
-		AuthorResponse first = this.authorService.create(new AuthorRequest(null, "First Author", "first@example.com"));
-		AuthorResponse fifth = this.authorService.create(new AuthorRequest(5L, "Fifth Author", "fifth@example.com"));
-		AuthorResponse sixth = this.authorService.create(new AuthorRequest(null, "Sixth Author", "sixth@example.com"));
+		Author first = this.save(null, "First Author", "first@example.com");
+		Author fifth = this.save(5L, "Fifth Author", "fifth@example.com");
+		Author sixth = this.save(null, "Sixth Author", "sixth@example.com");
 
-		assertThat(first.id()).isEqualTo(1L);
-		assertThat(fifth.id()).isEqualTo(5L);
-		assertThat(sixth.id()).isEqualTo(6L);
+		assertThat(first.getId()).isEqualTo(1L);
+		assertThat(fifth.getId()).isEqualTo(5L);
+		assertThat(sixth.getId()).isEqualTo(6L);
 	}
 
 	@Test
 	void rejectsDuplicateName() {
-		this.authorService.create(new AuthorRequest(null, "Eduardo Meneses", "first@example.com"));
+		this.save(null, "Eduardo Meneses", "first@example.com");
 
-		assertThatThrownBy(
-				() -> this.authorService.create(new AuthorRequest(null, "Eduardo Meneses", "second@example.com")))
+		assertThatThrownBy(() -> this.save(null, "Eduardo Meneses", "second@example.com"))
 				.isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(this.authorRepository.count()).isEqualTo(1);
 	}
 
 	@Test
 	void rejectsDuplicateEmail() {
-		this.authorService.create(new AuthorRequest(null, "First Author", "eduardo@example.com"));
+		this.save(null, "First Author", "eduardo@example.com");
 
-		assertThatThrownBy(
-				() -> this.authorService.create(new AuthorRequest(null, "Second Author", "eduardo@example.com")))
+		assertThatThrownBy(() -> this.save(null, "Second Author", "eduardo@example.com"))
 				.isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(this.authorRepository.count()).isEqualTo(1);
+	}
+
+	private Author save(Long id, String name, String email) {
+		return this.authorRepository.save(new Author(id, name, email));
 	}
 }

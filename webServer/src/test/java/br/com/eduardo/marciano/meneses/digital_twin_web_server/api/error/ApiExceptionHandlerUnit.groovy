@@ -22,6 +22,18 @@ class ApiExceptionHandlerUnit extends Specification {
 		response.body == new ApiErrorResponse("Comment was not found: 99")
 	}
 
+	def "returns bad request for an invalid argument"() {
+		given:
+		IllegalArgumentException exception = new IllegalArgumentException("A creation request cannot provide an id")
+
+		when:
+		ResponseEntity<ApiErrorResponse> response = this.handler.handleInvalidArgument(exception)
+
+		then:
+		response.statusCode.value() == 400
+		response.body == new ApiErrorResponse("A creation request cannot provide an id")
+	}
+
 	def "returns conflict for an optimistic locking failure"() {
 		when:
 		ResponseEntity<ApiErrorResponse> response = this.handler.handleOptimisticLockConflict()

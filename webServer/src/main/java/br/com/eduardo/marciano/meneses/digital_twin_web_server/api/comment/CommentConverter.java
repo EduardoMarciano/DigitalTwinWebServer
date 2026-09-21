@@ -1,16 +1,15 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.comment;
 
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article;
+import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRequest;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleService;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorService;
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag.Tag;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 
 @Component
 public class CommentConverter {
@@ -36,10 +35,11 @@ public class CommentConverter {
 
 	@Transactional
 	public Comment toEntity(CommentRequest request) {
-        Article article = this.articleService.findEntityById(request.article().id());
-        if (article == null) {
-            throw new EntityNotFoundException("Article was not found.");
+        ArticleRequest requestArticle = request.article();
+        if (requestArticle == null || requestArticle.id() == null) {
+            throw new IllegalArgumentException("A comment request must provide an article id");
         }
+        Article article = this.articleService.findEntityById(requestArticle.id());
         Author author = this.authorService.findEntityByRequestAuthor(request.author());
         if (author == null) {
             throw new EntityNotFoundException("The author could not be found.");

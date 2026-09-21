@@ -295,6 +295,7 @@ def main() -> int:
         return 0
     try:
         build_seed(REPOSITORY_DIRECTORY)
+        verify_seed(REPOSITORY_DIRECTORY)
     except SeedError as error:
         print(error, file=sys.stderr)
         return 1

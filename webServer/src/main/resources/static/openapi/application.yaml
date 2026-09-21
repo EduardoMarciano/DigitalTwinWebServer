@@ -10,10 +10,8 @@ servers:
 tags:
   - name: Health
     description: API operational health-check endpoints.
-  - name: Authors
-    description: Operations related to authors.
   - name: Articles
-    description: Article query and maintenance operations.
+    description: Article query operations.
   - name: Comments
     description: Operations related to article comments.
   - name: Tags
@@ -21,8 +19,6 @@ tags:
 paths:
   /api/health:
     $ref: "./health/health.yaml#/paths/~1api~1health"
-  /authors:
-    $ref: "./author/author.yaml#/paths/~1authors"
   /articles:
     $ref: "./article/article.yaml#/paths/~1articles"
   /articles/{id}:
@@ -35,16 +31,12 @@ paths:
     $ref: "./comment/comment.yaml#/paths/~1comments~1{id}"
   /tags:
     $ref: "./tag/tag.yaml#/paths/~1tags"
-  /tags/{id}:
-    $ref: "./tag/tag.yaml#/paths/~1tags~1{id}"
 components:
   schemas:
     HealthResponse:
       $ref: "./health/health.yaml#/components/schemas/HealthResponse"
     AuthorRequest:
       $ref: "./author/author.yaml#/components/schemas/AuthorRequest"
-    AuthorResponse:
-      $ref: "./author/author.yaml#/components/schemas/AuthorResponse"
     ArticleRequest:
       $ref: "./article/article.yaml#/components/schemas/ArticleRequest"
     ArticleResponse:

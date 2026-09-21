@@ -22,8 +22,6 @@ class ArticleControllerUnit extends Specification {
 
 	def "delegates every article endpoint to the service"() {
 		given:
-		ArticleRequest createRequest = request(null)
-		ArticleRequest articleRequest = request(1L)
 		ArticleRequest searchRequest = request(null)
 		PageRequest pageable = PageRequest.of(0, 20)
 		ArticleResponse serviceResponse = response()
@@ -33,26 +31,14 @@ class ArticleControllerUnit extends Specification {
 		ResponseEntity<?> findAllResponse = this.controller.findAll(pageable)
 		ResponseEntity<?> findByIdResponse = this.controller.findById(1L)
 		ResponseEntity<?> searchResponse = this.controller.search(searchRequest, pageable)
-		ResponseEntity<?> createResponse = this.controller.create(createRequest)
-		ResponseEntity<?> replaceResponse = this.controller.replace(articleRequest)
-		ResponseEntity<?> updateResponse = this.controller.update(articleRequest)
-		ResponseEntity<?> deleteResponse = this.controller.delete(1L)
 
 		then:
 		1 * this.articleService.findAll(pageable) >> page
 		1 * this.articleService.findById(1L) >> serviceResponse
 		1 * this.articleService.search(searchRequest, pageable) >> page
-		1 * this.articleService.create(createRequest) >> serviceResponse
-		1 * this.articleService.replace(articleRequest) >> serviceResponse
-		1 * this.articleService.update(articleRequest) >> serviceResponse
-		1 * this.articleService.delete(1L)
 		findAllResponse.body == page
 		findByIdResponse.body == serviceResponse
 		searchResponse.body == page
-		createResponse.body == serviceResponse
-		replaceResponse.body == serviceResponse
-		updateResponse.body == serviceResponse
-		deleteResponse.statusCode.value() == 204
 	}
 
 	def "delegates a null search request to the service"() {
@@ -67,19 +53,6 @@ class ArticleControllerUnit extends Specification {
 		1 * this.articleService.search(null, pageable) >> page
 		response.statusCode.value() == 200
 		response.body == page
-	}
-
-	def "rejects creation requests with an assigned identifier"() {
-		given:
-		ArticleRequest request = request(1L)
-
-		when:
-		this.controller.create(request)
-
-		then:
-		0 * this.articleService._
-		IllegalArgumentException exception = thrown()
-		exception.message == "A creation request cannot provide an id"
 	}
 
 	private static ArticleRequest request(Long id) {

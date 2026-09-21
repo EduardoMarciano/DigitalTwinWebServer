@@ -27,6 +27,12 @@ public class ApiExceptionHandler {
 				.body(new ApiErrorResponse(exception.getMessage()));
 	}
 
+	@ExceptionHandler(IllegalArgumentException.class)
+	public ResponseEntity<@NonNull ApiErrorResponse> handleInvalidArgument(IllegalArgumentException exception) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+				.body(new ApiErrorResponse(exception.getMessage()));
+	}
+
 	@ExceptionHandler({OptimisticLockException.class, OptimisticLockingFailureException.class})
 	public ResponseEntity<@NonNull ApiErrorResponse> handleOptimisticLockConflict() {
 		return conflictResponse();

@@ -11,7 +11,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,9 +25,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 		"application.cache.implementation=hibernate_second_level_cache"
 })
 class TagCacheIT {
-
-	@Autowired
-	private TagService tagService;
 
 	@Autowired
 	private TagRepository tagRepository;
@@ -46,7 +42,7 @@ class TagCacheIT {
 	@BeforeEach
 	void prepareDatabaseAndCache() {
 		this.tagRepository.deleteAll();
-		this.tagId = this.tagService.create(new TagRequest(null, "spring-boot")).id();
+		this.tagId = this.tagRepository.save(new Tag(null, "spring-boot")).getId();
 		this.sessionFactory = this.entityManagerFactory.unwrap(SessionFactory.class);
 		this.sessionFactory.getCache().evictAllRegions();
 		this.statistics = this.sessionFactory.getStatistics();
@@ -63,20 +59,6 @@ class TagCacheIT {
 		assertThat(this.statistics.getEntityLoadCount()).isEqualTo(1);
 		assertThat(this.tagRegion().getMissCount()).isEqualTo(1);
 		assertThat(this.tagRegion().getPutCount()).isEqualTo(1);
-		assertThat(this.tagRegion().getHitCount()).isEqualTo(1);
-	}
-
-	@Test
-	void populatesTheTagRegionWhenAssociationsAreResolvedByRequestTags() {
-		Set<Tag> resolved = this.inTransaction(
-				() -> this.tagService.findEntitiesByRequestTags(Set.of(new TagRequest(this.tagId, null))));
-		this.statistics.clear();
-
-		Tag cached = this.loadTagById();
-
-		assertThat(resolved).extracting(Tag::getName).containsExactly("spring-boot");
-		assertThat(cached.getName()).isEqualTo("spring-boot");
-		assertThat(this.statistics.getEntityLoadCount()).isZero();
 		assertThat(this.tagRegion().getHitCount()).isEqualTo(1);
 	}
 

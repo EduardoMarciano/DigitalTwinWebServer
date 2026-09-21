@@ -68,7 +68,7 @@ class ArticleCacheIT {
 		this.authorRepository.deleteAll();
 		this.author = this.authorRepository.save(new Author(null, "Eduardo", "eduardo@example.com"));
 		this.tag = this.tagRepository.save(new Tag(null, "spring-boot"));
-		this.articleId = this.articleService.create(this.request(null, "spring-introduction")).id();
+		this.articleId = this.save(null, "spring-introduction").getId();
 		this.sessionFactory = this.entityManagerFactory.unwrap(SessionFactory.class);
 		this.sessionFactory.getCache().evictAllRegions();
 		this.statistics = this.sessionFactory.getStatistics();
@@ -133,7 +133,7 @@ class ArticleCacheIT {
 	@Test
 	void invalidatesTheCachedArticlePageWhenAnotherArticleIsCreated() {
 		this.findAll();
-		this.articleService.create(this.request(null, "second-article"));
+		this.save(null, "second-article");
 		this.statistics.clear();
 
 		Page<@NonNull ArticleResponse> reloaded = this.findAll();
@@ -144,9 +144,9 @@ class ArticleCacheIT {
 	}
 
 	@Test
-	void refreshesTheCachedArticleAfterItIsUpdated() {
+	void refreshesTheCachedArticleAfterItIsRewritten() {
 		this.findById();
-		this.articleService.update(new ArticleRequest(this.articleId, null, "New title", null, null, null, null));
+		this.retitle("New title");
 		this.statistics.clear();
 
 		ArticleResponse reloaded = this.findById();
@@ -182,15 +182,23 @@ class ArticleCacheIT {
 				PageRequest.of(0, 10)));
 	}
 
-	private ArticleRequest request(Long id, String slug) {
-		return new ArticleRequest(
+	private Article save(Long id, String slug) {
+		return this.articleRepository.save(new Article(
 				id,
 				slug,
 				"Spring Introduction",
 				"Spring Boot article description",
 				"Full Spring Boot article body",
-				new AuthorRequest(this.author.getId(), null, null),
-				Set.of(new TagRequest(this.tag.getId(), null)));
+				this.author,
+				Set.of(this.tag)));
+	}
+
+	private void retitle(String title) {
+		this.inTransaction(() -> {
+			Article article = this.articleRepository.findById(this.articleId).orElseThrow();
+			article.setTitle(title);
+			return this.articleRepository.save(article);
+		});
 	}
 
 	private <T> T inTransaction(Supplier<T> work) {

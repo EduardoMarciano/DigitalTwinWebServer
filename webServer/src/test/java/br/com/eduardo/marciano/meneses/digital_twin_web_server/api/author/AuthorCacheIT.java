@@ -43,9 +43,9 @@ class AuthorCacheIT {
 	@BeforeEach
 	void prepareDatabaseAndCache() {
 		this.authorRepository.deleteAll();
-		this.authorId = this.authorService
-				.create(new AuthorRequest(null, "Eduardo Meneses", "eduardo@example.com"))
-				.id();
+		this.authorId = this.authorRepository
+				.save(new Author(null, "Eduardo Meneses", "eduardo@example.com"))
+				.getId();
 		this.sessionFactory = this.entityManagerFactory.unwrap(SessionFactory.class);
 		this.sessionFactory.getCache().evictAllRegions();
 		this.statistics = this.sessionFactory.getStatistics();

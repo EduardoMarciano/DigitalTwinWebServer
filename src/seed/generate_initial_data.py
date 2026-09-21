@@ -23,11 +23,13 @@ REPOSITORY_DIRECTORY = paths.repository_root()
 
 # Total number of initial articles derived from the author distribution.
 ARTICLE_COUNT = INITIAL_AUTHOR_COUNT * INITIAL_ARTICLES_PER_AUTHOR
+
 # Total number of initial comments derived from the article distribution.
 COMMENT_COUNT = ARTICLE_COUNT * INITIAL_COMMENTS_PER_ARTICLE
 
 # Fixed origin timestamp used to make generated rows reproducible.
 BASE_TIMESTAMP = datetime(2026, 1, 1)
+
 # Directory containing the versioned CSV files consumed by Liquibase.
 OUTPUT_DIRECTORY = (
     REPOSITORY_DIRECTORY

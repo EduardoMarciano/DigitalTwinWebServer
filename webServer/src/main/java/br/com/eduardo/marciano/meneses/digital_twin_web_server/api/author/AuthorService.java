@@ -11,15 +11,6 @@ public class AuthorService {
 	@Autowired
 	private AuthorRepository authorRepository;
 
-	@Autowired
-	private AuthorConverter authorConverter;
-
-	@Transactional
-	public AuthorResponse create(AuthorRequest request) {
-		Author author = this.authorConverter.toEntity(request);
-		return this.authorConverter.toDTO(this.authorRepository.save(author));
-	}
-
 	@Transactional(readOnly = true)
 	public Author findEntityById(Long id) {
 		if (id == null) {

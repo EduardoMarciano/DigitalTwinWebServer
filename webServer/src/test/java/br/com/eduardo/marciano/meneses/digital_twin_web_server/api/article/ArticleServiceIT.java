@@ -66,13 +66,14 @@ class ArticleServiceIT {
 	}
 
 	@Test
-	void createsFindsListsAndSearchesArticleWithRelations() {
-		ArticleResponse created = this.articleService.create(this.request(null, "spring-introduction"));
-		ArticleResponse found = this.articleService.findById(created.id());
-        Page<@NonNull ArticleResponse> listed = this.articleService.findAll(PageRequest.of(0, 10));
-        Page<@NonNull ArticleResponse> searched = this.articleService.search(
+	void findsListsAndSearchesArticleWithRelations() {
+		Article persisted = this.save(null, "spring-introduction");
+
+		ArticleResponse found = this.articleService.findById(persisted.getId());
+		Page<@NonNull ArticleResponse> listed = this.articleService.findAll(PageRequest.of(0, 10));
+		Page<@NonNull ArticleResponse> searched = this.articleService.search(
 				new ArticleRequest(
-						created.id(),
+						persisted.getId(),
 						"spring-introduction",
 						"INTRODUCTION",
 						"boot article",
@@ -81,95 +82,41 @@ class ArticleServiceIT {
 						Set.of(new TagRequest(this.tag.getId(), null))),
 				PageRequest.of(0, 10));
 
-		assertThat(created.id()).isNotNull();
-		assertThat(created.createdAt()).isNotNull();
-		assertThat(created.authorId()).isEqualTo(this.author.getId());
-		assertThat(created.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
+		assertThat(found.createdAt()).isNotNull();
+		assertThat(found.authorId()).isEqualTo(this.author.getId());
 		assertThat(found.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
 		assertThat(listed.getContent()).containsExactly(found);
 		assertThat(searched.getContent()).containsExactly(found);
 	}
 
 	@Test
-	void partiallyUpdatesAndDeletesArticle() {
-		ArticleResponse created = this.articleService.create(this.request(null, "old-slug"));
-		Long initialVersion = this.articleRepository.findById(created.id()).orElseThrow().getVersion();
-
-		ArticleResponse updated = this.articleService.update(
-				new ArticleRequest(created.id(), null, "New title", null, null, null, Set.of()));
-		Long updatedVersion = this.articleRepository.findById(created.id()).orElseThrow().getVersion();
-		this.articleService.delete(created.id());
-
-		assertThat(initialVersion).isZero();
-		assertThat(updatedVersion).isEqualTo(1L);
-		assertThat(updated.slug()).isEqualTo("old-slug");
-		assertThat(updated.title()).isEqualTo("New title");
-		assertThat(updated.authorId()).isEqualTo(this.author.getId());
-		assertThat(updated.tags()).isEmpty();
-		assertThat(this.articleRepository.findById(created.id())).isEmpty();
-	}
-
-	@Test
-	void collapsesRepeatedReferencesToTheSameTagIntoASingleTag() {
-		ArticleResponse created = this.articleService.create(new ArticleRequest(
-				null,
-				"repeated-tags",
-				"Spring Introduction",
-				"Spring Boot article description",
-				"Full Spring Boot article body",
-				new AuthorRequest(this.author.getId(), null, null),
-				Set.of(
-						new TagRequest(this.tag.getId(), null),
-						new TagRequest(this.tag.getId(), this.tag.getName()))));
-
-		assertThat(created.tags()).hasSize(1);
-		assertThat(created.tags()).extracting("id").containsExactlyInAnyOrder(this.tag.getId());
-		assertThat(this.articleService.findById(created.id()).tags()).hasSize(1);
-	}
-
-	@Test
-	void rejectsUpdatingAndDeletingUnknownArticle() {
-		ArticleRequest request = new ArticleRequest(999L, null, "New title", null, null, null, null);
-
+	void reportsUnknownArticle() {
 		assertThat(this.articleService.findById(999L)).isNull();
-		assertThatThrownBy(() -> this.articleService.update(request))
-				.isInstanceOf(EntityNotFoundException.class)
-				.hasMessage("Article not found.");
-		assertThatThrownBy(() -> this.articleService.delete(999L))
+		assertThatThrownBy(() -> this.articleService.findEntityById(999L))
 				.isInstanceOf(EntityNotFoundException.class)
 				.hasMessage("Article not found: 999");
 	}
 
 	@Test
-	void createsArticleDuringReplaceWhenIdentifierDoesNotExist() {
-		ArticleResponse created = this.articleService.replace(this.request(999L, "created-by-replace"));
+	void continuesIdentityGenerationAfterPersistingArticleWithAssignedIdentifier() {
+		this.jdbcTemplate.execute("ALTER TABLE articles ALTER COLUMN id RESTART WITH 1");
 
-		assertThat(created.id()).isEqualTo(999L);
-		assertThat(this.articleRepository.findById(999L)).isPresent();
-	}
+		Article first = this.save(null, "first-article");
+		Article second = this.save(null, "second-article");
+		Article third = this.save(null, "third-article");
+		Article fifth = this.save(5L, "fifth-article");
+		Article sixth = this.save(null, "sixth-article");
 
-	@Test
-	void continuesIdentityGenerationAfterCreatingArticleWithAssignedIdentifier() {
-        this.jdbcTemplate.execute("ALTER TABLE articles ALTER COLUMN id RESTART WITH 1");
-
-        ArticleResponse first = this.articleService.create(this.request(null, "first-article"));
-		ArticleResponse second = this.articleService.create(this.request(null, "second-article"));
-		ArticleResponse third = this.articleService.create(this.request(null, "third-article"));
-		ArticleResponse fifth = this.articleService.replace(this.request(5L, "fifth-article"));
-		ArticleResponse sixth = this.articleService.create(this.request(null, "sixth-article"));
-		ArticleResponse seventh = this.articleService.create(this.request(null, "seventh-article"));
-		ArticleResponse eighth = this.articleService.create(this.request(null, "eighth-article"));
-
-		assertThat(List.of(first.id(), second.id(), third.id())).containsExactly(1L, 2L, 3L);
-		assertThat(fifth.id()).isEqualTo(5L);
-		assertThat(List.of(sixth.id(), seventh.id(), eighth.id())).containsExactly(6L, 7L, 8L);
+		assertThat(List.of(first.getId(), second.getId(), third.getId())).containsExactly(1L, 2L, 3L);
+		assertThat(fifth.getId()).isEqualTo(5L);
+		assertThat(sixth.getId()).isEqualTo(6L);
 	}
 
 	@Test
 	void fetchesArticleTagsInOneBatch() {
-		this.articleService.create(this.request(null, "first-batched-article"));
-		this.articleService.create(this.request(null, "second-batched-article"));
-		this.articleService.create(this.request(null, "third-batched-article"));
+		this.save(null, "first-batched-article");
+		this.save(null, "second-batched-article");
+		this.save(null, "third-batched-article");
 		var statistics = this.entityManagerFactory
 				.unwrap(SessionFactory.class)
 				.getStatistics();
@@ -182,14 +129,14 @@ class ArticleServiceIT {
 		assertThat(statistics.getCollectionFetchCount()).isEqualTo(1);
 	}
 
-	private ArticleRequest request(Long id, String slug) {
-		return new ArticleRequest(
+	private Article save(Long id, String slug) {
+		return this.articleRepository.save(new Article(
 				id,
 				slug,
 				"Spring Introduction",
 				"Spring Boot article description",
 				"Full Spring Boot article body",
-				new AuthorRequest(this.author.getId(), null, null),
-				Set.of(new TagRequest(this.tag.getId(), this.tag.getName())));
+				this.author,
+				Set.of(this.tag)));
 	}
 }

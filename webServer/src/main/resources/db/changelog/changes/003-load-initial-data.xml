@@ -18,12 +18,6 @@
 			<column header="updated_at" name="updated_at" type="DATE"/>
 		</loadData>
 		<sql dbms="mariadb">ALTER TABLE authors AUTO_INCREMENT = 1001</sql>
-		<rollback>
-			<delete tableName="authors">
-				<where>id BETWEEN 1 AND 1000</where>
-			</delete>
-			<sql dbms="mariadb">ALTER TABLE authors AUTO_INCREMENT = 1</sql>
-		</rollback>
 	</changeSet>
 
 	<changeSet id="008-load-initial-tags" author="eduardo.meneses" context="initial-data">
@@ -37,12 +31,6 @@
 			<column header="name" name="name" type="STRING"/>
 		</loadData>
 		<sql dbms="mariadb">ALTER TABLE tags AUTO_INCREMENT = 1001</sql>
-		<rollback>
-			<delete tableName="tags">
-				<where>id BETWEEN 1 AND 1000</where>
-			</delete>
-			<sql dbms="mariadb">ALTER TABLE tags AUTO_INCREMENT = 1</sql>
-		</rollback>
 	</changeSet>
 
 	<changeSet id="009-load-initial-articles" author="eduardo.meneses" context="initial-data">
@@ -62,12 +50,6 @@
 			<column header="updated_at" name="updated_at" type="DATE"/>
 		</loadData>
 		<sql dbms="mariadb">ALTER TABLE articles AUTO_INCREMENT = 10001</sql>
-		<rollback>
-			<delete tableName="articles">
-				<where>id BETWEEN 1 AND 10000</where>
-			</delete>
-			<sql dbms="mariadb">ALTER TABLE articles AUTO_INCREMENT = 1</sql>
-		</rollback>
 	</changeSet>
 
 	<changeSet id="010-load-initial-article-tags" author="eduardo.meneses" context="initial-data">
@@ -80,11 +62,6 @@
 			<column header="article_id" name="article_id" type="NUMERIC"/>
 			<column header="tag_id" name="tag_id" type="NUMERIC"/>
 		</loadData>
-		<rollback>
-			<delete tableName="article_tags">
-				<where>article_id BETWEEN 1 AND 10000</where>
-			</delete>
-		</rollback>
 	</changeSet>
 
 	<changeSet id="011-load-initial-comments" author="eduardo.meneses" context="initial-data">
@@ -102,11 +79,5 @@
 			<column header="updated_at" name="updated_at" type="DATE"/>
 		</loadData>
 		<sql dbms="mariadb">ALTER TABLE comments AUTO_INCREMENT = 100001</sql>
-		<rollback>
-			<delete tableName="comments">
-				<where>id BETWEEN 1 AND 100000</where>
-			</delete>
-			<sql dbms="mariadb">ALTER TABLE comments AUTO_INCREMENT = 1</sql>
-		</rollback>
 	</changeSet>
 </databaseChangeLog>

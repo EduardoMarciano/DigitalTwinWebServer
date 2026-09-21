@@ -1,8 +1,6 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag;
 
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.Article;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.article.ArticleRepository;
-import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.Author;
 import br.com.eduardo.marciano.meneses.digital_twin_web_server.api.author.AuthorRepository;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.OptimisticLockException;
@@ -15,9 +13,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
-
-import java.util.HashSet;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,32 +53,23 @@ class TagServiceIT {
 	}
 
 	@Test
-	void persistsTag() {
-		TagResponse response = this.tagService.create(new TagRequest(null, "spring-boot"));
-
-		assertThat(response.id()).isNotNull();
-		assertThat(response.name()).isEqualTo("spring-boot");
-		assertThat(this.tagRepository.findById(response.id())).get().extracting(Tag::getName).isEqualTo("spring-boot");
-	}
-
-	@Test
-	void continuesIdentityGenerationAfterCreatingTagWithAssignedIdentifier() {
+	void continuesIdentityGenerationAfterPersistingTagWithAssignedIdentifier() {
 		this.jdbcTemplate.execute("ALTER TABLE tags ALTER COLUMN id RESTART WITH 1");
 
-		TagResponse first = this.tagService.create(new TagRequest(null, "first-tag"));
-		TagResponse fifth = this.tagService.create(new TagRequest(5L, "fifth-tag"));
-		TagResponse sixth = this.tagService.create(new TagRequest(null, "sixth-tag"));
+		Tag first = this.tagRepository.save(new Tag(null, "first-tag"));
+		Tag fifth = this.tagRepository.save(new Tag(5L, "fifth-tag"));
+		Tag sixth = this.tagRepository.save(new Tag(null, "sixth-tag"));
 
-		assertThat(first.id()).isEqualTo(1L);
-		assertThat(fifth.id()).isEqualTo(5L);
-		assertThat(sixth.id()).isEqualTo(6L);
+		assertThat(first.getId()).isEqualTo(1L);
+		assertThat(fifth.getId()).isEqualTo(5L);
+		assertThat(sixth.getId()).isEqualTo(6L);
 	}
 
 	@Test
 	void rejectsDuplicateName() {
-		this.tagService.create(new TagRequest(null, "spring-boot"));
+		this.tagRepository.save(new Tag(null, "spring-boot"));
 
-		assertThatThrownBy(() -> this.tagService.create(new TagRequest(null, "spring-boot")))
+		assertThatThrownBy(() -> this.tagRepository.save(new Tag(null, "spring-boot")))
 				.isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(this.tagRepository.count()).isEqualTo(1);
 	}
@@ -100,33 +86,6 @@ class TagServiceIT {
 		assertThat(response.getTotalElements()).isEqualTo(2);
 		assertThat(response.getTotalPages()).isEqualTo(2);
 		assertThat(second.getId()).isGreaterThan(first.getId());
-	}
-
-	@Test
-	void updatesOnlyTagNameAndPreservesArticleAssociation() {
-		Author author = this.authorRepository.save(
-				new Author(null, "Eduardo", "eduardo@example.com"));
-		Tag tag = this.tagRepository.save(new Tag(null, "spring-boot"));
-		Article article = this.articleRepository.save(this.article(
-				"first", author, new HashSet<>(Set.of(tag))));
-		Long initialVersion = this.tagRepository.findById(tag.getId()).orElseThrow().getVersion();
-
-		TagResponse response = this.tagService.update(
-				tag.getId(), new TagRequest(null, "analysis-0001"));
-		Long updatedVersion = this.tagRepository.findById(tag.getId()).orElseThrow().getVersion();
-
-		assertThat(response.name()).isEqualTo("analysis-0001");
-		assertThat(initialVersion).isZero();
-		assertThat(updatedVersion).isEqualTo(1L);
-		assertThat(this.tagRepository.findById(tag.getId()))
-				.get()
-				.extracting(Tag::getName)
-				.isEqualTo("analysis-0001");
-		assertThat(this.jdbcTemplate.queryForObject(
-				"SELECT COUNT(*) FROM article_tags WHERE article_id = ? AND tag_id = ?",
-				Integer.class,
-				article.getId(),
-				tag.getId())).isEqualTo(1);
 	}
 
 	@Test
@@ -150,24 +109,5 @@ class TagServiceIT {
 			firstEntityManager.close();
 			secondEntityManager.close();
 		}
-	}
-
-	@Test
-	void reportsUnknownTagIdentifier() {
-		assertThatThrownBy(() -> this.tagService.update(
-				999L, new TagRequest(null, "analysis-0999")))
-				.isInstanceOf(jakarta.persistence.EntityNotFoundException.class)
-				.hasMessage("Tag not found: 999");
-	}
-
-	private Article article(String slug, Author author, Set<Tag> tags) {
-		return new Article(
-				null,
-				slug,
-				"Title " + slug,
-				"Description " + slug,
-				"Body " + slug,
-				author,
-				tags);
 	}
 }

@@ -12,9 +12,4 @@ public class TagConverter {
 				tag.getId(),
 				tag.getName());
 	}
-
-	@Transactional
-	public Tag toEntity(TagRequest request) {
-		return new Tag(request.id(), request.name());
-	}
 }

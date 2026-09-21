@@ -64,4 +64,21 @@ class CommentControllerUnit extends Specification {
 		IllegalArgumentException exception = thrown()
 		exception.message == "A creation request cannot provide an id"
 	}
+
+	def "rejects #method requests without an identifier"() {
+		given:
+		CommentRequest request = new CommentRequest(
+				null, "Comment body", new AuthorRequest(1L, null, null), new ArticleRequest(1L, null, null, null, null, null, null))
+
+		when:
+		this.controller."$method"(request)
+
+		then:
+		0 * this.commentService._
+		IllegalArgumentException exception = thrown()
+		exception.message == "This request must provide the comment id"
+
+		where:
+		method << ["replace", "update"]
+	}
 }

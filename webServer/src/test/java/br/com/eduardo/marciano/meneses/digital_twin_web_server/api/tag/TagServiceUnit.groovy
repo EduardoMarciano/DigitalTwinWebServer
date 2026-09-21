@@ -1,6 +1,8 @@
 package br.com.eduardo.marciano.meneses.digital_twin_web_server.api.tag
 
-import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.data.domain.PageImpl
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Page
 import org.springframework.test.util.ReflectionTestUtils
 import spock.lang.Specification
 
@@ -14,30 +16,28 @@ class TagServiceUnit extends Specification {
 		ReflectionTestUtils.setField(this.service, "tagConverter", new TagConverter())
 	}
 
-	def "creates a tag and returns its response"() {
+	def "converts every tag of the requested page"() {
 		given:
-		TagRequest request = new TagRequest(null, "spring-boot")
-		Tag savedTag = new Tag(id: 1L, name: "spring-boot")
+		PageRequest pageable = PageRequest.of(0, 20)
+		Tag tag = new Tag(id: 1L, name: "spring-boot")
 
 		when:
-		TagResponse response = this.service.create(request)
+		Page<TagResponse> response = this.service.findAll(pageable)
 
 		then:
-		1 * this.tagRepository.save({ Tag tag -> tag.id == null && tag.name == request.name() }) >> savedTag
-		response == new TagResponse(1L, "spring-boot")
+		1 * this.tagRepository.findAll(pageable) >> new PageImpl<>([tag], pageable, 1)
+		response.content == [new TagResponse(1L, "spring-boot")]
 	}
 
-	def "propagates repository failures"() {
+	def "returns an empty page when no tag exists"() {
 		given:
-		TagRequest request = new TagRequest(null, "spring-boot")
-		DataIntegrityViolationException failure = new DataIntegrityViolationException("duplicate tag")
+		PageRequest pageable = PageRequest.of(0, 20)
 
 		when:
-		this.service.create(request)
+		Page<TagResponse> response = this.service.findAll(pageable)
 
 		then:
-		1 * this.tagRepository.save(_ as Tag) >> { throw failure }
-		DataIntegrityViolationException thrownFailure = thrown()
-		thrownFailure.is(failure)
+		1 * this.tagRepository.findAll(pageable) >> new PageImpl<>([], pageable, 0)
+		response.content.isEmpty()
 	}
 }
