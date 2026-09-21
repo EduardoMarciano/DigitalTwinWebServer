@@ -12,7 +12,10 @@ import pytest
 from trajectories.generate_trajectories import LOAD_TRAJECTORIES_PER_BAND
 from utils.constants import (
     INITIAL_AUTHOR_COUNT,
+    LOAD_HOLD_SECONDS,
     LOAD_NOMINAL_LEVELS,
+    LOAD_REQUEST_PERIOD_SECONDS,
+    LOAD_WARMUP_SECONDS,
     LOREM_WORDS,
     PARAGRAPH_SEPARATOR,
     TITLE_FRAGMENTS,
@@ -140,16 +143,15 @@ class TestExperimentMarkers:
         assert "timestamp" in payload
         assert "timestamp_unix" in payload
 
-    def test_registers_argument_and_emits_start_stop_markers(self, capsys) -> None:
-        parser = MagicMock()
-        locustfile.add_request_period_argument(parser)
+    def test_emits_start_and_stop_markers(self, capsys) -> None:
         environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(warmup_seconds=None)
+            parsed_options=SimpleNamespace(
+                nominal_users=LOAD_NOMINAL_LEVELS[0], execution_number=1
+            )
         )
         locustfile.mark_test_start(environment)
         locustfile.mark_test_stop(None)
 
-        assert parser.add_argument.call_count == 2
         output = capsys.readouterr().out
         assert "load_test_started" in output
         assert "load_test_finished" in output
@@ -169,17 +171,19 @@ class TestExperimentMarkers:
     def test_resets_statistics_and_prints_when_warmup_finishes(self, capsys) -> None:
         environment = SimpleNamespace(stats=MagicMock())
 
-        locustfile.finish_warmup(environment, 45)
+        locustfile.finish_warmup(environment)
 
         environment.stats.reset_all.assert_called_once_with()
         output = capsys.readouterr().out
         assert locustfile.warmup_banner("WARM-UP FINISHED") in output
-        assert "Warm-up finished after 45 seconds." in output
+        assert f"Warm-up finished after {LOAD_WARMUP_SECONDS} seconds." in output
         assert "Locust statistics were reset." in output
 
     def test_schedules_warmup_from_the_test_start_event(self, monkeypatch) -> None:
         environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(warmup_seconds=45.0)
+            parsed_options=SimpleNamespace(
+                nominal_users=LOAD_NOMINAL_LEVELS[0], execution_number=1
+            )
         )
         spawn_later = MagicMock()
         monkeypatch.setattr(locustfile.gevent, "spawn_later", spawn_later)
@@ -187,18 +191,13 @@ class TestExperimentMarkers:
         locustfile.mark_test_start(environment)
 
         spawn_later.assert_called_once_with(
-            45.0,
-            locustfile.finish_warmup,
-            environment,
-            45.0,
+            LOAD_WARMUP_SECONDS, locustfile.finish_warmup, environment
         )
 
-    def test_configures_the_requested_constant_pacing(self, monkeypatch) -> None:
-        environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(
-                request_period_seconds=0.5, warmup_seconds=None
-            )
-        )
+    def test_configures_the_constant_pacing_the_campaign_uses(
+        self, monkeypatch
+    ) -> None:
+        environment = SimpleNamespace(parsed_options=SimpleNamespace())
         pacing = object()
         observed: list[float] = []
 
@@ -209,24 +208,18 @@ class TestExperimentMarkers:
         monkeypatch.setattr(locustfile, "constant_pacing", constant_pacing)
         locustfile.configure_request_period(environment)
 
-        assert observed == [0.5]
+        assert observed == [LOAD_REQUEST_PERIOD_SECONDS]
         assert locustfile.WebServerUser.wait_time is pacing
 
-    def test_rejects_a_non_positive_request_period(self) -> None:
-        environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(
-                request_period_seconds=0, warmup_seconds=None
-            )
-        )
-        with pytest.raises(ValueError):
-            locustfile.configure_request_period(environment)
+    def test_pacing_is_only_set_through_apply_request_period(self, monkeypatch) -> None:
+        # Sem atributo de classe, a ausencia da chamada deixaria os usuarios sem ritmo.
+        pacing = object()
+        monkeypatch.setattr(locustfile, "constant_pacing", lambda seconds: pacing)
+        monkeypatch.setattr(locustfile.WebServerUser, "wait_time", None, raising=False)
 
-    def test_rejects_a_non_positive_warmup_interval(self) -> None:
-        environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(request_period_seconds=1, warmup_seconds=0)
-        )
-        with pytest.raises(ValueError):
-            locustfile.configure_request_period(environment)
+        locustfile.apply_request_period(LOAD_REQUEST_PERIOD_SECONDS)
+
+        assert locustfile.WebServerUser.wait_time is pacing
 
 
 class TestEventWiring:
@@ -237,7 +230,7 @@ class TestEventWiring:
         [
             (
                 "init_command_line_parser",
-                ["add_load_arguments", "add_request_period_argument"],
+                ["add_load_arguments"],
             ),
             (
                 "init",
@@ -373,6 +366,16 @@ class TestVariableLoad:
         assert build_user(index=9).is_idle() is False
         assert build_user(index=10).is_idle() is True
 
+    def test_a_parked_user_polls_on_the_action_cadence(self) -> None:
+        # Um poll mais lento que o ritmo faria o usuario acordar patamares depois.
+        locustfile.load_schedule = schedule_of(10)
+        locustfile.load_hold_seconds = 10
+        locustfile.gevent.sleep.reset_mock()
+
+        build_user(index=10).is_idle()
+
+        locustfile.gevent.sleep.assert_called_once_with(LOAD_REQUEST_PERIOD_SECONDS)
+
     def test_a_parked_user_issues_no_request(self) -> None:
         locustfile.load_schedule = schedule_of(1)
         locustfile.load_hold_seconds = 10
@@ -425,10 +428,7 @@ class TestVariableLoad:
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
                 nominal_users=nominal,
-                scenario_id="s_01",
                 execution_number=1,
-                load_hold_seconds=20,
-                warmup_seconds=60,
             )
         )
 
@@ -442,31 +442,30 @@ class TestVariableLoad:
         }
         assert schedule[1] == {
             "level_index": 1,
-            "timestamp_unix": 1060.0,
+            "timestamp_unix": 1000.0 + LOAD_WARMUP_SECONDS,
             "users": expected[0],
         }
         gaps = [
             schedule[index + 1]["timestamp_unix"] - schedule[index]["timestamp_unix"]
             for index in range(1, len(schedule) - 1)
         ]
-        assert gaps == [20] * (len(expected) - 1)
+        assert gaps == [LOAD_HOLD_SECONDS] * (len(expected) - 1)
 
     def test_the_warmup_holds_the_band_top_without_the_ar_one(self) -> None:
         nominal = LOAD_NOMINAL_LEVELS[5]
         environment = SimpleNamespace(
             parsed_options=SimpleNamespace(
                 nominal_users=nominal,
-                scenario_id="s_01",
                 execution_number=1,
-                load_hold_seconds=20,
-                warmup_seconds=60,
             )
         )
 
         schedule = locustfile.build_load_schedule(environment, started_at_unix=1000.0)
 
         assert schedule[0]["users"] == Utils.load_band(nominal)[1]
-        assert schedule[1]["timestamp_unix"] - schedule[0]["timestamp_unix"] == 60
+        assert (
+            schedule[1]["timestamp_unix"] - schedule[0]["timestamp_unix"]
+        ) == LOAD_WARMUP_SECONDS
 
     def test_the_warmup_reaches_every_level_the_trajectory_visits(self) -> None:
         for nominal in LOAD_NOMINAL_LEVELS:
@@ -474,10 +473,7 @@ class TestVariableLoad:
                 environment = SimpleNamespace(
                     parsed_options=SimpleNamespace(
                         nominal_users=nominal,
-                        scenario_id="s_01",
                         execution_number=execution_number,
-                        load_hold_seconds=10,
-                        warmup_seconds=30,
                     )
                 )
 
@@ -543,6 +539,26 @@ class TestVariableLoad:
 
         assert next(locustfile.next_user_index) == 17
 
+    def test_the_worker_handler_adopts_and_starts_confirming(self, monkeypatch) -> None:
+        spawn = MagicMock()
+        monkeypatch.setattr(locustfile.gevent, "spawn", spawn)
+        now = locustfile.Utils.utc_now().timestamp()
+        environment = SimpleNamespace(runner=fake_locust_runners.WorkerRunner())
+        message = SimpleNamespace(
+            data={
+                "schedule": [
+                    {"level_index": 0, "timestamp_unix": now, "users": 600},
+                ],
+                "hold": 20,
+            }
+        )
+
+        locustfile.adopt_load_schedule_worker(environment=environment, msg=message)
+
+        assert locustfile.load_hold_seconds == 20
+        assert locustfile.active_user_count() == 600
+        spawn.assert_called_once_with(locustfile.confirm_load_schedule, environment)
+
     def test_worker_requests_schedule_only_after_resetting_its_state(self) -> None:
         runner = fake_locust_runners.WorkerRunner()
         runner.send_message = MagicMock()
@@ -550,8 +566,6 @@ class TestVariableLoad:
             runner=runner,
             parsed_options=SimpleNamespace(
                 nominal_users=800,
-                load_hold_seconds=20,
-                warmup_seconds=60,
             ),
         )
         locustfile.load_schedule = schedule_of(700)
@@ -584,10 +598,7 @@ class TestVariableLoad:
             runner=SimpleNamespace(),
             parsed_options=SimpleNamespace(
                 nominal_users=LOAD_NOMINAL_LEVELS[5],
-                scenario_id="s_01",
                 execution_number=1,
-                load_hold_seconds=20,
-                warmup_seconds=60,
             ),
         )
 
@@ -731,7 +742,13 @@ class TestInitialState:
     def test_emits_interval_markers_only_from_the_master(self, capsys) -> None:
         worker = SimpleNamespace(
             runner=fake_locust_runners.WorkerRunner(),
-            parsed_options=SimpleNamespace(warmup_seconds=None, processes=2),
+            parsed_options=SimpleNamespace(
+                warmup_seconds=None,
+                processes=2,
+                nominal_users=0,
+                execution_number=1,
+                load_hold_seconds=LOAD_HOLD_SECONDS,
+            ),
         )
         locustfile.mark_test_start(worker)
         locustfile.mark_test_stop(worker)
@@ -740,7 +757,13 @@ class TestInitialState:
 
         master = SimpleNamespace(
             runner=SimpleNamespace(),
-            parsed_options=SimpleNamespace(warmup_seconds=None, processes=2),
+            parsed_options=SimpleNamespace(
+                warmup_seconds=None,
+                processes=2,
+                nominal_users=0,
+                execution_number=1,
+                load_hold_seconds=LOAD_HOLD_SECONDS,
+            ),
         )
         locustfile.mark_test_start(master)
         locustfile.mark_test_stop(master)
@@ -847,6 +870,14 @@ class TestBrowseBehaviour:
 
     def test_skips_the_read_when_the_page_is_empty(self) -> None:
         user = build_user({"GET /articles": {"body": {"content": []}}})
+
+        user.browse_articles()
+
+        assert user.client.names() == ["GET /articles"]
+
+    def test_skips_the_read_when_the_page_holds_no_object(self) -> None:
+        # Um content de escalares faria article["id"] estourar dentro da tarefa.
+        user = build_user({"GET /articles": {"body": {"content": [7, 8]}}})
 
         user.browse_articles()
 
@@ -960,6 +991,18 @@ class TestCommentBehaviour:
         assert user.client.names() == ["GET /comments"]
         assert user.client.query[0] == {"articleId": 4}
         assert user.comments_by_article == {4: [40]}
+
+    def test_ignores_a_created_comment_that_is_not_an_object(self) -> None:
+        # Um corpo de outro formato faria comment.get estourar dentro da tarefa.
+        user = build_user(
+            {"POST /comments": {"body": []}},
+            commentable_articles=[4],
+            comments_by_article={},
+        )
+
+        user.post_comment(4)
+
+        assert user.comments_by_article == {}
 
     def test_creates_or_deletes_one_comment_with_the_same_probability(self) -> None:
         observed: list[str] = []

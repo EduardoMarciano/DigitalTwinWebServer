@@ -16,6 +16,7 @@ from utils.constants import (
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
     LOAD_BAND_EDGES,
+    LOAD_GENERATOR_PROCESS_COUNT,
     LOAD_HOLD_SECONDS,
     LOAD_LEVELS_PER_BAND,
     LOAD_TRAJECTORY_FILE,
@@ -180,6 +181,17 @@ class Utils:
         :return: int produced by the operation.
         """
         return Utils.load_band(nominal_users)[1]
+
+    @staticmethod
+    def locust_population(nominal_users: int) -> int:
+        """Return the population Locust creates, a multiple of the worker count.
+
+        :param nominal_users: Load the process oscillates around.
+        :return: int produced by the operation.
+        """
+        population = Utils.load_population(nominal_users)
+        processes = LOAD_GENERATOR_PROCESS_COUNT
+        return math.ceil(population / processes) * processes
 
     @staticmethod
     def users_at(

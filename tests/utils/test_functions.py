@@ -18,6 +18,7 @@ from utils.constants import (
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
     LOAD_BAND_EDGES,
+    LOAD_GENERATOR_PROCESS_COUNT,
     LOAD_HOLD_SECONDS,
     LOAD_LEVELS_PER_BAND,
     LOAD_NOMINAL_LEVELS,
@@ -215,3 +216,35 @@ class TestLoadBands:
             expected = round(LOAD_LEVELS_PER_BAND * (highest - lowest + 1) / widest)
             assert Utils.load_level_count(nominal) == expected
             assert Utils.load_duration_seconds(nominal) == expected * LOAD_HOLD_SECONDS
+
+
+class TestLocustPopulation:
+    """Workers get an unbalanced share unless the population divides among them."""
+
+    def test_every_band_creates_a_multiple_of_the_worker_count(self) -> None:
+        for nominal in LOAD_NOMINAL_LEVELS:
+            created = Utils.locust_population(nominal)
+
+            assert created % LOAD_GENERATOR_PROCESS_COUNT == 0
+
+    def test_the_created_population_covers_the_band_without_exceeding_a_cycle(
+        self,
+    ) -> None:
+        for nominal in LOAD_NOMINAL_LEVELS:
+            population = Utils.load_population(nominal)
+            created = Utils.locust_population(nominal)
+
+            assert population <= created < population + LOAD_GENERATOR_PROCESS_COUNT
+
+    def test_every_index_below_the_band_top_exists_on_some_worker(self) -> None:
+        processes = LOAD_GENERATOR_PROCESS_COUNT
+        for nominal in LOAD_NOMINAL_LEVELS:
+            created = Utils.locust_population(nominal)
+            per_worker = created // processes
+            indexes = {
+                position * processes + worker
+                for worker in range(processes)
+                for position in range(per_worker)
+            }
+
+            assert set(range(Utils.load_population(nominal))) <= indexes

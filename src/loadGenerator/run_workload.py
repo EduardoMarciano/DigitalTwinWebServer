@@ -14,8 +14,6 @@ from utils.constants import (
     LOAD_DRAIN_SECONDS,
     LOAD_GENERATOR_CONTAINER_NAME,
     LOAD_GENERATOR_PROCESS_COUNT,
-    LOAD_HOLD_SECONDS,
-    LOAD_REQUEST_PERIOD_SECONDS,
     LOAD_WARMUP_SECONDS,
 )
 from utils.functions import Utils
@@ -23,13 +21,13 @@ from utils.functions import Utils
 # Directory the run event file is mounted at inside the Locust container.
 CONTAINER_EVENT_LOG_DIRECTORY = "/mnt/locust/events"
 
-positive_float = Utils.positive_float
 positive_integer = Utils.positive_integer
 duration = Utils.duration
 duration_seconds = Utils.duration_seconds
 format_number = Utils.format_number
 locust_spawn_rate = Utils.locust_spawn_rate
 load_population = Utils.load_population
+locust_population = Utils.locust_population
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -59,32 +57,10 @@ def parse_arguments() -> argparse.Namespace:
         help="Load band the AR(1) process oscillates around.",
     )
     parser.add_argument(
-        "--scenario-id",
-        required=True,
-        help="Scenario the run belongs to, selecting the frozen trajectory.",
-    )
-    parser.add_argument(
         "--execution-number",
         type=positive_integer,
         required=True,
         help="Execution number selecting the frozen trajectory.",
-    )
-    parser.add_argument(
-        "--load-hold-seconds",
-        type=positive_integer,
-        default=LOAD_HOLD_SECONDS,
-        help="Seconds each user level is held before the next draw.",
-    )
-    parser.add_argument(
-        "--warmup-seconds",
-        type=positive_float,
-        default=LOAD_WARMUP_SECONDS,
-        help="Reset Locust statistics after this warm-up interval.",
-    )
-    parser.add_argument(
-        "--preserve-container",
-        action="store_true",
-        help="Keep the Locust container so its Docker log can be collected.",
     )
     return parser.parse_args()
 
@@ -110,19 +86,29 @@ def event_log_mount() -> list[str]:
     ]
 
 
+def remove_stale_container() -> None:
+    """Remove a generator an earlier run left behind, which holds the fixed name."""
+    subprocess.run(
+        ["docker", "rm", "--force", LOAD_GENERATOR_CONTAINER_NAME],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
 def run_workload(arguments: argparse.Namespace) -> None:
     """
     :param arguments: Parsed command-line arguments.
     """
     load_generator_dir = paths.load_generator_dir()
     population = load_population(arguments.nominal_users)
-    spawn_rate = format_number(locust_spawn_rate(population))
-    request_period = format_number(LOAD_REQUEST_PERIOD_SECONDS)
+    created = locust_population(arguments.nominal_users)
+    spawn_rate = format_number(locust_spawn_rate(created))
     total_duration = (
         format_number(
             float(
                 duration_seconds(arguments.duration)
-                + arguments.warmup_seconds
+                + LOAD_WARMUP_SECONDS
                 + LOAD_DRAIN_SECONDS
             )
         )
@@ -132,24 +118,24 @@ def run_workload(arguments: argparse.Namespace) -> None:
     print(
         f"Starting load test: nominal={arguments.nominal_users}, "
         f"population={population}, "
+        f"created={created}, "
         f"spawn_rate={spawn_rate}/s, "
         f"measured_duration={arguments.duration}, "
-        f"warmup={format_number(float(arguments.warmup_seconds))}s, "
+        f"warmup={format_number(float(LOAD_WARMUP_SECONDS))}s, "
         f"drain={LOAD_DRAIN_SECONDS}s, "
-        f"total_duration={total_duration}, request_period={request_period}s.",
+        f"total_duration={total_duration}.",
         flush=True,
     )
+    remove_stale_container()
     command = [
         "docker",
         "compose",
         "--project-directory",
         str(load_generator_dir),
         "run",
+        "--name",
+        LOAD_GENERATOR_CONTAINER_NAME,
     ]
-    if arguments.preserve_container:
-        command.extend(["--name", LOAD_GENERATOR_CONTAINER_NAME])
-    else:
-        command.append("--rm")
     command.extend(event_log_mount())
     command.extend(
         [
@@ -160,7 +146,7 @@ def run_workload(arguments: argparse.Namespace) -> None:
             "http://nginx:80",
             "--headless",
             "--users",
-            str(population),
+            str(created),
             "--spawn-rate",
             spawn_rate,
             "--run-time",
@@ -169,20 +155,12 @@ def run_workload(arguments: argparse.Namespace) -> None:
             "0",
             "--processes",
             str(LOAD_GENERATOR_PROCESS_COUNT),
-            "--request-period-seconds",
-            request_period,
             "--nominal-users",
             str(arguments.nominal_users),
-            "--scenario-id",
-            arguments.scenario_id,
             "--execution-number",
             str(arguments.execution_number),
-            "--load-hold-seconds",
-            str(arguments.load_hold_seconds),
         ]
     )
-    if arguments.warmup_seconds is not None:
-        command.extend(["--warmup-seconds", format_number(arguments.warmup_seconds)])
     subprocess.run(command, check=True)
 
 

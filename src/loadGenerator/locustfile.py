@@ -14,6 +14,8 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     LOAD_HOLD_SECONDS,
+    LOAD_REQUEST_PERIOD_SECONDS,
+    LOAD_WARMUP_SECONDS,
 )
 from utils.functions import Utils
 
@@ -37,8 +39,6 @@ WARMUP_ART_WIDTH = max(len(line) for line in WARMUP_ART.splitlines())
 # Separator line used around load-generator banners.
 WARMUP_SEPARATOR = "=" * 58
 
-# Seconds a parked user waits before checking the load level again.
-IDLE_POLL_SECONDS = 0.5
 
 author_id_offset = 0
 author_id_stride = 1
@@ -82,13 +82,22 @@ def warmup_banner(title: str) -> str:
     )
 
 
+def is_worker(runner) -> bool:
+    """Determine whether a runner belongs to a Locust worker process.
+
+    :param runner: Runner held by the current process, when it has one.
+    :return: Whether the runner belongs to a worker.
+    """
+    return isinstance(runner, WorkerRunner)
+
+
 def is_master(environment) -> bool:
     """Determine whether the current process is the Locust master.
 
     :param environment: Runtime environment containing process state.
     :return: Whether the current process is the Locust master.
     """
-    return not isinstance(getattr(environment, "runner", None), WorkerRunner)
+    return not is_worker(getattr(environment, "runner", None))
 
 
 def emit_experiment_event(event: str, timestamp=None, **fields) -> None:
@@ -153,9 +162,9 @@ def active_user_count() -> int:
     """
     if not load_schedule:
         return load_default_user_count
-    now = time.monotonic()
-    if now >= load_schedule[-1]["deadline"] + load_hold_seconds:
+    if is_draining():
         return 0
+    now = time.monotonic()
     level = load_schedule[0]["users"]
     for entry in load_schedule:
         if entry["deadline"] > now:
@@ -219,7 +228,6 @@ def random_page_size() -> int:
 
 
 class WebServerUser(HttpUser):
-    wait_time = constant_pacing(1)
     last_failure = None
 
     def on_start(self) -> None:
@@ -244,7 +252,7 @@ class WebServerUser(HttpUser):
         level = active_user_count()
         if self.index < level:
             return False
-        gevent.sleep(IDLE_POLL_SECONDS)
+        gevent.sleep(LOAD_REQUEST_PERIOD_SECONDS)
         return True
 
     @task(1)
@@ -398,7 +406,7 @@ class WebServerUser(HttpUser):
                 "article": {"id": article_id},
             },
         )
-        if comment is not None and comment.get("id") is not None:
+        if isinstance(comment, dict) and comment.get("id") is not None:
             if article_id not in self.commentable_articles:
                 self.commentable_articles.append(article_id)
             self.comments_by_article.setdefault(article_id, []).append(comment["id"])
@@ -480,17 +488,18 @@ class WebServerUser(HttpUser):
             return {"author": {"id": random.randint(1, INITIAL_AUTHOR_COUNT)}}
         return {"title": Utils.random_title_fragment()}
 
-    def choose_from_page(self, page) -> dict:
+    def choose_from_page(self, page) -> dict | None:
         """
         :param page: Paginated response body.
-        :return: Selected object from the page.
+        :return: Selected object from the page, or None when it holds none.
         """
         if not isinstance(page, dict):
             return None
         content = page.get("content")
         if not content:
             return None
-        return random.choice(content)
+        chosen = random.choice(content)
+        return chosen if isinstance(chosen, dict) else None
 
     def call(
         self,
@@ -500,7 +509,7 @@ class WebServerUser(HttpUser):
         expected_status: int = 200,
         json=None,
         params=None,
-    ):
+    ) -> dict | list | None:
         """Execute an HTTP request and validate its response.
 
         :param method: HTTP method to call.
@@ -569,40 +578,10 @@ def add_load_arguments(parser) -> None:
         help="Nominal load of the AR(1) process. Zero keeps the load fixed.",
     )
     parser.add_argument(
-        "--scenario-id",
-        default="",
-        help="Scenario the run belongs to, selecting the frozen trajectory.",
-    )
-    parser.add_argument(
         "--execution-number",
         type=int,
         default=1,
         help="Execution number selecting the frozen trajectory.",
-    )
-    parser.add_argument(
-        "--load-hold-seconds",
-        type=int,
-        default=LOAD_HOLD_SECONDS,
-        help="Seconds each user level is held before the next draw.",
-    )
-
-
-@events.init_command_line_parser.add_listener
-def add_request_period_argument(parser) -> None:
-    """
-    :param parser: Argument parser to configure.
-    """
-    parser.add_argument(
-        "--request-period-seconds",
-        type=float,
-        required=True,
-        help="Target period in seconds between request starts for each virtual user.",
-    )
-    parser.add_argument(
-        "--warmup-seconds",
-        type=float,
-        default=None,
-        help="Reset request statistics after this warm-up interval.",
     )
 
 
@@ -616,13 +595,8 @@ def register_load_messages(environment, **kwargs) -> None:
     register = getattr(runner, "register_message", None)
     if register is None:
         return
-    if isinstance(runner, WorkerRunner):
-        register(
-            "load_schedule",
-            lambda environment=None, msg=None, **_: adopt_load_schedule(
-                msg.data["schedule"], msg.data["hold"], environment
-            ),
-        )
+    if is_worker(runner):
+        register("load_schedule", adopt_load_schedule_worker)
         return
     register("load_schedule_request", send_load_schedule_to_worker)
     register("load_level_applied", collect_load_confirmation)
@@ -640,31 +614,30 @@ def configure_author_id_partition(environment, **kwargs) -> None:
     reset_author_id_sequence()
 
 
+def apply_request_period(request_period_seconds: float) -> None:
+    """Pace every virtual user, which is the only place the wait time is set.
+
+    :param request_period_seconds: Target period in seconds between action starts.
+    """
+    WebServerUser.wait_time = constant_pacing(request_period_seconds)
+
+
 @events.init.add_listener
 def configure_request_period(environment, **kwargs) -> None:
     """
     :param environment: Runtime environment containing process state.
     """
-    request_period_seconds = environment.parsed_options.request_period_seconds
-    warmup_seconds = environment.parsed_options.warmup_seconds
-
-    if request_period_seconds <= 0:
-        raise ValueError("--request-period-seconds must be greater than zero")
-    if warmup_seconds is not None and warmup_seconds <= 0:
-        raise ValueError("--warmup-seconds must be greater than zero")
-
-    WebServerUser.wait_time = constant_pacing(request_period_seconds)
+    apply_request_period(LOAD_REQUEST_PERIOD_SECONDS)
 
 
-def finish_warmup(environment, warmup_seconds: float) -> None:
+def finish_warmup(environment) -> None:
     """
     :param environment: Runtime environment containing process state.
-    :param warmup_seconds: Duration in seconds for the warmup.
     """
     environment.stats.reset_all()
     print(
         f"\n{warmup_banner('WARM-UP FINISHED')}\n"
-        f"Warm-up finished after {warmup_seconds:g} seconds. "
+        f"Warm-up finished after {LOAD_WARMUP_SECONDS:g} seconds. "
         "Locust statistics were reset.",
         flush=True,
     )
@@ -679,28 +652,22 @@ def build_load_schedule(
     :return: One entry per level, with its absolute deadline.
     """
     options = environment.parsed_options
-    nominal = getattr(options, "nominal_users", None)
+    nominal = options.nominal_users
     if not nominal:
         return []
-    hold = getattr(options, "load_hold_seconds", LOAD_HOLD_SECONDS)
-    warmup = getattr(options, "warmup_seconds", None) or 0
-    levels = Utils.load_levels(
-        nominal,
-        getattr(options, "execution_number", 1) or 1,
-    )
+    hold = LOAD_HOLD_SECONDS
+    levels = Utils.load_levels(nominal, options.execution_number or 1)
     trajectory_start = (
         started_at_unix if started_at_unix is not None else Utils.utc_now().timestamp()
     )
-    entries = []
-    if warmup:
-        entries.append(
-            {
-                "level_index": 0,
-                "timestamp_unix": trajectory_start,
-                "users": Utils.load_band(nominal)[1],
-            }
-        )
-    measured_start = trajectory_start + warmup
+    entries = [
+        {
+            "level_index": 0,
+            "timestamp_unix": trajectory_start,
+            "users": Utils.load_band(nominal)[1],
+        }
+    ]
+    measured_start = trajectory_start + LOAD_WARMUP_SECONDS
     offset = len(entries)
     entries.extend(
         {
@@ -713,16 +680,13 @@ def build_load_schedule(
     return entries
 
 
-def adopt_load_schedule(
-    schedule: list[dict], hold_seconds: int, environment=None
-) -> None:
+def adopt_load_schedule(schedule: list[dict], hold_seconds: int) -> None:
     """Convert an absolute schedule into this process monotonic clock.
 
     :param schedule: Entries produced by build_load_schedule.
     :param hold_seconds: Seconds each level is held.
     """
-    global load_schedule, load_hold_seconds
-    global last_reported_level_index, load_confirmation_monitor
+    global load_schedule, load_hold_seconds, last_reported_level_index
     load_hold_seconds = hold_seconds
     offset = time.monotonic() - Utils.utc_now().timestamp()
     load_schedule = sorted(
@@ -738,9 +702,17 @@ def adopt_load_schedule(
         key=lambda entry: entry["deadline"],
     )
     last_reported_level_index = None
-    runner = getattr(environment, "runner", None)
-    if isinstance(runner, WorkerRunner):
-        load_confirmation_monitor = gevent.spawn(confirm_load_schedule, environment)
+
+
+def adopt_load_schedule_worker(environment=None, msg=None, **kwargs) -> None:
+    """Adopt the schedule the master sent and start confirming its deadlines.
+
+    :param environment: Runtime environment containing process state.
+    :param msg: Message carrying the absolute schedule and the hold interval.
+    """
+    global load_confirmation_monitor
+    adopt_load_schedule(msg.data["schedule"], msg.data["hold"])
+    load_confirmation_monitor = gevent.spawn(confirm_load_schedule, environment)
 
 
 def report_load_level(environment, entry: dict) -> None:
@@ -757,7 +729,7 @@ def report_load_level(environment, entry: dict) -> None:
     observed_at = Utils.utc_now().timestamp()
     runner = getattr(environment, "runner", None)
     send_message = getattr(runner, "send_message", None)
-    if send_message is not None and isinstance(runner, WorkerRunner):
+    if send_message is not None and is_worker(runner):
         send_message(
             "load_level_applied",
             {
@@ -828,11 +800,9 @@ def mark_test_start(environment, **kwargs) -> None:
     reset_author_id_sequence()
     reset_load_state()
     runner = getattr(environment, "runner", None)
-    hold = getattr(environment.parsed_options, "load_hold_seconds", LOAD_HOLD_SECONDS)
-    load_default_user_count = (
-        getattr(environment.parsed_options, "nominal_users", 0) or sys.maxsize
-    )
-    if isinstance(runner, WorkerRunner):
+    hold = LOAD_HOLD_SECONDS
+    load_default_user_count = environment.parsed_options.nominal_users or sys.maxsize
+    if is_worker(runner):
         send_message = getattr(runner, "send_message", None)
         if send_message is not None:
             send_message("load_schedule_request")
@@ -849,20 +819,13 @@ def mark_test_start(environment, **kwargs) -> None:
             hold_seconds=hold,
             levels=schedule,
         )
-    warmup_seconds = environment.parsed_options.warmup_seconds
-    if warmup_seconds is not None:
-        print(
-            f"\n{warmup_banner('WARM-UP STARTED')}\n"
-            f"Warm-up started. Locust statistics will be reset after "
-            f"{warmup_seconds:g} seconds.",
-            flush=True,
-        )
-        gevent.spawn_later(
-            warmup_seconds,
-            finish_warmup,
-            environment,
-            warmup_seconds,
-        )
+    print(
+        f"\n{warmup_banner('WARM-UP STARTED')}\n"
+        f"Warm-up started. Locust statistics will be reset after "
+        f"{LOAD_WARMUP_SECONDS:g} seconds.",
+        flush=True,
+    )
+    gevent.spawn_later(LOAD_WARMUP_SECONDS, finish_warmup, environment)
 
 
 @events.test_stop.add_listener
