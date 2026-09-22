@@ -7,7 +7,7 @@ services:
         soft: 65536
         hard: 65536
     volumes:
-      - ./locustfile.py:/mnt/locust/src/loadGenerator/locustfile.py:ro
+      - .:/mnt/locust/src/loadGenerator:ro
       - ../utils:/mnt/locust/src/utils:ro
       - ../trajectories:/mnt/locust/src/trajectories:ro
     environment:

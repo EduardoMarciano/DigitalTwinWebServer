@@ -177,6 +177,10 @@ class Utils:
     def load_population(nominal_users: int) -> int:
         """Return the population that must exist so every level is reachable.
 
+        This is the exact top of the band, and also the level the warm-up holds.
+        It is not what Locust creates: locust_population rounds it up, and the
+        users that rounding adds must never wake.
+
         :param nominal_users: Load the process oscillates around.
         :return: int produced by the operation.
         """

@@ -1,0 +1,401 @@
+"""Virtual user whose six behaviours make up the experimental workload."""
+
+import random
+from uuid import uuid4
+
+import gevent
+from locust import HttpUser, constant_pacing, task
+from loadGenerator.schedule.load_schedule import LoadSchedule
+from loadGenerator.workload.author_partition import AuthorPartition
+from utils.constants import (
+    INITIAL_AUTHOR_COUNT,
+    INITIAL_COMMENTS_PER_ARTICLE,
+    LOAD_REQUEST_PERIOD_SECONDS,
+)
+from utils.functions import Utils
+
+
+class WebServerUser(HttpUser):
+    # Minimum and maximum page sizes randomly used by paginated requests.
+    MIN_PAGE_SIZE = 10
+    MAX_PAGE_SIZE = 100
+
+    last_failure = None
+
+    @classmethod
+    def apply_request_period(cls, request_period_seconds: float) -> None:
+        """Pace every virtual user, which is the only place the wait time is set.
+
+        :param request_period_seconds: Target period in seconds between action starts.
+        """
+        cls.wait_time = constant_pacing(request_period_seconds)
+
+    @staticmethod
+    def unique_suffix() -> str:
+        """Generate a unique suffix for runtime data.
+
+        :return: str produced by the operation.
+        """
+        return uuid4().hex[:12]
+
+    @classmethod
+    def random_page_size(cls) -> int:
+        """Generate a random page size.
+
+        :return: int produced by the operation.
+        """
+        return random.randint(cls.MIN_PAGE_SIZE, cls.MAX_PAGE_SIZE)
+
+    @staticmethod
+    def initial_comment_state(author_id: int) -> tuple[list[int], dict[int, list[int]]]:
+        """Build the deterministic initial comment state for a user.
+
+        :param author_id: Identifier of the author.
+        :return: tuple[list[int], dict[int, list[int]]] produced by the operation.
+        """
+        article_ids: list[int] = []
+        comments_by_article: dict[int, list[int]] = {}
+        for comment_index in range(1, INITIAL_COMMENTS_PER_ARTICLE + 1):
+            article_author_id = (
+                (author_id - comment_index - 1) % INITIAL_AUTHOR_COUNT
+            ) + 1
+            for article_id in Utils.initial_article_ids(article_author_id):
+                comment_id = Utils.comment_id_for(article_id, comment_index)
+                article_ids.append(article_id)
+                comments_by_article[article_id] = [comment_id]
+        return article_ids, comments_by_article
+
+    def on_start(self) -> None:
+        """Initialize the Locust user state before requests begin."""
+        position = LoadSchedule.active().next_position()
+        self.index = AuthorPartition.user_index(position)
+        self.author_id = AuthorPartition.next_author_id()
+        self.tag_ids = Utils.initial_tag_ids(self.author_id)
+        self.articles = [
+            {"id": article_id}
+            for article_id in Utils.initial_article_ids(self.author_id)
+        ]
+        (
+            self.commentable_articles,
+            self.comments_by_article,
+        ) = self.initial_comment_state(self.author_id)
+
+    def is_idle(self) -> bool:
+        """Report whether this user is outside the current load level.
+
+        :return: bool produced by the operation.
+        """
+        level = LoadSchedule.active().active_user_count()
+        if self.index < level:
+            return False
+        gevent.sleep(LOAD_REQUEST_PERIOD_SECONDS)
+        return True
+
+    @task(1)
+    def browse_articles(self) -> None:
+        if self.is_idle():
+            return
+        page = self.call(
+            "GET",
+            "/articles",
+            "GET /articles",
+            params={"page": 0, "size": self.random_page_size()},
+        )
+        article = self.choose_from_page(page)
+        if article is not None:
+            self.read_article(article["id"])
+
+    @task(1)
+    def search_articles(self) -> None:
+        if self.is_idle():
+            return
+        page = self.call(
+            "POST",
+            "/articles/search",
+            "POST /articles/search",
+            params={"page": 0, "size": self.random_page_size()},
+            json=self.search_filter(),
+        )
+        article = self.choose_from_page(page)
+        if article is not None:
+            self.read_article(article["id"])
+
+    @task(1)
+    def read_comments(self) -> None:
+        if self.is_idle():
+            return
+        article_id = self.choose_commentable_article()
+        if article_id is None:
+            return
+        comments = self.call(
+            "GET",
+            "/comments",
+            "GET /comments",
+            params={"articleId": article_id},
+        )
+        if not isinstance(comments, list):
+            return
+
+        current_comment_ids = {
+            comment.get("id")
+            for comment in comments
+            if isinstance(comment, dict) and comment.get("id") is not None
+        }
+        self.comments_by_article[article_id] = [
+            comment_id
+            for comment_id in self.comments_by_article.get(article_id, [])
+            if comment_id in current_comment_ids
+        ]
+
+    @task(1)
+    def create_or_delete_comment(self) -> None:
+        if self.is_idle():
+            return
+        if random.choice(("create", "delete")) == "create":
+            article_id = self.choose_commentable_article()
+            if article_id is None:
+                return
+            self.post_comment(article_id)
+            return
+
+        own_comment = self.choose_own_comment()
+        if own_comment is None:
+            return
+        self.delete_comment(*own_comment)
+
+    @task(1)
+    def update_own_comment(self) -> None:
+        if self.is_idle():
+            return
+        own_comment = self.choose_own_comment()
+        if own_comment is None:
+            return
+
+        article_id, comment_id = own_comment
+        if random.choice(("replace", "update")) == "replace":
+            self.replace_comment(article_id, comment_id)
+        else:
+            self.update_comment(comment_id)
+
+    @task(1)
+    def browse_articles_by_tag(self) -> None:
+        if self.is_idle():
+            return
+        page_size = self.random_page_size()
+        selected_tag_id = random.choice(self.tag_ids)
+        page = self.call(
+            "GET",
+            "/tags",
+            "GET /tags",
+            params={"page": (selected_tag_id - 1) // page_size, "size": page_size},
+        )
+        tag = self.choose_from_page(page)
+        if not isinstance(tag, dict):
+            return
+
+        tag_id = tag.get("id")
+        if not isinstance(tag_id, int):
+            return
+
+        self.call(
+            "POST",
+            "/articles/search",
+            "POST /articles/search",
+            params={"page": 0, "size": page_size},
+            json={"tags": [{"id": tag_id}]},
+        )
+
+    def read_article(self, article_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        """
+        self.call("GET", f"/articles/{article_id}", "GET /articles/{id}")
+
+    def choose_commentable_article(self) -> int | None:
+        """Choose an immutable initial article for a comment operation."""
+        if not self.commentable_articles:
+            return None
+        return random.choice(self.commentable_articles)
+
+    def choose_own_comment(self) -> tuple[int, int] | None:
+        """Choose one comment owned by the user, with the article holding it."""
+        own_comments = [
+            (article_id, comment_id)
+            for article_id, comment_ids in self.comments_by_article.items()
+            for comment_id in comment_ids
+        ]
+        if not own_comments:
+            return None
+        return random.choice(own_comments)
+
+    def post_comment(self, article_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        """
+        comment = self.call(
+            "POST",
+            "/comments",
+            "POST /comments",
+            json={
+                "body": f"Comment {self.unique_suffix()}",
+                "author": {"id": self.author_id},
+                "article": {"id": article_id},
+            },
+        )
+        if isinstance(comment, dict) and comment.get("id") is not None:
+            if article_id not in self.commentable_articles:
+                self.commentable_articles.append(article_id)
+            self.comments_by_article.setdefault(article_id, []).append(comment["id"])
+
+    def replace_comment(self, article_id: int, comment_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        :param comment_id: Identifier of the comment.
+        """
+        self.call(
+            "PUT",
+            "/comments",
+            "PUT /comments",
+            json={
+                "id": comment_id,
+                "body": f"Replaced comment {self.unique_suffix()}",
+                "author": {"id": self.author_id},
+                "article": {"id": article_id},
+            },
+        )
+
+    def update_comment(self, comment_id: int) -> None:
+        """
+        :param comment_id: Identifier of the comment.
+        """
+        self.call(
+            "PATCH",
+            "/comments",
+            "PATCH /comments",
+            json={"id": comment_id, "body": f"Updated comment {self.unique_suffix()}"},
+        )
+
+    def delete_comment(self, article_id: int, comment_id: int) -> None:
+        """
+        :param article_id: Identifier of the article.
+        :param comment_id: Identifier of the comment.
+        """
+        deleted = self.call_without_content(
+            "DELETE", f"/comments/{comment_id}", "DELETE /comments/{id}"
+        )
+        if deleted:
+            self.comments_by_article.get(article_id, []).remove(comment_id)
+
+    def fail(self, response, reason: str) -> None:
+        """Record a failed HTTP request.
+
+        :param response: HTTP response object.
+        :param reason: Failure explanation.
+        """
+        self.last_failure = reason
+        response.failure(reason)
+
+    def describe_status(self, response, expected_status: int) -> str:
+        """Describe the HTTP response status.
+
+        :param response: HTTP response object.
+        :param expected_status: Expected HTTP status code.
+        :return: Human-readable HTTP status description.
+        """
+        if response.status_code == 0:
+            error = getattr(response, "error", None)
+            return f"The request never reached the server: {error!r}"
+        return f"Expected HTTP {expected_status}, received {response.status_code}"
+
+    def failure_reason(self) -> str:
+        """Return the latest request failure reason.
+
+        :return: Failure explanation associated with the latest response.
+        """
+        return self.last_failure or "The response did not carry an id"
+
+    def search_filter(self) -> dict:
+        """Build an article search filter.
+
+        :return: Article search filter payload.
+        """
+        shape = random.choice(("author", "title"))
+        if shape == "author":
+            return {"author": {"id": random.randint(1, INITIAL_AUTHOR_COUNT)}}
+        return {"title": Utils.random_title_fragment()}
+
+    def choose_from_page(self, page) -> dict | None:
+        """
+        :param page: Paginated response body.
+        :return: Selected object from the page, or None when it holds none.
+        """
+        if not isinstance(page, dict):
+            return None
+        content = page.get("content")
+        if not content:
+            return None
+        chosen = random.choice(content)
+        return chosen if isinstance(chosen, dict) else None
+
+    def call(
+        self,
+        method: str,
+        url: str,
+        name: str,
+        expected_status: int = 200,
+        json=None,
+        params=None,
+    ) -> dict | list | None:
+        """Execute an HTTP request and validate its response.
+
+        :param method: HTTP method to call.
+        :param url: Request URL.
+        :param name: Request or model name.
+        :param expected_status: Expected HTTP status code.
+        :param json: JSON request body.
+        :param params: Query parameters.
+        :return: HTTP response returned by the request.
+        """
+        if LoadSchedule.active().is_draining():
+            return None
+        with self.client.request(
+            method,
+            url,
+            name=name,
+            json=json,
+            params=params,
+            catch_response=True,
+        ) as response:
+            if response.status_code != expected_status:
+                self.fail(response, self.describe_status(response, expected_status))
+                return None
+            self.last_failure = None
+            if not response.content:
+                return None
+            try:
+                return response.json()
+            except ValueError:
+                self.fail(response, "Response body is not valid JSON")
+                return None
+
+    def call_without_content(
+        self, method: str, url: str, name: str, expected_status: int = 204
+    ) -> bool:
+        """Execute an HTTP request that has no response body.
+
+        :param method: HTTP method to call.
+        :param url: Request URL.
+        :param name: Request or model name.
+        :param expected_status: Expected HTTP status code.
+        :return: Whether the request completed with the expected status.
+        """
+        if LoadSchedule.active().is_draining():
+            return False
+        with self.client.request(
+            method, url, name=name, catch_response=True
+        ) as response:
+            if response.status_code != expected_status:
+                self.fail(response, self.describe_status(response, expected_status))
+                return False
+            self.last_failure = None
+            return True
