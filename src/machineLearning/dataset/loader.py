@@ -12,6 +12,7 @@ from machineLearning.configuration import (
     MEASUREMENT_WINDOW_SECONDS,
     DATASET_GROUPS,
     DATASET_SCHEMA_VERSION,
+    DIAGNOSTIC_COLUMNS,
     FEATURE_COLUMNS,
     IDENTIFIER_COLUMNS,
     LOAD_LEVEL_LABEL_COLUMNS,
@@ -103,13 +104,18 @@ def _read_source_dataset(
     for key, expected in (
         ("features", FEATURE_COLUMNS),
         ("targets", TARGET_COLUMNS),
+        ("diagnostics", DIAGNOSTIC_COLUMNS),
         ("labels", LOAD_LEVEL_LABEL_COLUMNS),
     ):
         if manifest.get(key) != expected:
             raise DatasetError(f"Manifest {key} do not match the expected columns")
 
     required_columns = set(
-        IDENTIFIER_COLUMNS + LOAD_LEVEL_LABEL_COLUMNS + FEATURE_COLUMNS + TARGET_COLUMNS
+        IDENTIFIER_COLUMNS
+        + LOAD_LEVEL_LABEL_COLUMNS
+        + FEATURE_COLUMNS
+        + TARGET_COLUMNS
+        + DIAGNOSTIC_COLUMNS
     )
     missing_columns = sorted(required_columns.difference(frame.columns))
     if missing_columns:

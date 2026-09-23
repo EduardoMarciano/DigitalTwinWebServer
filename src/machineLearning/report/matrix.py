@@ -34,8 +34,8 @@ FACTOR_LABELS = {
 # Performance indices. The flag states whether a higher value is better.
 INDICES = (
     ("throughput_rps", "Throughput (req/s)", True),
-    ("response_time_avg_ms", "Response avg (ms)", False),
-    ("response_time_p95_ms", "Response p95 (ms)", False),
+    ("upstream_response_time_ms_avg", "Upstream response avg (ms)", False),
+    ("upstream_response_time_ms_p95", "Upstream response p95 (ms)", False),
     ("cpu_per_request_ms", "CPU per request (ms)", False),
 )
 

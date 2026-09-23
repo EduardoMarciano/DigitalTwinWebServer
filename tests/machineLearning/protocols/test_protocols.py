@@ -144,7 +144,7 @@ def fold_summary(fold: str, sample_count: int, error: float | None) -> dict:
         "duration_seconds": 1.0,
         "fold": fold,
         "metrics_by_target": {
-            "throughput_rps": {
+            "cpu_usage_percent_avg": {
                 "mape": error,
                 "mdape": error,
                 "mae": error,
@@ -407,7 +407,7 @@ class TestMeanFoldSummaries:
             summaries, 2
         )
 
-        assert result["metrics_by_target"]["throughput_rps"]["mape"] == 50.0
+        assert result["metrics_by_target"]["cpu_usage_percent_avg"]["mape"] == 50.0
         assert result["fold_count"] == 2
 
     def test_sums_the_sample_counts_it_carries(self) -> None:
@@ -421,7 +421,7 @@ class TestMeanFoldSummaries:
         )
 
         assert result["sample_count"] == 100
-        metrics = result["metrics_by_target"]["throughput_rps"]
+        metrics = result["metrics_by_target"]["cpu_usage_percent_avg"]
         assert metrics["positive_sample_count"] == 100
 
     def test_refuses_to_rank_a_model_on_fewer_folds(self) -> None:
@@ -434,7 +434,7 @@ class TestMeanFoldSummaries:
             summaries, 2
         )
 
-        assert result["metrics_by_target"]["throughput_rps"]["mape"] is None
+        assert result["metrics_by_target"]["cpu_usage_percent_avg"]["mape"] is None
 
     def test_refuses_a_fold_count_that_does_not_match(self) -> None:
         summaries = [fold_summary("s_01", sample_count=1, error=1.0)]

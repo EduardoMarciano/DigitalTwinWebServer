@@ -12,13 +12,13 @@ def dataset(group, offset=0):
     return SteadyStateDataset(
         pd.DataFrame({"run_id": [f"run_{offset}"] * 20, "level_index": range(1, 21)}),
         np.ones((20, 5)),
-        np.full((20, 5), 10.0),
+        np.full((20, 4), 10.0),
         group,
     )
 
 
 def test_score_uses_original_units_and_equal_target_weights():
-    actual = np.array([[1, 10, 100, 1000, 10000]], dtype=float)
+    actual = np.array([[1, 10, 100, 1000]], dtype=float)
     assert tuning.validation_score(actual, actual * 1.1) == pytest.approx(10)
     with pytest.raises(ValueError):
         tuning.validation_score(actual * 0, actual)
@@ -39,7 +39,7 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
 
         def predict(self, data):
             assert data.group == "regular_validation"
-            return np.full((20, 5), self.value)
+            return np.full((20, 4), self.value)
 
         def save_model(self, path):
             pass

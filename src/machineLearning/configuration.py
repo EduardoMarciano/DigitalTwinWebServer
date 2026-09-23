@@ -10,7 +10,7 @@ from utils.constants import LOAD_HOLD_SECONDS, RANDOM_SEED as RANDOM_SEED
 MEASUREMENT_WINDOW_SECONDS = LOAD_HOLD_SECONDS
 
 # Version of the materialized dataset and manifest contract.
-DATASET_SCHEMA_VERSION = 17
+DATASET_SCHEMA_VERSION = 18
 
 # Scenario groups present before regular runs are partitioned.
 RAW_DATASET_GROUPS = ["regular"]
@@ -53,9 +53,13 @@ FEATURE_COLUMNS = CONFIGURATION_FACTOR_COLUMNS + ["users"]
 
 # Steady-state performance measured inside the measurement window.
 TARGET_COLUMNS = [
-    "response_time_avg_ms",
-    "response_time_p95_ms",
-    "throughput_rps",
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
     "cpu_usage_percent_avg",
     "memory_usage_bytes_avg",
+]
+
+# Server measurements kept in the dataset for debugging, never features nor targets.
+DIAGNOSTIC_COLUMNS = [
+    "throughput_rps",
 ]

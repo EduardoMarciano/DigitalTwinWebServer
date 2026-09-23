@@ -8,7 +8,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from machineLearning.configuration import FEATURE_COLUMNS
+from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
 from machineLearning.dataset import SteadyStateDataset
 from machineLearning.models.ridge import RidgeModel
 
@@ -35,7 +35,7 @@ class TestRidgeModel:
         )
         assert parameters["feature_names"] == FEATURE_COLUMNS
         assert np.asarray(parameters["coefficients"]).shape == (
-            5,
+            len(TARGET_COLUMNS),
             len(FEATURE_COLUMNS),
         )
 
@@ -49,7 +49,7 @@ class TestRidgeModel:
             regression_dataset_factory("generalization").prediction_input()
         )
 
-        assert predictions.shape == (12, 5)
+        assert predictions.shape == (12, 4)
 
     def test_prediction_requires_training(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]

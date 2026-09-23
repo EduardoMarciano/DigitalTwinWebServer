@@ -42,7 +42,7 @@ class TestGAMModel:
         parameters = model.parameters()
 
         assert parameters["models"] == dataset.targets.shape[1]
-        assert len(parameters["effective_degrees_of_freedom"]) == 5
+        assert len(parameters["effective_degrees_of_freedom"]) == 4
 
     def test_extrapolates_beyond_the_observed_range(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]

@@ -223,6 +223,15 @@ class TestDatasetBuilder:
         assert manifest["warmup_seconds"] == 60
         assert manifest["features"] == FEATURE_COLUMNS
         assert manifest["targets"] == TARGET_COLUMNS
+        assert manifest["targets"] == [
+            "upstream_response_time_ms_avg",
+            "upstream_response_time_ms_p95",
+            "cpu_usage_percent_avg",
+            "memory_usage_bytes_avg",
+        ]
+        assert manifest["diagnostics"] == ["throughput_rps"]
+        columns = pd.read_csv(output_directory / "regular_train.csv").columns.tolist()
+        assert columns[-5:] == TARGET_COLUMNS + ["throughput_rps"]
         assert manifest["labels"] == ["previous_users", "users_step"]
         assert manifest["sample_unit"] == {
             "unit": "one measured load level",
@@ -261,8 +270,8 @@ class TestDatasetBuilder:
             "arrival_time_derivation": "timestamp_unix_seconds - request_time_seconds",
             "load_interval": "[started_at, finished_at)",
             "window_assignment": {
-                "response_time_avg_ms": "request_arrival",
-                "response_time_p95_ms": "request_arrival",
+                "upstream_response_time_ms_avg": "request_arrival",
+                "upstream_response_time_ms_p95": "request_arrival",
                 "throughput_rps": "request_completion",
             },
             "include_latency_completions_after_finished_at": True,
@@ -533,13 +542,13 @@ class TestDatasetBuilder:
 
         first = regular.loc[regular["level_index"] == 1].iloc[0]
         assert first["throughput_rps"] == pytest.approx(0.2)
-        assert first["response_time_avg_ms"] == pytest.approx(20)
-        assert first["response_time_p95_ms"] == pytest.approx(29)
+        assert first["upstream_response_time_ms_avg"] == pytest.approx(20)
+        assert first["upstream_response_time_ms_p95"] == pytest.approx(29)
 
         second = regular.loc[regular["level_index"] == 2].iloc[0]
         assert second["throughput_rps"] == pytest.approx(0.1)
-        assert second["response_time_avg_ms"] == pytest.approx(20)
-        assert second["response_time_p95_ms"] == pytest.approx(20)
+        assert second["upstream_response_time_ms_avg"] == pytest.approx(20)
+        assert second["upstream_response_time_ms_p95"] == pytest.approx(20)
 
     def test_omits_server_produced_quantities_from_the_dataset(
         self, tmp_path: Path
@@ -574,7 +583,9 @@ class TestDatasetBuilder:
 
         aggregated = builder.aggregate_responses(completions)
 
-        assert aggregated["response_time_p95_ms"] == pytest.approx(expected_p95)
+        assert aggregated["upstream_response_time_ms_p95"] == pytest.approx(
+            expected_p95
+        )
 
     def test_averages_cpu_and_memory_between_replicas_and_exposes_configuration(
         self, tmp_path: Path
@@ -652,8 +663,8 @@ class TestDatasetBuilder:
         second = regular.loc[regular["level_index"] == 2].iloc[0]
 
         response_targets = [
-            "response_time_avg_ms",
-            "response_time_p95_ms",
+            "upstream_response_time_ms_avg",
+            "upstream_response_time_ms_p95",
             "throughput_rps",
         ]
 
@@ -1182,7 +1193,7 @@ class TestWindowAttribution:
             ]
         )
 
-        assert aggregated["response_time_avg_ms"] == pytest.approx(500.0)
+        assert aggregated["upstream_response_time_ms_avg"] == pytest.approx(500.0)
         assert aggregated["throughput_rps"] == pytest.approx(
             1 / builder.MEASUREMENT_WINDOW_SECONDS
         )

@@ -22,6 +22,7 @@ from machineLearning.dataset.dataset_error import DatasetError
 from machineLearning.configuration import (
     DATASET_SCHEMA_VERSION,
     DATASET_GROUPS,
+    DIAGNOSTIC_COLUMNS,
     LOAD_LEVEL_LABEL_COLUMNS,
     RAW_DATASET_GROUPS,
     FEATURE_COLUMNS,
@@ -73,7 +74,11 @@ RESPONSE_TIME_PERCENTILE_METHOD = "linear"
 
 # Complete column order emitted by the dataset builder.
 FIELD_NAMES = (
-    IDENTIFIER_COLUMNS + LOAD_LEVEL_LABEL_COLUMNS + FEATURE_COLUMNS + TARGET_COLUMNS
+    IDENTIFIER_COLUMNS
+    + LOAD_LEVEL_LABEL_COLUMNS
+    + FEATURE_COLUMNS
+    + TARGET_COLUMNS
+    + DIAGNOSTIC_COLUMNS
 )
 
 # Request-log fields required for HTTP aggregation and auditability.
@@ -514,8 +519,8 @@ def aggregate_responses(
     ]
     completed = sum(1 for request in completions if not request["latency"])
     return {
-        "response_time_avg_ms": average(durations) if durations else 0.0,
-        "response_time_p95_ms": (
+        "upstream_response_time_ms_avg": average(durations) if durations else 0.0,
+        "upstream_response_time_ms_p95": (
             float(
                 np.percentile(
                     durations,
@@ -991,6 +996,7 @@ def build_dataset_manifest(
             "transient": "included in the window and labelled by users_step",
         },
         "targets": list(TARGET_COLUMNS),
+        "diagnostics": list(DIAGNOSTIC_COLUMNS),
         "replica_aggregation": {
             "replica_label": REPLICA_LABEL,
             "expected_replicas_source": "scenario.yaml:deployment.replicas",
@@ -1005,8 +1011,8 @@ def build_dataset_manifest(
             "arrival_time_derivation": "timestamp_unix_seconds - request_time_seconds",
             "load_interval": "[started_at, finished_at)",
             "window_assignment": {
-                "response_time_avg_ms": "request_arrival",
-                "response_time_p95_ms": "request_arrival",
+                "upstream_response_time_ms_avg": "request_arrival",
+                "upstream_response_time_ms_p95": "request_arrival",
                 "throughput_rps": "request_completion",
             },
             "include_latency_completions_after_finished_at": True,

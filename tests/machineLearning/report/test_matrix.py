@@ -36,8 +36,8 @@ def measurement_window(
         "replicas": replicas,
         "cache_enabled": cache,
         "throughput_rps": throughput,
-        "response_time_avg_ms": response,
-        "response_time_p95_ms": response * 2,
+        "upstream_response_time_ms_avg": response,
+        "upstream_response_time_ms_p95": response * 2,
         "cpu_usage_percent_avg": cpu_percent,
         "dataset_group": "regular_train",
     }

@@ -38,7 +38,7 @@ class TestRandomForestModel:
         assert len(parameters["feature_importances"]) == feature_count
         assert parameters["multi_strategy"] == "one_forest_per_target"
         assert parameters["forests"] == dataset.targets.shape[1]
-        assert len(parameters["feature_importances_by_target"]) == 5
+        assert len(parameters["feature_importances_by_target"]) == 4
         np.testing.assert_allclose(
             parameters["feature_importances"],
             np.mean(parameters["feature_importances_by_target"], axis=0),

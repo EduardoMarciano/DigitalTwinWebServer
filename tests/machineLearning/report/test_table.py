@@ -129,10 +129,10 @@ class TestBuild:
         titles = [line for line in text.splitlines() if " - " in line]
 
         assert len(titles) == len(TARGET_COLUMNS) * len(table.GROUPS)
-        assert titles[0] == "Response - regular_test"
-        assert titles[1] == "Response - combinatorial_generalization_test"
-        assert titles[2] == "Response - interpolation"
-        assert titles[3] == "Response - extrapolation"
+        assert titles[0] == "Upstream response - regular_test"
+        assert titles[1] == "Upstream response - combinatorial_generalization_test"
+        assert titles[2] == "Upstream response - interpolation"
+        assert titles[3] == "Upstream response - extrapolation"
 
     def test_omits_groups_the_results_do_not_contain(self) -> None:
         rows = [summary_row("xgboost", "regular_test", 1.0)]

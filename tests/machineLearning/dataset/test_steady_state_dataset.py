@@ -31,7 +31,7 @@ class TestSteadyStateDataset:
 
         assert dataset.sample_count == 20
         assert dataset.features.shape == (20, 5)
-        assert dataset.targets.shape == (20, 5)
+        assert dataset.targets.shape == (20, 4)
 
     def test_exposes_the_load_as_the_last_feature(self) -> None:
         dataset = create_dataset(source_frame([0, 1], users=[510, 520]))

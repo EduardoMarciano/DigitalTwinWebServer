@@ -24,9 +24,7 @@ def regression_dataset_factory() -> Callable[[str], SteadyStateDataset]:
                 600.0 + base,
             )
         )
-        targets = np.column_stack(
-            (base + 2, 120.0 + base, base + 3, base + 4, base + 5)
-        )
+        targets = np.column_stack((base + 2, 120.0 + base, base + 4, base + 5))
         identifiers = pd.DataFrame(
             {column: ["run_1"] * sample_count for column in IDENTIFIER_COLUMNS}
         )

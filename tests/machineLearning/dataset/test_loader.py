@@ -64,6 +64,7 @@ class TestDatasetLoader:
         [
             ("features", ["users"], "Manifest features"),
             ("targets", ["throughput_rps"], "Manifest targets"),
+            ("diagnostics", [], "Manifest diagnostics"),
             ("labels", ["level_index"], "Manifest labels"),
         ],
     )

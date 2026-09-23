@@ -21,9 +21,8 @@ GROUPS = (
 
 # Human-readable labels used for target columns in the table.
 LABELS = {
-    "response_time_avg_ms": "Response",
-    "response_time_p95_ms": "Response P95",
-    "throughput_rps": "Throughput",
+    "upstream_response_time_ms_avg": "Upstream response",
+    "upstream_response_time_ms_p95": "Upstream response P95",
     "cpu_usage_percent_avg": "CPU",
     "memory_usage_bytes_avg": "Memory",
 }

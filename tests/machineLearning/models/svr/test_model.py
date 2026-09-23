@@ -33,13 +33,12 @@ class TestSVRModel:
         )
         assert predictions[:, 1].mean() > 100.0
         assert parameters["target_names"] == [
-            "response_time_avg_ms",
-            "response_time_p95_ms",
-            "throughput_rps",
+            "upstream_response_time_ms_avg",
+            "upstream_response_time_ms_p95",
             "cpu_usage_percent_avg",
             "memory_usage_bytes_avg",
         ]
-        assert len(parameters["support_vector_counts"]) == 5
+        assert len(parameters["support_vector_counts"]) == 4
 
     def test_prediction_requires_training(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]

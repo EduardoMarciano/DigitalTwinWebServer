@@ -10,6 +10,7 @@ import pandas as pd
 from machineLearning.configuration import (
     MEASUREMENT_WINDOW_SECONDS,
     DATASET_SCHEMA_VERSION,
+    DIAGNOSTIC_COLUMNS,
     FEATURE_COLUMNS,
     LOAD_LEVEL_LABEL_COLUMNS,
     TARGET_COLUMNS,
@@ -39,8 +40,8 @@ def source_frame(
             "replicas": [1] * len(values),
             "cache_enabled": [True] * len(values),
             "users": users,
-            "response_time_avg_ms": values,
-            "response_time_p95_ms": values,
+            "upstream_response_time_ms_avg": values,
+            "upstream_response_time_ms_p95": values,
             "throughput_rps": values,
             "cpu_usage_percent_avg": values,
             "memory_usage_bytes_avg": values,
@@ -70,6 +71,7 @@ def write_manifest(
                 "measurement_window_seconds": MEASUREMENT_WINDOW_SECONDS,
                 "features": FEATURE_COLUMNS,
                 "targets": TARGET_COLUMNS,
+                "diagnostics": DIAGNOSTIC_COLUMNS,
                 "labels": LOAD_LEVEL_LABEL_COLUMNS,
                 "datasets": datasets,
             }
