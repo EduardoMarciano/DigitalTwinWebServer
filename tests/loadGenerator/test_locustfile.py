@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -60,6 +61,25 @@ class TestExperimentMarkers:
         spawn_later.assert_called_once_with(
             LOAD_WARMUP_SECONDS, locustfile.finish_warmup, environment
         )
+
+
+class TestLoadArguments:
+    @pytest.mark.parametrize("missing", ["--nominal-users", "--execution-number"])
+    def test_both_load_arguments_are_required(self, missing) -> None:
+        parser = argparse.ArgumentParser()
+        locustfile.add_load_arguments(parser)
+        arguments = {"--nominal-users": "75", "--execution-number": "2"}
+        del arguments[missing]
+        with pytest.raises(SystemExit):
+            parser.parse_args([token for pair in arguments.items() for token in pair])
+
+    def test_parses_both_load_arguments(self) -> None:
+        parser = argparse.ArgumentParser()
+        locustfile.add_load_arguments(parser)
+        options = parser.parse_args(
+            ["--nominal-users", "75", "--execution-number", "2"]
+        )
+        assert (options.nominal_users, options.execution_number) == (75, 2)
 
 
 class TestEventWiring:

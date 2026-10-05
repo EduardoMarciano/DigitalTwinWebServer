@@ -36,7 +36,7 @@ def add_load_arguments(parser) -> None:
     parser.add_argument(
         "--execution-number",
         type=int,
-        default=1,
+        required=True,
         help="Execution number selecting the frozen trajectory.",
     )
 
