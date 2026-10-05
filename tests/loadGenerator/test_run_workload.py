@@ -7,6 +7,7 @@ import pytest
 
 from loadGenerator import run_workload
 from utils.constants import LOAD_NOMINAL_LEVELS
+from utils.functions import Utils
 
 # Band the tests exercise; taken from the catalog so a change of bands does not
 # require editing every assertion.
@@ -15,7 +16,6 @@ NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
 
 def arguments() -> argparse.Namespace:
     return argparse.Namespace(
-        duration="30s",
         nominal_users=NOMINAL,
         execution_number=1,
     )
@@ -51,8 +51,9 @@ class TestRunLoadTest:
             run_workload.locust_spawn_rate(created)
         )
         assert command[command.index("--spawn-rate") + 1] == expected_spawn_rate
+        measured = Utils.load_duration_seconds(NOMINAL)
         assert command[command.index("--run-time") + 1] == (
-            f"{30 + run_workload.LOAD_WARMUP_SECONDS + run_workload.LOAD_DRAIN_SECONDS}s"
+            f"{measured + run_workload.LOAD_WARMUP_SECONDS + run_workload.LOAD_DRAIN_SECONDS}s"
         )
         assert command[command.index("--exit-code-on-error") + 1] == "0"
         assert "--request-period-seconds" not in command
@@ -79,8 +80,12 @@ class TestRunLoadTest:
         ]
         assert observed[1][:3] == ["docker", "compose", "--project-directory"]
 
-    def test_adds_the_warmup_and_the_drain_to_the_measured_duration(
-        self, monkeypatch
+    @pytest.mark.parametrize(
+        ("nominal", "measured"),
+        [(LOAD_NOMINAL_LEVELS[0], 80), (LOAD_NOMINAL_LEVELS[-1], 100)],
+    )
+    def test_derives_the_measured_duration_from_the_band(
+        self, monkeypatch, nominal, measured
     ) -> None:
         observed: dict[str, object] = {}
         monkeypatch.setattr(
@@ -89,10 +94,14 @@ class TestRunLoadTest:
             lambda command, **_: observed.update(command=command),
         )
 
-        run_workload.run_workload(arguments())
+        run_workload.run_workload(
+            argparse.Namespace(nominal_users=nominal, execution_number=1)
+        )
 
         expected = (
-            30 + run_workload.LOAD_WARMUP_SECONDS + run_workload.LOAD_DRAIN_SECONDS
+            measured
+            + run_workload.LOAD_WARMUP_SECONDS
+            + run_workload.LOAD_DRAIN_SECONDS
         )
         assert (
             observed["command"][observed["command"].index("--run-time") + 1]
@@ -116,10 +125,20 @@ class TestRunLoadTest:
         with pytest.raises(argparse.ArgumentTypeError):
             run_workload.positive_integer(value)
 
-    @pytest.mark.parametrize("value", ["0s", "5", "1d", "abc"])
-    def test_duration_rejects_invalid_values(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            run_workload.duration(value)
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["--nominal-users", "550", "--execution-number", "1"],
+            ["--nominal-users", "563", "--execution-number", "9"],
+            ["100s", "--nominal-users", "563", "--execution-number", "1"],
+        ],
+    )
+    def test_rejects_a_band_an_execution_or_a_duration_off_the_plan(
+        self, monkeypatch, argv
+    ) -> None:
+        monkeypatch.setattr(run_workload.sys, "argv", ["run_workload.py", *argv])
+        with pytest.raises(SystemExit):
+            run_workload.parse_arguments()
 
     def test_parses_valid_arguments(self, monkeypatch) -> None:
         monkeypatch.setattr(
@@ -127,7 +146,6 @@ class TestRunLoadTest:
             "argv",
             [
                 "run_workload.py",
-                "30s",
                 "--nominal-users",
                 str(NOMINAL),
                 "--execution-number",

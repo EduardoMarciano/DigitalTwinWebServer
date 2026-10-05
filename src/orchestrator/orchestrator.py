@@ -228,7 +228,6 @@ def run_load_generator(
     command = [
         sys.executable,
         str(paths.load_generator_dir(root=repository_dir) / "run_workload.py"),
-        arguments.duration,
         "--nominal-users",
         str(arguments.nominal_users),
         "--execution-number",

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from loadGenerator import run_workload
 from orchestrator import http, manifests, orchestrator, prometheus
 from tests.orchestrator.support import (
     NOMINAL,
@@ -92,6 +93,10 @@ class TestOrchestrator:
         assert observed_levels == confirmations
         assert terminal_log.read_text(encoding="utf-8") == "docker-managed output\n"
         assert "--warmup-seconds" not in observed_command
+        assert observed_command[1].endswith("run_workload.py")
+        monkeypatch.setattr(run_workload.sys, "argv", observed_command[1:])
+        parsed = run_workload.parse_arguments()
+        assert (parsed.nominal_users, parsed.execution_number) == (NOMINAL, 1)
         assert observed_environment[orchestrator.EVENT_LOG_VARIABLE] == str(
             locust_directory / "events.jsonl"
         )

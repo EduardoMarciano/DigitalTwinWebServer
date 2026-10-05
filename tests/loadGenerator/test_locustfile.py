@@ -73,6 +73,17 @@ class TestLoadArguments:
         with pytest.raises(SystemExit):
             parser.parse_args([token for pair in arguments.items() for token in pair])
 
+    @pytest.mark.parametrize(("nominal", "execution"), [("550", "1"), ("75", "9")])
+    def test_rejects_a_band_or_an_execution_off_the_plan(
+        self, nominal, execution
+    ) -> None:
+        parser = argparse.ArgumentParser()
+        locustfile.add_load_arguments(parser)
+        with pytest.raises(SystemExit):
+            parser.parse_args(
+                ["--nominal-users", nominal, "--execution-number", execution]
+            )
+
     def test_parses_both_load_arguments(self) -> None:
         parser = argparse.ArgumentParser()
         locustfile.add_load_arguments(parser)

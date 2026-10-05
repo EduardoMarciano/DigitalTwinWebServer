@@ -13,8 +13,10 @@ from loadGenerator.workload.author_partition import AuthorPartition
 from loadGenerator.workload.web_server_user import WebServerUser
 from utils.constants import (
     LOAD_HOLD_SECONDS,
+    LOAD_NOMINAL_LEVELS,
     LOAD_REQUEST_PERIOD_SECONDS,
     LOAD_WARMUP_SECONDS,
+    REGULAR_EXECUTION_NUMBERS,
 )
 from utils.functions import Utils
 
@@ -30,12 +32,14 @@ def add_load_arguments(parser) -> None:
     parser.add_argument(
         "--nominal-users",
         type=int,
+        choices=LOAD_NOMINAL_LEVELS,
         required=True,
         help="Nominal load of the AR(1) process, selecting the band.",
     )
     parser.add_argument(
         "--execution-number",
         type=int,
+        choices=REGULAR_EXECUTION_NUMBERS,
         required=True,
         help="Execution number selecting the frozen trajectory.",
     )

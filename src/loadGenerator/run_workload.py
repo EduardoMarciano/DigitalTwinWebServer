@@ -14,7 +14,9 @@ from utils.constants import (
     LOAD_DRAIN_SECONDS,
     LOAD_GENERATOR_CONTAINER_NAME,
     LOAD_GENERATOR_PROCESS_COUNT,
+    LOAD_NOMINAL_LEVELS,
     LOAD_WARMUP_SECONDS,
+    REGULAR_EXECUTION_NUMBERS,
 )
 from utils.functions import Utils
 
@@ -22,8 +24,7 @@ from utils.functions import Utils
 CONTAINER_EVENT_LOG_DIRECTORY = "/mnt/locust/events"
 
 positive_integer = Utils.positive_integer
-duration = Utils.duration
-duration_seconds = Utils.duration_seconds
+load_duration_seconds = Utils.load_duration_seconds
 format_number = Utils.format_number
 locust_spawn_rate = Utils.locust_spawn_rate
 load_population = Utils.load_population
@@ -38,7 +39,10 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: python {self.prog} 5m", file=sys.stderr)
+        print(
+            "Example: run-workload --nominal-users 563 --execution-number 1",
+            file=sys.stderr,
+        )
         self.exit(2)
 
 
@@ -48,17 +52,16 @@ def parse_arguments() -> argparse.Namespace:
     """
     parser = ArgumentParser(description="Run the Locust workload in headless mode.")
     parser.add_argument(
-        "duration", type=duration, help="Run time with an s, m, or h suffix."
-    )
-    parser.add_argument(
         "--nominal-users",
         type=positive_integer,
+        choices=LOAD_NOMINAL_LEVELS,
         required=True,
         help="Load band the AR(1) process oscillates around.",
     )
     parser.add_argument(
         "--execution-number",
         type=positive_integer,
+        choices=REGULAR_EXECUTION_NUMBERS,
         required=True,
         help="Execution number selecting the frozen trajectory.",
     )
@@ -104,13 +107,10 @@ def run_workload(arguments: argparse.Namespace) -> None:
     population = load_population(arguments.nominal_users)
     created = locust_population(arguments.nominal_users)
     spawn_rate = format_number(locust_spawn_rate(created))
+    measured_seconds = load_duration_seconds(arguments.nominal_users)
     total_duration = (
         format_number(
-            float(
-                duration_seconds(arguments.duration)
-                + LOAD_WARMUP_SECONDS
-                + LOAD_DRAIN_SECONDS
-            )
+            float(measured_seconds + LOAD_WARMUP_SECONDS + LOAD_DRAIN_SECONDS)
         )
         + "s"
     )
@@ -120,7 +120,7 @@ def run_workload(arguments: argparse.Namespace) -> None:
         f"population={population}, "
         f"created={created}, "
         f"spawn_rate={spawn_rate}/s, "
-        f"measured_duration={arguments.duration}, "
+        f"measured_duration={measured_seconds}s, "
         f"warmup={format_number(float(LOAD_WARMUP_SECONDS))}s, "
         f"drain={LOAD_DRAIN_SECONDS}s, "
         f"total_duration={total_duration}.",
