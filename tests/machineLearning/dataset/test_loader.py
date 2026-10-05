@@ -24,17 +24,13 @@ class TestDatasetLoader:
                 [0, 1], users=[600 + offset * 10, 601 + offset * 10]
             )
             group_frame["dataset_group"] = group
-            if group.startswith("regular_"):
-                execution_number = {
-                    "regular_train": 1,
-                    "regular_validation": 3,
-                    "regular_test": 6,
-                }[group]
-                group_frame["execution_number"] = execution_number
-                group_frame["run_id"] = f"s_01_exec{execution_number}"
-            else:
-                group_frame["scenario_id"] = group[0]
-                group_frame["run_id"] = f"{group}_run"
+            execution_number = {
+                "regular_train": 1,
+                "regular_validation": 3,
+                "regular_test": 6,
+            }[group]
+            group_frame["execution_number"] = execution_number
+            group_frame["run_id"] = f"s_01_exec{execution_number}"
             group_frame.to_csv(dataset_directory / f"{group}.csv", index=False)
             row_counts[group] = len(group_frame)
         write_manifest(dataset_directory, row_counts)

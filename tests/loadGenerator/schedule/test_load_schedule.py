@@ -85,12 +85,13 @@ class TestBuiltSchedule:
 
     def test_no_level_reaches_the_users_locust_pads_the_population_with(self) -> None:
         for nominal in LOAD_NOMINAL_LEVELS:
-            created = Utils.locust_population(nominal)
+            population = Utils.load_population(nominal)
+            assert Utils.locust_population(nominal) >= population
             for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1):
                 schedule = LoadSchedule.build_entries(nominal, execution_number, 1000.0)
 
                 assert schedule[0]["users"] == Utils.load_band(nominal)[1]
-                assert max(entry["users"] for entry in schedule) <= created
+                assert max(entry["users"] for entry in schedule) <= population
 
     def test_the_warmup_reaches_every_level_the_trajectory_visits(self) -> None:
         for nominal in LOAD_NOMINAL_LEVELS:

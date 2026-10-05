@@ -12,16 +12,6 @@ from utils import paths
 
 
 class TestRunModels:
-    @pytest.mark.parametrize(
-        "value", ["run_1", "experiment_0", "experiment_01", "invalid"]
-    )
-    def test_rejects_invalid_experiment_ids(self, value: str) -> None:
-        with pytest.raises(Exception):
-            run_models.parse_experiment_id(value)
-
-    def test_parses_a_valid_experiment_id(self) -> None:
-        assert run_models.parse_experiment_id("experiment_1") == "experiment_1"
-
     def test_script_runs_from_any_working_directory(self, tmp_path: Path) -> None:
         script = paths.source_dir() / "machineLearning" / "run_models.py"
         completed = subprocess.run(
@@ -166,10 +156,3 @@ class TestRunModels:
         assert "Result tables not generated (IndexError)" in captured.err
         assert "can be rebuilt" in captured.err
 
-
-def test_cli_has_no_protocol_selector(monkeypatch):
-    monkeypatch.setattr(
-        sys, "argv", ["run_models.py", "experiment_1", "--protocol", "regular"]
-    )
-    with pytest.raises(SystemExit):
-        run_models.parse_arguments()

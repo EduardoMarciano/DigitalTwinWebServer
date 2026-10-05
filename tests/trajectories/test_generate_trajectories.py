@@ -66,13 +66,20 @@ class TestFrozenTrajectories:
             assert set(band["levels"]) == executions
             assert set(band["seeds"]) == executions
 
-    def test_the_regular_trajectories_never_repeat_a_level(self) -> None:
+    def test_the_executions_of_a_band_never_share_a_level(self) -> None:
         for band in frozen_document()["bands"].values():
-            union = set()
-            for levels in band["levels"].values():
-                assert len(set(levels)) == len(levels)
-                union |= set(levels)
+            trajectories = list(band["levels"].values())
+            union = set().union(*trajectories)
+
+            assert len(union) == sum(len(levels) for levels in trajectories)
             assert len(union) == band["distinct_levels"]
+
+    def test_every_trajectory_fits_the_band_the_workload_derives(self) -> None:
+        for nominal, band in frozen_document()["bands"].items():
+            lowest, highest = Utils.load_band(int(nominal))
+            for levels in band["levels"].values():
+                assert len(levels) == Utils.load_level_count(int(nominal))
+                assert all(lowest <= level <= highest for level in levels)
 
 
 class TestPackDisjoint:

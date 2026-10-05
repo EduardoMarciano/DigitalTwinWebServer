@@ -34,58 +34,43 @@ class TestRunScenario:
             "hard": 8192,
         }
 
-    def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
+    def test_versioned_scenarios_follow_the_catalog_numbering(self) -> None:
         scenarios_path = Path(__file__).parents[2] / "data" / "scenarios"
-        group_sizes = {"regular": 54}
-        scenarios: dict[str, dict[str, tuple[float, int, int, bool]]] = {}
+        observed: dict[str, tuple[float, int, int, bool]] = {}
 
-        for group, expected_size in group_sizes.items():
-            group_scenarios: dict[str, tuple[float, int, int, bool]] = {}
-            scenario_files = sorted(scenarios_path.glob("scenario_*.yaml"))
-            assert len(scenario_files) == expected_size
+        for scenario_file in sorted(scenarios_path.glob("scenario_*.yaml")):
+            document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
+            scenario = document["scenario"]
+            resources = document["resources"]
+            cache = document["application"]["cache"]
+            cpu = float(resources["cpu_limit_cores"])
+            memory_bytes = resources["memory_limit_bytes"]
+            memory_mb = memory_bytes // (1024 * 1024)
+            replicas = document["deployment"]["replicas"]
+            cache_enabled = cache["enabled"]
+            cpu_name = format(cpu, "g").replace(".", "_")
 
-            for scenario_file in scenario_files:
-                document = yaml.safe_load(scenario_file.read_text(encoding="utf-8"))
-                scenario = document["scenario"]
-                resources = document["resources"]
-                deployment = document["deployment"]
-                cache = document["application"]["cache"]
-                cpu = float(resources["cpu_limit_cores"])
-                memory_bytes = resources["memory_limit_bytes"]
-                memory_mb = memory_bytes // (1024 * 1024)
-                replicas = deployment["replicas"]
-                cache_enabled = cache["enabled"]
-                cpu_name = format(cpu, "g").replace(".", "_")
-
-                assert memory_bytes % (1024 * 1024) == 0
-                assert resources["memory_limit_label"] == f"{memory_mb} MB"
-                assert scenario["name"] == (
-                    f"cpu{cpu_name}_ram{memory_mb}mb_rep{replicas}_"
-                    f"cache_{'on' if cache_enabled else 'off'}"
-                )
-                assert cache["implementation"] == (
-                    "hibernate_second_level_cache" if cache_enabled else "none"
-                )
-                group_scenarios[scenario["id"]] = (
-                    cpu,
-                    memory_mb,
-                    replicas,
-                    cache_enabled,
-                )
-
-            assert len(group_scenarios) == expected_size
-            scenarios[group] = group_scenarios
-
-        primary_space = set(scenarios["regular"].values())
-        assert primary_space == set(
-            product(
-                (0.5, 1.0, 1.5),
-                (512, 768, 1024),
-                (1, 2, 3),
-                (False, True),
+            assert scenario_file.stem == f"scenario_{scenario['id'][2:]}"
+            assert memory_bytes % (1024 * 1024) == 0
+            assert resources["memory_limit_label"] == f"{memory_mb} MB"
+            assert scenario["name"] == (
+                f"cpu{cpu_name}_ram{memory_mb}mb_rep{replicas}_"
+                f"cache_{'on' if cache_enabled else 'off'}"
             )
-        )
-        assert set(scenarios["regular"]) == {f"s_{index:02d}" for index in range(1, 55)}
+            assert cache["implementation"] == (
+                "hibernate_second_level_cache" if cache_enabled else "none"
+            )
+            observed[scenario["id"]] = (cpu, memory_mb, replicas, cache_enabled)
+
+        # Mixed-radix counter over CPU, RAM, replicas and cache, cache least significant.
+        expected = {
+            f"s_{index:02d}": configuration
+            for index, configuration in enumerate(
+                product((0.5, 1.0, 1.5), (512, 768, 1024), (1, 2, 3), (True, False)),
+                start=1,
+            )
+        }
+        assert observed == expected
 
     def test_serializes_the_seeded_database_before_starting_replicas(self) -> None:
         compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
@@ -96,7 +81,6 @@ class TestRunScenario:
         web_server = services["web-server"]
 
         assert mariadb["cpus"] == 3.0
-        assert "database-migration" not in services
         assert mariadb["healthcheck"]["test"] == [
             "CMD-SHELL",
             "mariadb-admin ping --protocol=tcp -h 127.0.0.1 -u root "
@@ -306,7 +290,7 @@ class TestRunScenario:
     ) -> None:
         scenario = tmp_path / "scenario.yaml"
         scenario.write_text(
-            "null" if document is None else __import__("yaml").safe_dump(document)
+            "null" if document is None else yaml.safe_dump(document)
         )
 
         with pytest.raises(run_scenario.ScenarioError, match=message):
@@ -452,7 +436,6 @@ class TestRunScenario:
             for index, call in enumerate(compose_calls)
             if "logs" in call[0]
         )
-        assert "--profile" not in up_commands[0]
         assert up_commands[0][-2:] == ["--scale", "web-server=2"]
 
     def test_raises_when_compose_exits_unsuccessfully(

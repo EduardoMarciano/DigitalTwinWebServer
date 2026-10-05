@@ -39,18 +39,6 @@ class TestRidgeModel:
             len(FEATURE_COLUMNS),
         )
 
-    def test_uses_a_trained_model_on_another_scenario_group(
-        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
-    ) -> None:
-        model = RidgeModel()
-        model.train(regression_dataset_factory("regular"))
-
-        predictions = model.predict(
-            regression_dataset_factory("generalization").prediction_input()
-        )
-
-        assert predictions.shape == (12, 4)
-
     def test_prediction_requires_training(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:

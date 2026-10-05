@@ -68,7 +68,7 @@ class TestResultsWriter:
             targets=np.empty((0, 2)),
             identifiers=None,
             sample_count=0,
-            group="generalization",
+            group="combinatorial_generalization_test",
         )
 
         summary = results.save_results(
@@ -90,7 +90,7 @@ class TestResultsWriter:
             },
             {
                 "model": "ridge",
-                "dataset_group": "generalization",
+                "dataset_group": "combinatorial_generalization_test",
                 "status": "insufficient_data",
                 "sample_count": 0,
                 "duration_seconds": 0.1,

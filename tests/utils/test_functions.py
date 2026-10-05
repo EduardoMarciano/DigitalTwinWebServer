@@ -10,16 +10,12 @@ import pytest
 
 from utils.constants import (
     LOCUST_SPAWN_DURATION_SECONDS,
-    EVENT_LOG_FILE,
-    EVENT_LOG_VARIABLE,
     INITIAL_ARTICLES_PER_AUTHOR,
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
     LOAD_BAND_EDGES,
     LOAD_GENERATOR_PROCESS_COUNT,
-    LOAD_HOLD_SECONDS,
-    LOAD_LEVELS_PER_BAND,
     LOAD_NOMINAL_LEVELS,
     LOREM_WORDS,
     MAX_PARAGRAPHS,
@@ -30,12 +26,14 @@ from utils.constants import (
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
     RANDOM_SEED,
-    SCENARIO_GROUPS,
+    REGULAR_SCENARIO_ORDER,
     SCENARIO_COUNT,
+    SCENARIO_FILE_STEM,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
+from utils import paths
 from utils.functions import Utils
 
 
@@ -45,8 +43,11 @@ class TestSharedRuntimeUtilities:
         assert Utils.format_number(2.5) == "2.5"
         assert Utils.locust_spawn_rate(768) * LOCUST_SPAWN_DURATION_SECONDS == 768
         assert Utils.parse_experiment_id("experiment_12") == "experiment_12"
+
+    @pytest.mark.parametrize("value", ["run_1", "experiment_0", "experiment_01", "invalid"])
+    def test_rejects_malformed_experiment_ids(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
-            Utils.parse_experiment_id("experiment_0")
+            Utils.parse_experiment_id(value)
 
     def test_formats_utc_timestamps(self) -> None:
         timestamp = datetime(2026, 8, 23, 12, 30, tzinfo=timezone.utc)
@@ -67,11 +68,10 @@ class TestSharedRuntimeUtilities:
         with pytest.raises(ValueError):
             Utils.write_json(path, {"value": float("nan")})
 
-    def test_exposes_shared_event_and_scenario_vocabulary(self) -> None:
-        assert EVENT_LOG_VARIABLE == "DIGITAL_TWIN_EVENT_LOG"
-        assert EVENT_LOG_FILE == "events.jsonl"
-        assert SCENARIO_GROUPS == {"s": "regular"}
-        assert SCENARIO_COUNT == 54
+    def test_the_scenario_count_matches_the_versioned_catalog(self) -> None:
+        versioned = list(paths.scenarios_dir().glob(f"{SCENARIO_FILE_STEM}_*.yaml"))
+
+        assert SCENARIO_COUNT == len(versioned) == len(REGULAR_SCENARIO_ORDER)
 
 
 class TestDeterministicIdentifiers:
@@ -130,6 +130,19 @@ class TestArticleBody:
 
         assert first == second
 
+    def test_every_sentence_is_capitalised_and_terminated(self) -> None:
+        generator = random.Random(RANDOM_SEED)
+        for _ in range(200):
+            for paragraph in Utils.random_body(generator).split(PARAGRAPH_SEPARATOR):
+                assert paragraph.endswith(".")
+                for sentence in paragraph.split(". "):
+                    assert sentence[0].isupper()
+
+    def test_each_body_is_drawn_independently(self) -> None:
+        generator = random.Random(RANDOM_SEED)
+
+        assert len({Utils.random_body(generator) for _ in range(100)}) == 100
+
     def test_respects_all_configured_structure_limits(self) -> None:
         generator = random.Random(RANDOM_SEED)
         bodies = [Utils.random_body(generator) for _ in range(500)]
@@ -185,14 +198,14 @@ class TestLoadBands:
             range(LOAD_BAND_EDGES[0], LOAD_BAND_EDGES[-1] + 1)
         )
 
-    def test_every_band_keeps_the_same_sampling_density(self) -> None:
-        widest = max(highest - lowest + 1 for lowest, highest in Utils.load_bands())
+    def test_the_narrow_first_band_holds_fewer_levels(self) -> None:
+        first, *others = LOAD_NOMINAL_LEVELS
 
-        for nominal in LOAD_NOMINAL_LEVELS:
-            lowest, highest = Utils.load_band(nominal)
-            expected = round(LOAD_LEVELS_PER_BAND * (highest - lowest + 1) / widest)
-            assert Utils.load_level_count(nominal) == expected
-            assert Utils.load_duration_seconds(nominal) == expected * LOAD_HOLD_SECONDS
+        assert Utils.load_level_count(first) == 8
+        assert Utils.load_duration_seconds(first) == 80
+        for nominal in others:
+            assert Utils.load_level_count(nominal) == 10
+            assert Utils.load_duration_seconds(nominal) == 100
 
 
 class TestLocustPopulation:

@@ -208,13 +208,3 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
     assert manifest["model_selection_dataset_group"] is None
     assert not (result / "defaults").exists()
 
-
-def test_cli_rejects_removed_pilot_option(monkeypatch):
-    import sys
-    from machineLearning import run_models
-
-    monkeypatch.setattr(
-        sys, "argv", ["run_models.py", "experiment_86", "--pilot-validation"]
-    )
-    with pytest.raises(SystemExit):
-        run_models.parse_arguments()

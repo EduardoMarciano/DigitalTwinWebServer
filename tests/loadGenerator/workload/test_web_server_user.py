@@ -7,11 +7,8 @@ import pytest
 from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     LOAD_REQUEST_PERIOD_SECONDS,
-    LOREM_WORDS,
-    PARAGRAPH_SEPARATOR,
     TITLE_FRAGMENTS,
 )
-from utils.functions import Utils
 
 from ..locust_stubs import (
     author_partition,
@@ -26,6 +23,19 @@ from ..locust_stubs import (
 
 AuthorPartition = author_partition.AuthorPartition
 WebServerUser = web_server_user.WebServerUser
+
+# The nine method and endpoint combinations the API exposes to the workload.
+EXPOSED_COMBINATIONS = {
+    "GET /articles",
+    "GET /articles/{id}",
+    "POST /articles/search",
+    "GET /tags",
+    "GET /comments",
+    "POST /comments",
+    "PUT /comments",
+    "PATCH /comments",
+    "DELETE /comments/{id}",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -50,15 +60,6 @@ class TestPacing:
         locustfile.configure_request_period(environment)
 
         assert observed == [LOAD_REQUEST_PERIOD_SECONDS]
-        assert WebServerUser.wait_time is pacing
-
-    def test_pacing_is_only_set_through_apply_request_period(self, monkeypatch) -> None:
-        pacing = object()
-        monkeypatch.setattr(web_server_user, "constant_pacing", lambda seconds: pacing)
-        monkeypatch.setattr(WebServerUser, "wait_time", None, raising=False)
-
-        WebServerUser.apply_request_period(LOAD_REQUEST_PERIOD_SECONDS)
-
         assert WebServerUser.wait_time is pacing
 
 
@@ -189,15 +190,28 @@ class TestWorkloadShape:
 
         assert set(weights.values()) == {1}
 
-    def test_reference_data_mutations_are_not_part_of_the_workload(self) -> None:
-        forbidden_helpers = {
-            "create_article",
-            "replace_article",
-            "update_article",
-            "delete_article",
+    def test_the_behaviours_call_exactly_the_exposed_combinations(self) -> None:
+        responses = {
+            "GET /articles": {"body": {"content": [{"id": 5}]}},
+            "POST /articles/search": {"body": {"content": [{"id": 8}]}},
+            "GET /tags": {"body": {"content": [{"id": 10, "name": "discussion-0010"}]}},
+            "GET /comments": {"body": [{"id": 50}]},
+            "POST /comments": {"body": {"id": 52}},
+            "DELETE /comments/{id}": {"status": 204, "content": b""},
         }
+        observed: set[str] = set()
+        for _ in range(100):
+            for behaviour in BEHAVIOURS:
+                user = build_user(
+                    responses,
+                    tag_ids=[10],
+                    commentable_articles=[4],
+                    comments_by_article={4: [50]},
+                )
+                getattr(user, behaviour)()
+                observed.update(user.client.names())
 
-        assert forbidden_helpers.isdisjoint(dir(WebServerUser))
+        assert observed == EXPOSED_COMBINATIONS
 
     def test_page_size_is_drawn_from_the_configured_range(self) -> None:
         sizes = {WebServerUser.random_page_size() for _ in range(2000)}
@@ -249,34 +263,6 @@ class TestInitialState:
         assert len(user.comments_by_article) == 100
         assert user.comments_by_article[9991] == [99901]
         assert user.comments_by_article[9981] == [99802]
-
-
-class TestArticleBody:
-    def test_body_has_one_to_three_paragraphs(self) -> None:
-        counts = {
-            Utils.random_body().count(PARAGRAPH_SEPARATOR) + 1 for _ in range(500)
-        }
-
-        assert counts == {1, 2, 3}
-
-    def test_every_sentence_is_capitalised_and_terminated(self) -> None:
-        for _ in range(200):
-            for paragraph in Utils.random_body().split(PARAGRAPH_SEPARATOR):
-                assert paragraph.endswith(".")
-                for sentence in paragraph.split(". "):
-                    assert sentence[0].isupper()
-
-    def test_sentences_are_built_from_the_lorem_vocabulary(self) -> None:
-        body = Utils.random_body()
-        words = body.replace(".", "").replace("\n", " ").lower().split()
-
-        assert words
-        assert set(words) <= set(LOREM_WORDS)
-
-    def test_each_body_is_drawn_independently(self) -> None:
-        bodies = {Utils.random_body() for _ in range(100)}
-
-        assert len(bodies) == 100
 
 
 class TestBrowseBehaviour:
@@ -515,6 +501,7 @@ class TestRequestHandling:
         user.browse_articles()
 
         assert user.client.names() == ["GET /articles"]
+        assert user.last_failure == "Expected HTTP 200, received 500"
 
     def test_accepts_an_empty_body_on_the_expected_status(self) -> None:
         responses = {

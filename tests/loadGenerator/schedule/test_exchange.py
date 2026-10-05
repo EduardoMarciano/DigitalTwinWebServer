@@ -92,10 +92,17 @@ class TestConfirmations:
 
     def test_collects_the_confirmations_sent_by_the_workers(self) -> None:
         schedule = LoadSchedule.install(700)
+        confirmation = {
+            "worker": 3,
+            "level_index": 1,
+            "users": 700,
+            "scheduled_at": 1000.0,
+            "observed_at": 1000.02,
+        }
 
-        exchange.collect_load_confirmation(msg=SimpleNamespace(data={"users": 700}))
+        exchange.collect_load_confirmation(msg=SimpleNamespace(data=confirmation))
 
-        assert schedule.confirmations == [{"users": 700}]
+        assert schedule.confirmations == [confirmation]
 
 
 class TestMessageWiring:

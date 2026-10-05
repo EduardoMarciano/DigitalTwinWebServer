@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from machineLearning.dataset import regular_roles
-from orchestrator import http, orchestrator
+from orchestrator import http
 from tests.orchestrator.support import arguments
 from utils import paths
 from utils.constants import (
@@ -157,10 +156,6 @@ class TestRunExperiment:
         assert set(observed) == {
             f"s_{index:02d}" for index in range(1, SCENARIO_COUNT + 1)
         }
-
-    def test_timestamp_helper(self) -> None:
-        timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
-        assert orchestrator.timestamp_text(timestamp).endswith("Z")
 
     def test_banner_identifies_the_scenario_and_batch_progress(self, capsys) -> None:
         run_experiment.print_scenario_banner("s_11", 32, 40)

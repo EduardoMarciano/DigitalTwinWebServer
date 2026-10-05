@@ -46,7 +46,6 @@ class TestRunLoadTest:
         assert command[command.index("--users") + 1] == str(created)
         assert command[command.index("--nominal-users") + 1] == str(NOMINAL)
         assert command[command.index("--execution-number") + 1] == "1"
-        assert "--load-hold-seconds" not in command
         expected_spawn_rate = run_workload.format_number(
             run_workload.locust_spawn_rate(created)
         )
@@ -56,8 +55,6 @@ class TestRunLoadTest:
             f"{measured + run_workload.LOAD_WARMUP_SECONDS + run_workload.LOAD_DRAIN_SECONDS}s"
         )
         assert command[command.index("--exit-code-on-error") + 1] == "0"
-        assert "--request-period-seconds" not in command
-        assert "--warmup-seconds" not in command
         assert observed["check"] is True
 
     def test_removes_a_stale_generator_before_starting_the_workload(
@@ -150,8 +147,6 @@ class TestRunLoadTest:
         parsed = run_workload.parse_arguments()
 
         assert vars(parsed) == vars(arguments())
-        assert run_workload.format_number(2.0) == "2"
-        assert run_workload.format_number(2.5) == "2.5"
 
     def test_main_reports_a_missing_executable(self, monkeypatch, capsys) -> None:
         monkeypatch.setattr(run_workload, "parse_arguments", arguments)

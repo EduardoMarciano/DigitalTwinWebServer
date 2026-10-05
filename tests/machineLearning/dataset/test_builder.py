@@ -206,16 +206,6 @@ def create_raw_execution(
 
 
 class TestDatasetBuilder:
-    @pytest.mark.parametrize(
-        "value", ["run_1", "experiment_0", "experiment_01", "invalid"]
-    )
-    def test_rejects_invalid_experiment_ids(self, value: str) -> None:
-        with pytest.raises(Exception):
-            builder.parse_experiment_id(value)
-
-    def test_parses_a_valid_experiment_id(self) -> None:
-        assert builder.parse_experiment_id("experiment_1") == "experiment_1"
-
     def test_creates_only_datasets_with_executions_for_the_experiment(
         self, tmp_path: Path
     ) -> None:
@@ -226,11 +216,10 @@ class TestDatasetBuilder:
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
         )
-        assert (output_directory / "regular_train.csv").is_file()
-        assert not (output_directory / "regular_validation.csv").exists()
-        assert not (output_directory / "regular_test.csv").exists()
-        assert not (output_directory / "generalization.csv").exists()
-        assert not (output_directory / "extrapolation.csv").exists()
+        assert sorted(path.name for path in output_directory.iterdir()) == [
+            "manifest.json",
+            "regular_train.csv",
+        ]
         assert list(manifest["datasets"]) == ["regular_train"]
         assert manifest["schema_version"] == DATASET_SCHEMA_VERSION
         assert manifest["experiment_id"] == "experiment_1"
@@ -248,7 +237,28 @@ class TestDatasetBuilder:
         ]
         assert manifest["diagnostics"] == ["throughput_rps"]
         columns = pd.read_csv(output_directory / "regular_train.csv").columns.tolist()
-        assert columns[-5:] == TARGET_COLUMNS + ["throughput_rps"]
+        assert columns == [
+            "run_id",
+            "scenario_id",
+            "execution_number",
+            "dataset_group",
+            "nominal_users",
+            "level_index",
+            "level_start",
+            "level_end",
+            "previous_users",
+            "users_step",
+            "cpu_limit_cores",
+            "memory_limit_bytes",
+            "replicas",
+            "cache_enabled",
+            "users",
+            "upstream_response_time_ms_avg",
+            "upstream_response_time_ms_p95",
+            "cpu_usage_percent_avg",
+            "memory_usage_bytes_avg",
+            "throughput_rps",
+        ]
         assert manifest["labels"] == ["previous_users", "users_step"]
         assert manifest["sample_unit"] == {
             "unit": "one measured load level",
@@ -256,7 +266,6 @@ class TestDatasetBuilder:
             "feature_key": FEATURE_COLUMNS,
             "duplicate_feature_vectors": "forbidden",
         }
-        assert "transient_policy" not in manifest
         assert manifest["datasets"]["regular_train"] == {
             "dataset_file": "regular_train.csv",
             "row_count": LEVEL_COUNT,
@@ -375,17 +384,12 @@ class TestDatasetBuilder:
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         measurement_started_at = datetime.fromisoformat(metadata["load"]["started_at"])
-        metadata["schema_version"] = 6
-        metadata["warmup_seconds"] = 60
-        metadata["load"]["workload_started_at"] = (
-            measurement_started_at - timedelta(seconds=60)
-        ).isoformat()
-        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert regular["level_index"].min() == 1
+        assert 0 not in regular["level_index"].tolist()
+        assert BAND_TOP not in regular["users"].tolist()
         assert regular.iloc[0]["level_start"] == builder.iso_timestamp(
             measurement_started_at.timestamp()
         )
@@ -400,8 +404,6 @@ class TestDatasetBuilder:
 
         assert regular["users"].tolist() == list(execution_levels(1))
         assert regular["nominal_users"].tolist() == [NOMINAL] * LEVEL_COUNT
-        assert "users_t" not in regular.columns
-        assert "users_t_plus_1" not in regular.columns
 
     def test_labels_each_level_with_the_transition_into_it(
         self, tmp_path: Path
@@ -587,7 +589,7 @@ class TestDatasetBuilder:
         ):
             builder.build_execution_rows(run_directory)
 
-    def test_aggregates_responses_by_completion_window(self, tmp_path: Path) -> None:
+    def test_aggregates_the_responses_of_each_window(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
 
         output_directory = build_dataset("experiment_1", tmp_path)
@@ -602,22 +604,6 @@ class TestDatasetBuilder:
         assert second["throughput_rps"] == pytest.approx(0.1)
         assert second["upstream_response_time_ms_avg"] == pytest.approx(20)
         assert second["upstream_response_time_ms_p95"] == pytest.approx(20)
-
-    def test_omits_server_produced_quantities_from_the_dataset(
-        self, tmp_path: Path
-    ) -> None:
-        create_raw_execution(tmp_path, "regular", "s_01")
-
-        output_directory = build_dataset("experiment_1", tmp_path)
-        regular = pd.read_csv(output_directory / "regular_train.csv")
-
-        for column in (
-            "request_arrival_rps_t",
-            "avg_request_size_bytes_t",
-            "response_time_std_ms_t",
-            "cpu_usage_percent_std_t",
-        ):
-            assert column not in regular.columns
 
     @pytest.mark.parametrize(
         ("durations", "expected_p95"),
@@ -908,14 +894,14 @@ class TestDatasetBuilder:
     def test_reports_the_recorded_reason_for_a_failed_execution(
         self, tmp_path: Path
     ) -> None:
-        run_directory = tmp_path / "experiment_1_s_04_exec2"
+        run_directory = tmp_path / f"experiment_1_s_04_exec2_band{NOMINAL}"
         run_directory.mkdir()
         (run_directory / "failure.json").write_text(
-            json.dumps({"error": "database migration failed"}), encoding="utf-8"
+            json.dumps({"error": "Web server did not become ready"}), encoding="utf-8"
         )
 
         with pytest.raises(
-            DatasetError, match="Execution failed: database migration failed"
+            DatasetError, match="Execution failed: Web server did not become ready"
         ):
             builder.build_execution_rows(run_directory)
 

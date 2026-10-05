@@ -19,9 +19,14 @@ class TestExperimentEvents:
     def test_announces_the_confirmations_one_event_per_worker(self, capsys) -> None:
         schedule = LoadSchedule.install(800)
         schedule.confirmations = [
-            {"worker": 1, "users": 700, "at": 1.0},
-            {"worker": 0, "users": 800, "at": 2.0},
-            {"worker": 1, "users": 900, "at": 3.0},
+            {
+                "worker": worker,
+                "level_index": level,
+                "users": users,
+                "scheduled_at": float(level),
+                "observed_at": level + 0.01,
+            }
+            for worker, level, users in ((1, 0, 800), (0, 0, 800), (1, 1, 700))
         ]
 
         experiment_events.save_load_confirmations()

@@ -23,19 +23,6 @@ LoadSchedule = load_schedule.LoadSchedule
 
 
 class TestExperimentMarkers:
-    def test_emits_start_and_stop_markers(self, capsys) -> None:
-        environment = SimpleNamespace(
-            parsed_options=SimpleNamespace(
-                nominal_users=LOAD_NOMINAL_LEVELS[0], execution_number=1
-            )
-        )
-        locustfile.start_load_run(environment)
-        locustfile.finish_load_run(None)
-
-        output = capsys.readouterr().out
-        assert "load_test_started" in output
-        assert "load_test_finished" in output
-
     def test_resets_statistics_and_prints_when_warmup_finishes(self, capsys) -> None:
         environment = SimpleNamespace(stats=MagicMock())
 
@@ -49,9 +36,10 @@ class TestExperimentMarkers:
 
     def test_schedules_warmup_from_the_test_start_event(self, monkeypatch) -> None:
         environment = SimpleNamespace(
+            runner=SimpleNamespace(),
             parsed_options=SimpleNamespace(
                 nominal_users=LOAD_NOMINAL_LEVELS[0], execution_number=1
-            )
+            ),
         )
         spawn_later = MagicMock()
         monkeypatch.setattr(locustfile.gevent, "spawn_later", spawn_later)

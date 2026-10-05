@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 import pytest
 
@@ -82,8 +84,8 @@ class TestMatrixReport:
     def test_isolates_a_factor_only_on_pairs_that_share_the_others(self, frame) -> None:
         report = matrix.build(frame)
 
-        assert "1 -> 2" in report
-        assert "n" in report
+        assert re.search(r"^\s*CPU\s+1 -> 2\s+1\s", report, re.MULTILINE)
+        assert re.search(r"^\s*Cache\s+off -> on\s+1\s", report, re.MULTILINE)
 
     def test_reports_transitions_without_pairs_instead_of_estimating_them(self) -> None:
         rows = [
@@ -93,7 +95,14 @@ class TestMatrixReport:
 
         report = matrix.build(pd.DataFrame(rows))
 
-        assert " 0 " in report
+        for factor, transition in (
+            ("CPU", "1 -> 2"),
+            (r"Memory \(MB\)", "512 -> 1024"),
+            ("Replicas", "1 -> 2"),
+            ("Cache", "off -> on"),
+        ):
+            pattern = rf"^\s*{factor}\s+{transition}\s+0\s+-"
+            assert re.search(pattern, report, re.MULTILINE), factor
 
     def test_counts_executions_and_configurations(self, frame) -> None:
         report = matrix.build(frame)

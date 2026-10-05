@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from loadGenerator import run_workload
-from orchestrator import http, manifests, orchestrator, prometheus
+from orchestrator import http, manifests, orchestrator, prometheus, run_scenario
 from tests.orchestrator.support import (
     NOMINAL,
     arguments,
@@ -93,7 +93,6 @@ class TestOrchestrator:
         assert observed_schedule == schedule
         assert observed_levels == confirmations
         assert terminal_log.read_text(encoding="utf-8") == "docker-managed output\n"
-        assert "--warmup-seconds" not in observed_command
         assert observed_command[1].endswith("run_workload.py")
         monkeypatch.setattr(run_workload.sys, "argv", observed_command[1:])
         parsed = run_workload.parse_arguments()
@@ -423,7 +422,6 @@ class TestOrchestrator:
         assert metadata["load"]["duration_seconds"] == Utils.load_duration_seconds(
             NOMINAL
         )
-        assert "duration" not in metadata["load"]
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
@@ -703,9 +701,10 @@ class TestOrchestrator:
 
         orchestrator.execute_run(item)
 
-        assert "--seed-strategy" not in commands[0]
-        assert commands[0][commands[0].index("--run-directory") + 1] == str(output)
-        assert not any(argument.endswith("-log-directory") for argument in commands[0])
+        assert commands[0][1].endswith("run_scenario.py")
+        monkeypatch.setattr(run_scenario.sys, "argv", commands[0][1:])
+        parsed = run_scenario.parse_arguments()
+        assert (parsed.scenario_id, parsed.run_directory) == ("s_02", output)
 
     def test_accepts_a_server_error_ratio_within_the_threshold(
         self, tmp_path, capsys
