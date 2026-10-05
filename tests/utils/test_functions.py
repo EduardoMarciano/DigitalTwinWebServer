@@ -44,7 +44,9 @@ class TestSharedRuntimeUtilities:
         assert Utils.locust_spawn_rate(768) * LOCUST_SPAWN_DURATION_SECONDS == 768
         assert Utils.parse_experiment_id("experiment_12") == "experiment_12"
 
-    @pytest.mark.parametrize("value", ["run_1", "experiment_0", "experiment_01", "invalid"])
+    @pytest.mark.parametrize(
+        "value", ["run_1", "experiment_0", "experiment_01", "invalid"]
+    )
     def test_rejects_malformed_experiment_ids(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             Utils.parse_experiment_id(value)

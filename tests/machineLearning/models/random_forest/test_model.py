@@ -16,7 +16,7 @@ class TestRandomForestModel:
     def test_trains_and_predicts_all_targets(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = RandomForestModel(n_estimators=10)
 
         model.train(dataset)
@@ -47,7 +47,7 @@ class TestRandomForestModel:
     def test_is_reproducible_with_the_same_seed(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         first = RandomForestModel(n_estimators=10, random_state=312)
         second = RandomForestModel(n_estimators=10, random_state=312)
         first.train(dataset)

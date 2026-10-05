@@ -17,7 +17,7 @@ class TestRidgeModel:
     def test_trains_and_predicts_all_targets(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = RidgeModel(alpha=1.0)
 
         model.train(dataset)
@@ -54,7 +54,7 @@ class TestRidgeModel:
     def test_prediction_rejects_features_in_another_order(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = RidgeModel()
         model.train(dataset)
         reordered = replace(

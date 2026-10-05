@@ -136,7 +136,7 @@ def _read_source_dataset(
     return frame
 
 
-def create_dataset(frame: pd.DataFrame, group: str = "regular") -> SteadyStateDataset:
+def create_dataset(frame: pd.DataFrame, group: str) -> SteadyStateDataset:
     """Build the feature and target matrices of one dataset group.
 
     :param frame: Input pandas DataFrame.

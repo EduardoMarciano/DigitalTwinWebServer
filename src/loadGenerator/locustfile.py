@@ -62,7 +62,9 @@ def configure_author_id_partition(environment, **kwargs) -> None:
     """
     runner = environment.runner
     if exchange.is_worker(runner):
-        AuthorPartition.configure(runner.worker_index, environment.parsed_options.processes)
+        AuthorPartition.configure(
+            runner.worker_index, environment.parsed_options.processes
+        )
 
 
 @events.init.add_listener

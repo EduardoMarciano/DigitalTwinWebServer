@@ -104,9 +104,7 @@ def per_run(frame: pd.DataFrame, indices) -> pd.DataFrame:
     :param indices: Index definitions to aggregate.
     :return: pd.DataFrame produced by the operation.
     """
-    keys = ["run_id", "scenario_id", "dataset_group", *FACTORS]
-    if BAND_COLUMN in frame.columns:
-        keys.insert(3, BAND_COLUMN)
+    keys = ["run_id", "scenario_id", "dataset_group", BAND_COLUMN, *FACTORS]
     columns = [name for name, _, _ in indices]
     return frame.groupby(keys, as_index=False)[columns].median()
 
@@ -279,8 +277,6 @@ def band_summary(bands: list) -> str:
     :param bands: Nominal loads present in the dataset, from the lowest upwards.
     :return: str produced by the operation.
     """
-    if not bands:
-        return ", without a recorded load band"
     if len(bands) == 1:
         return f", all within {band_label(bands[0]).lower()}"
     names = ", ".join(str(int(band)) for band in bands)
@@ -297,10 +293,7 @@ def band_label(nominal_users) -> str:
     :return: str produced by the operation.
     """
     band = int(nominal_users)
-    try:
-        lowest, highest = Utils.load_band(band)
-    except ValueError:
-        return f"Band {band}"
+    lowest, highest = Utils.load_band(band)
     return f"Band {band} ({lowest}-{highest} users)"
 
 
@@ -341,7 +334,7 @@ def build(frame: pd.DataFrame) -> str:
     prepared = with_derived_columns(frame)
     runs = per_run(prepared, INDICES)
     configurations = per_configuration(runs, INDICES)
-    bands = sorted(runs[BAND_COLUMN].unique()) if BAND_COLUMN in runs.columns else []
+    bands = sorted(runs[BAND_COLUMN].unique())
     groups = ", ".join(sorted(frame["dataset_group"].unique()))
     header = (
         "Factor space characterisation of the collected system.\n"

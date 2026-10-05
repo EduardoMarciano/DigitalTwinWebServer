@@ -18,7 +18,7 @@ class TestKNearestNeighboursModel:
     def test_trains_and_predicts_all_targets(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = KNearestNeighboursModel(n_neighbors=3)
 
         model.train(dataset)
@@ -35,7 +35,7 @@ class TestKNearestNeighboursModel:
     def test_averages_the_neighbours_of_a_repeated_configuration(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = KNearestNeighboursModel(n_neighbors=1, weights="uniform")
         model.train(dataset)
 
@@ -48,7 +48,7 @@ class TestKNearestNeighboursModel:
         tmp_path: Path,
         regression_dataset_factory: Callable[[str], SteadyStateDataset],
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = KNearestNeighboursModel()
         model.train(dataset)
         expected = model.predict(dataset.prediction_input())
@@ -72,7 +72,7 @@ class TestKNearestNeighboursModel:
     def test_prediction_rejects_features_in_another_order(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = KNearestNeighboursModel()
         model.train(dataset)
         reordered = replace(
@@ -86,9 +86,7 @@ class TestKNearestNeighboursModel:
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
         with pytest.raises(ValueError, match="n_neighbors"):
-            KNearestNeighboursModel(n_neighbors=50).train(
-                regression_dataset_factory("regular")
-            )
+            KNearestNeighboursModel(n_neighbors=50).train(regression_dataset_factory())
 
     @pytest.mark.parametrize(
         ("arguments", "message"),

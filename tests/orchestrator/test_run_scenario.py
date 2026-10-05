@@ -289,9 +289,7 @@ class TestRunScenario:
         self, tmp_path: Path, document, message
     ) -> None:
         scenario = tmp_path / "scenario.yaml"
-        scenario.write_text(
-            "null" if document is None else yaml.safe_dump(document)
-        )
+        scenario.write_text("null" if document is None else yaml.safe_dump(document))
 
         with pytest.raises(run_scenario.ScenarioError, match=message):
             run_scenario.load_scenario(scenario, "s_01")

@@ -14,7 +14,7 @@ from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
 class PredictionInput:
     identifiers: pd.DataFrame
     features: np.ndarray
-    group: str = "regular"
+    group: str
     feature_names: tuple[str, ...] = tuple(FEATURE_COLUMNS)
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
 

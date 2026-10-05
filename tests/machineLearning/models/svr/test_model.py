@@ -15,7 +15,7 @@ class TestSVRModel:
     def test_trains_and_predicts_all_targets(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = SVRModel(c=2.0, epsilon=0.05)
 
         model.train(dataset)

@@ -24,7 +24,9 @@ class AuthorPartition:
         :param processes: Number of workers walking the authors together.
         """
         if not 0 <= worker_index < processes:
-            raise ValueError(f"Worker index {worker_index} is outside 0..{processes - 1}")
+            raise ValueError(
+                f"Worker index {worker_index} is outside 0..{processes - 1}"
+            )
         cls.offset = worker_index
         cls.stride = processes
         cls.sequence = cycle(

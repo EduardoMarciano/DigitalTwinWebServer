@@ -51,11 +51,8 @@ CPU_FILE = "cpu_usage_seconds_total.json"
 # Raw Prometheus file containing working-set memory samples.
 MEMORY_FILE = "memory_working_set_bytes.json"
 
-# Relative path of the raw Nginx request log within a run directory.
-REQUEST_LOG = Path("nginx") / "requests.jsonl"
-
-# The same log after the orchestrator compresses it when it closes the run.
-COMPRESSED_REQUEST_LOG = REQUEST_LOG.with_suffix(".jsonl.gz")
+# Raw Nginx request log of a run, compressed by the orchestrator when it closes the run.
+REQUEST_LOG = Path("nginx") / "requests.jsonl.gz"
 
 # Prometheus label identifying the Compose replica number.
 REPLICA_LABEL = "container_label_com_docker_compose_container_number"
@@ -403,19 +400,6 @@ def _upstream_seconds(record: dict[str, Any], line: int, path: Path) -> float:
     return seconds
 
 
-def resolve_request_log(run_directory: Path) -> Path:
-    """Return the request log of a run, compressed or not.
-
-    Runs collected before the compression landed keep the plain file, and both
-    forms carry the same JSON Lines.
-
-    :param run_directory: Directory holding one run.
-    :return: Path produced by the operation.
-    """
-    compressed = run_directory / COMPRESSED_REQUEST_LOG
-    return compressed if compressed.is_file() else run_directory / REQUEST_LOG
-
-
 def completions_by_measurement_window(
     path: Path, start: float, end: float
 ) -> dict[int, list[dict[str, float]]]:
@@ -435,11 +419,8 @@ def completions_by_measurement_window(
     completions: defaultdict[int, list[dict[str, float]]] = defaultdict(list)
     request_ids: set[str] = set()
     try:
-        if path.suffix == ".gz":
-            with gzip.open(path, "rt", encoding="utf-8") as stream:
-                lines = stream.read().splitlines()
-        else:
-            lines = path.read_text(encoding="utf-8").splitlines()
+        with gzip.open(path, "rt", encoding="utf-8") as stream:
+            lines = stream.read().splitlines()
     except OSError as error:
         raise DatasetError(f"Unable to read {path}: {error}") from error
 
@@ -665,7 +646,7 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     scenario_path = run_directory / "scenario.yaml"
     cpu_path = run_directory / "prometheus" / CPU_FILE
     memory_path = run_directory / "prometheus" / MEMORY_FILE
-    request_log_path = resolve_request_log(run_directory)
+    request_log_path = run_directory / REQUEST_LOG
     failure_path = run_directory / "failure.json"
     if failure_path.is_file():
         failure = read_json(failure_path)

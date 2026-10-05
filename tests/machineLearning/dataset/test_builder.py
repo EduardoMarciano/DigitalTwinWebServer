@@ -48,6 +48,17 @@ def prometheus_document(
     }
 
 
+def write_request_log(path: Path, lines: list[str]) -> None:
+    """Write a request log the way the orchestrator leaves it, compressed."""
+    with gzip.open(path, "wt", encoding="utf-8") as stream:
+        stream.write("".join(f"{line}\n" for line in lines))
+
+
+def read_request_log(path: Path) -> list[str]:
+    with gzip.open(path, "rt", encoding="utf-8") as stream:
+        return stream.read().splitlines()
+
+
 def scenario_memory_limit(scenario_id: str) -> int:
     return 536870912 + int(scenario_id[2:]) * 1048576
 
@@ -198,9 +209,9 @@ def create_raw_execution(
             )
         )
     ]
-    (nginx_directory / "requests.jsonl").write_text(
-        "".join(f"{json.dumps(request)}\n" for request in requests),
-        encoding="utf-8",
+    write_request_log(
+        nginx_directory / "requests.jsonl.gz",
+        [json.dumps(request) for request in requests],
     )
     return run_id
 
@@ -291,7 +302,7 @@ class TestDatasetBuilder:
             "window_aggregation": "arithmetic_mean_over_complete_timestamps",
         }
         assert manifest["request_aggregation"] == {
-            "source": "nginx/requests.jsonl",
+            "source": "nginx/requests.jsonl.gz",
             "timestamp_semantics": "request_completion",
             "arrival_time_derivation": "timestamp_unix_seconds - request_time_seconds",
             "load_interval": "[started_at, finished_at)",
@@ -690,16 +701,16 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "s_01")
         request_log = next(
             (tmp_path / "data" / "raw" / "experiment_1" / "s_01").glob(
-                "*/nginx/requests.jsonl"
+                "*/nginx/requests.jsonl.gz"
             )
         )
         requests = [
             line
-            for line in request_log.read_text(encoding="utf-8").splitlines()
+            for line in read_request_log(request_log)
             if json.loads(line)["timestamp_unix_seconds"]
             < datetime(2026, 8, 10, 15, 0, 5, tzinfo=timezone.utc).timestamp()
         ]
-        request_log.write_text("\n".join(requests) + "\n", encoding="utf-8")
+        write_request_log(request_log, requests)
 
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
@@ -717,10 +728,10 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "s_01")
         request_log = next(
             (tmp_path / "data" / "raw" / "experiment_1" / "s_01").glob(
-                "*/nginx/requests.jsonl"
+                "*/nginx/requests.jsonl.gz"
             )
         )
-        request_log.write_text("{\n", encoding="utf-8")
+        write_request_log(request_log, ["{"])
 
         with pytest.raises(DatasetError, match="No valid dataset rows"):
             build_dataset("experiment_1", tmp_path)
@@ -732,10 +743,10 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "s_02")
         request_log = next(
             (tmp_path / "data" / "raw" / "experiment_1" / "s_02").glob(
-                "*/nginx/requests.jsonl"
+                "*/nginx/requests.jsonl.gz"
             )
         )
-        request_log.write_text("{\n", encoding="utf-8")
+        write_request_log(request_log, ["{"])
 
         output_directory = build_dataset("experiment_1", tmp_path)
         manifest = json.loads(
@@ -1105,28 +1116,13 @@ class TestDatasetBuilder:
 
 
 class TestCompressedRequestLog:
-    def test_prefers_the_compressed_log_when_both_exist(self, tmp_path) -> None:
-        nginx = tmp_path / "nginx"
-        nginx.mkdir()
-        (nginx / "requests.jsonl").write_text("{}\n", encoding="utf-8")
-        (nginx / "requests.jsonl.gz").write_bytes(b"")
-
-        assert builder.resolve_request_log(tmp_path).name == "requests.jsonl.gz"
-
-    def test_falls_back_to_the_plain_log_of_an_older_run(self, tmp_path) -> None:
-        nginx = tmp_path / "nginx"
-        nginx.mkdir()
-        (nginx / "requests.jsonl").write_text("{}\n", encoding="utf-8")
-
-        assert builder.resolve_request_log(tmp_path).name == "requests.jsonl"
-
-    def test_reads_the_same_records_from_either_form(self, tmp_path) -> None:
+    def test_reads_the_compressed_log(self, tmp_path) -> None:
         record = {
             "request_id": "a" * 32,
             "timestamp": "2026-09-17T00:00:05+00:00",
             "timestamp_unix_seconds": 5.0,
             "http_method": "GET",
-            "route": "/api/health",
+            "route": "/articles",
             "http_status": 200,
             "request_time_seconds": 0.01,
             "request_size_bytes": 128,
@@ -1135,17 +1131,28 @@ class TestCompressedRequestLog:
             "upstream_connect_time_seconds": "0.001",
             "upstream_response_time_seconds": "0.010",
         }
-        plain = tmp_path / "requests.jsonl"
-        plain.write_text(json.dumps(record) + "\n", encoding="utf-8")
         packed = tmp_path / "requests.jsonl.gz"
-        with gzip.open(packed, "wt", encoding="utf-8") as stream:
-            stream.write(json.dumps(record) + "\n")
+        write_request_log(packed, [json.dumps(record)])
 
-        from_plain = builder.completions_by_measurement_window(plain, 0.0, 10.0)
-        from_packed = builder.completions_by_measurement_window(packed, 0.0, 10.0)
+        windows = builder.completions_by_measurement_window(packed, 0.0, 10.0)
 
-        assert from_plain == from_packed
-        assert from_plain
+        assert [entry["duration_ms"] for entry in windows[0]] == [10.0, 10.0]
+
+    def test_rejects_a_run_whose_log_was_never_compressed(self, tmp_path) -> None:
+        create_raw_execution(tmp_path, "regular", "s_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+        )
+        packed = run_directory / "nginx" / "requests.jsonl.gz"
+        (run_directory / "nginx" / "requests.jsonl").write_text(
+            "\n".join(read_request_log(packed)) + "\n", encoding="utf-8"
+        )
+        packed.unlink()
+
+        with pytest.raises(
+            DatasetError, match="Missing required file.*requests.jsonl.gz"
+        ):
+            builder.build_execution_rows(run_directory)
 
     def test_reports_a_corrupt_archive_as_an_unreadable_log(self, tmp_path) -> None:
         packed = tmp_path / "requests.jsonl.gz"
@@ -1181,8 +1188,8 @@ class TestWindowAttribution:
         )
 
     def test_latency_follows_the_window_the_request_started_in(self, tmp_path) -> None:
-        log = tmp_path / "requests.jsonl"
-        log.write_text(self.request_line(12.0, 4.0, 4.0, 1) + "\n", encoding="utf-8")
+        log = tmp_path / "requests.jsonl.gz"
+        write_request_log(log, [self.request_line(12.0, 4.0, 4.0, 1)])
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)
 
@@ -1192,8 +1199,8 @@ class TestWindowAttribution:
     def test_throughput_follows_the_window_the_request_completed_in(
         self, tmp_path
     ) -> None:
-        log = tmp_path / "requests.jsonl"
-        log.write_text(self.request_line(12.0, 4.0, 4.0, 1) + "\n", encoding="utf-8")
+        log = tmp_path / "requests.jsonl.gz"
+        write_request_log(log, [self.request_line(12.0, 4.0, 4.0, 1)])
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)
 
@@ -1203,8 +1210,8 @@ class TestWindowAttribution:
     def test_keeps_a_request_that_starts_inside_and_finishes_after_the_end(
         self, tmp_path
     ) -> None:
-        log = tmp_path / "requests.jsonl"
-        log.write_text(self.request_line(22.0, 3.0, 3.0, 1) + "\n", encoding="utf-8")
+        log = tmp_path / "requests.jsonl.gz"
+        write_request_log(log, [self.request_line(22.0, 3.0, 3.0, 1)])
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)
 
@@ -1216,8 +1223,8 @@ class TestWindowAttribution:
     def test_drops_a_request_that_starts_before_the_measured_interval(
         self, tmp_path
     ) -> None:
-        log = tmp_path / "requests.jsonl"
-        log.write_text(self.request_line(3.0, 5.0, 5.0, 1) + "\n", encoding="utf-8")
+        log = tmp_path / "requests.jsonl.gz"
+        write_request_log(log, [self.request_line(3.0, 5.0, 5.0, 1)])
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)
 

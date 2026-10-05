@@ -18,7 +18,7 @@ class TestDecisionTreeModel:
     def test_trains_and_predicts_all_targets(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DecisionTreeModel(max_depth=4)
 
         model.train(dataset)
@@ -35,7 +35,7 @@ class TestDecisionTreeModel:
     def test_reports_the_shape_of_the_grown_tree(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DecisionTreeModel(max_depth=3)
 
         model.train(dataset)
@@ -48,7 +48,7 @@ class TestDecisionTreeModel:
     def test_pruning_produces_a_smaller_tree(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         full = DecisionTreeModel()
         pruned = DecisionTreeModel(ccp_alpha=0.5)
 
@@ -60,7 +60,7 @@ class TestDecisionTreeModel:
     def test_is_reproducible_with_the_same_seed(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         first = DecisionTreeModel(random_state=312)
         second = DecisionTreeModel(random_state=312)
         first.train(dataset)
@@ -76,7 +76,7 @@ class TestDecisionTreeModel:
         tmp_path: Path,
         regression_dataset_factory: Callable[[str], SteadyStateDataset],
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DecisionTreeModel(max_depth=4)
         model.train(dataset)
         expected = model.predict(dataset.prediction_input())
@@ -98,7 +98,7 @@ class TestDecisionTreeModel:
     def test_prediction_rejects_features_in_another_order(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DecisionTreeModel()
         model.train(dataset)
         reordered = replace(

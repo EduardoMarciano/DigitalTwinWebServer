@@ -187,12 +187,6 @@ class TestMatrixBands:
         lowest, highest = Utils.load_band(MIDDLE)
         assert f"all within band {MIDDLE} ({lowest}-{highest} users)" in report
 
-    def test_survives_a_dataset_without_the_band_column(self, frame) -> None:
-        report = matrix.build(frame.drop(columns=["nominal_users"]))
-
-        assert "without a recorded load band" in report
-        assert report.count("Configuration ranking") == 1
-
 
 class TestExperimentIdArgument:
     @pytest.mark.parametrize("value", ["experiment_0", "experiment12", "exp_12", ""])

@@ -18,7 +18,7 @@ class TestDummyRegressor:
     def test_predicts_the_training_mean_of_every_target(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DummyRegressor()
 
         model.train(dataset)
@@ -31,7 +31,7 @@ class TestDummyRegressor:
     def test_ignores_the_features_it_receives(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DummyRegressor()
         model.train(dataset)
         altered = replace(dataset.prediction_input(), features=dataset.features * 1000)
@@ -43,7 +43,7 @@ class TestDummyRegressor:
     def test_reports_the_constants_it_learned(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DummyRegressor()
 
         model.train(dataset)
@@ -61,7 +61,7 @@ class TestDummyRegressor:
         tmp_path: Path,
         regression_dataset_factory: Callable[[str], SteadyStateDataset],
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = DummyRegressor()
         model.train(dataset)
         expected = model.predict(dataset.prediction_input())

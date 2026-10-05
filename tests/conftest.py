@@ -12,7 +12,7 @@ from machineLearning.dataset import SteadyStateDataset
 
 @pytest.fixture
 def regression_dataset_factory() -> Callable[[str], SteadyStateDataset]:
-    def create(group: str = "regular") -> SteadyStateDataset:
+    def create(group: str = "regular_train") -> SteadyStateDataset:
         sample_count = 12
         base = np.arange(1, sample_count + 1, dtype=float)
         features = np.column_stack(

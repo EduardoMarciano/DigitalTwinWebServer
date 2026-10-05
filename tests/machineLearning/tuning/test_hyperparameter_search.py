@@ -207,4 +207,3 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
     assert manifest["tuning"]["models"] == {}
     assert manifest["model_selection_dataset_group"] is None
     assert not (result / "defaults").exists()
-

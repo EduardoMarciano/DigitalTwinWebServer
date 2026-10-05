@@ -18,7 +18,7 @@ class TestGAMModel:
     def test_trains_and_predicts_all_targets(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = GAMModel(n_splines=5)
 
         model.train(dataset)
@@ -35,7 +35,7 @@ class TestGAMModel:
     def test_fits_one_model_per_target(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = GAMModel(n_splines=5)
 
         model.train(dataset)
@@ -47,7 +47,7 @@ class TestGAMModel:
     def test_extrapolates_beyond_the_observed_range(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = GAMModel(n_splines=5)
         model.train(dataset)
         beyond = replace(dataset.prediction_input(), features=dataset.features * 2.0)
@@ -61,7 +61,7 @@ class TestGAMModel:
         tmp_path: Path,
         regression_dataset_factory: Callable[[str], SteadyStateDataset],
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = GAMModel(n_splines=5)
         model.train(dataset)
         expected = model.predict(dataset.prediction_input())
@@ -81,7 +81,7 @@ class TestGAMModel:
     def test_prediction_rejects_features_in_another_order(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = GAMModel(n_splines=5)
         model.train(dataset)
         reordered = replace(

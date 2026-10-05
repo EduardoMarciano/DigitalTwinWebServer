@@ -16,7 +16,7 @@ class TestXGBoostModel:
     def test_uses_native_multioutput_regression(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         model = XGBoostModel(n_estimators=10, max_depth=3)
 
         model.train(dataset)
@@ -38,7 +38,7 @@ class TestXGBoostModel:
     def test_is_reproducible_with_the_same_seed(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
     ) -> None:
-        dataset = regression_dataset_factory("regular")
+        dataset = regression_dataset_factory()
         first = XGBoostModel(n_estimators=10, random_state=312)
         second = XGBoostModel(n_estimators=10, random_state=312)
         first.train(dataset)

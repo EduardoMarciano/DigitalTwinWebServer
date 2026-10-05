@@ -57,6 +57,7 @@ class Evaluation:
             ),
             features=np.concatenate([part.features for part in parts]),
             targets=np.concatenate([part.targets for part in parts]),
+            group="regular",
         )
 
     def aggregate(

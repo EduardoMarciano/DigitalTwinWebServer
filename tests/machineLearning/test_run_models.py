@@ -5,8 +5,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 from machineLearning import run_models
 from utils import paths
 
@@ -155,4 +153,3 @@ class TestRunModels:
         assert str(tmp_path) in captured.out
         assert "Result tables not generated (IndexError)" in captured.err
         assert "can be rebuilt" in captured.err
-

@@ -12,7 +12,9 @@ from tests.machineLearning.dataset.support import source_frame
 
 class TestPredictionInput:
     def test_rejects_inconsistent_prediction_metadata(self) -> None:
-        prediction_input = create_dataset(source_frame([0, 1])).prediction_input()
+        prediction_input = create_dataset(
+            source_frame([0, 1]), "regular_train"
+        ).prediction_input()
 
         with pytest.raises(ValueError, match="Feature names"):
             replace(prediction_input, feature_names=("cpu",))

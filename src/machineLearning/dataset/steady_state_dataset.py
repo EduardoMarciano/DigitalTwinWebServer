@@ -16,7 +16,7 @@ class SteadyStateDataset:
     identifiers: pd.DataFrame
     features: np.ndarray
     targets: np.ndarray
-    group: str = "regular"
+    group: str
     feature_names: tuple[str, ...] = tuple(FEATURE_COLUMNS)
     target_names: tuple[str, ...] = tuple(TARGET_COLUMNS)
 
