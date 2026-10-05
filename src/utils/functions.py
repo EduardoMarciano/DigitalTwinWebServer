@@ -39,34 +39,6 @@ class Utils:
     """Provide shared utility methods for the project's Python components."""
 
     @staticmethod
-    def positive_float(value: str) -> float:
-        """Parse a finite number greater than zero for a command-line argument.
-
-        :param value: Value received from the caller.
-        :return: float produced by the operation.
-        """
-        try:
-            parsed_value = float(value)
-        except ValueError as error:
-            raise argparse.ArgumentTypeError(
-                "must be a number greater than zero"
-            ) from error
-        if not math.isfinite(parsed_value) or parsed_value <= 0:
-            raise argparse.ArgumentTypeError("must be a number greater than zero")
-        return parsed_value
-
-    @staticmethod
-    def positive_integer(value: str) -> int:
-        """Parse an integer greater than zero for a command-line argument.
-
-        :param value: Value received from the caller.
-        :return: int produced by the operation.
-        """
-        if not value.isdigit() or value.startswith("0"):
-            raise argparse.ArgumentTypeError("must be a positive integer")
-        return int(value)
-
-    @staticmethod
     def duration(value: str) -> str:
         """Validate a positive duration expressed in seconds, minutes, or hours.
 

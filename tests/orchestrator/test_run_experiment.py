@@ -139,16 +139,6 @@ class TestRunExperiment:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
             assert run_experiment.scenario_id(identifier) == identifier
 
-    @pytest.mark.parametrize("value", ["0", "01", "-1", "x"])
-    def test_positive_integer_rejects_invalid_values(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            run_experiment.positive_integer(value)
-
-    @pytest.mark.parametrize("value", ["bad", "0", "nan", "inf"])
-    def test_positive_float_rejects_invalid_values(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            run_experiment.positive_float(value)
-
     @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "s_01", "s_36"])
     def test_scenario_id_accepts_known_values(self, value: str) -> None:
         assert run_experiment.scenario_id(value) == value
@@ -157,11 +147,6 @@ class TestRunExperiment:
     def test_scenario_id_rejects_unknown_values(self, value: str) -> None:
         with pytest.raises(argparse.ArgumentTypeError):
             run_experiment.scenario_id(value)
-
-    @pytest.mark.parametrize("value", ["0s", "01s", "1.5s", "5d", "s"])
-    def test_duration_rejects_invalid_values(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            run_experiment.duration(value)
 
     def test_all_selects_every_scenario_of_the_catalog(self) -> None:
         observed = run_experiment.selected_scenario_ids("all")
@@ -175,7 +160,6 @@ class TestRunExperiment:
         }
 
     def test_duration_and_timestamp_helpers(self) -> None:
-        assert run_experiment.duration("5m") == "5m"
         assert orchestrator.duration_seconds("5m") == 300
         timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
         assert orchestrator.timestamp_text(timestamp).endswith("Z")

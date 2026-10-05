@@ -120,11 +120,6 @@ class TestRunLoadTest:
 
         assert return_code == 7
 
-    @pytest.mark.parametrize("value", ["0", "01", "-1", "one"])
-    def test_positive_integer_rejects_invalid_values(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            run_workload.positive_integer(value)
-
     @pytest.mark.parametrize(
         "argv",
         [

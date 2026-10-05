@@ -41,19 +41,7 @@ from utils.functions import Utils
 
 
 class TestSharedRuntimeUtilities:
-    @pytest.mark.parametrize("value", ["0", "01", "-1", "1.5", "value"])
-    def test_rejects_non_positive_integers(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            Utils.positive_integer(value)
-
-    @pytest.mark.parametrize("value", ["0", "-1", "nan", "inf", "value"])
-    def test_rejects_non_positive_finite_numbers(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            Utils.positive_float(value)
-
     def test_parses_shared_command_line_values(self) -> None:
-        assert Utils.positive_integer("12") == 12
-        assert Utils.positive_float("1.5") == 1.5
         assert Utils.duration("5m") == "5m"
         assert Utils.duration_seconds("5m") == 300
         assert DURATION_SECONDS_BY_SUFFIX == {"s": 1, "m": 60, "h": 3600}

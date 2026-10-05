@@ -24,9 +24,6 @@ from utils.constants import (
 )
 from utils.functions import Utils
 
-positive_integer = Utils.positive_integer
-positive_float = Utils.positive_float
-duration = Utils.duration
 load_duration_seconds = Utils.load_duration_seconds
 
 

@@ -23,7 +23,6 @@ from utils.functions import Utils
 # Directory the run event file is mounted at inside the Locust container.
 CONTAINER_EVENT_LOG_DIRECTORY = "/mnt/locust/events"
 
-positive_integer = Utils.positive_integer
 load_duration_seconds = Utils.load_duration_seconds
 format_number = Utils.format_number
 locust_spawn_rate = Utils.locust_spawn_rate
@@ -53,14 +52,14 @@ def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(description="Run the Locust workload in headless mode.")
     parser.add_argument(
         "--nominal-users",
-        type=positive_integer,
+        type=int,
         choices=LOAD_NOMINAL_LEVELS,
         required=True,
         help="Load band the AR(1) process oscillates around.",
     )
     parser.add_argument(
         "--execution-number",
-        type=positive_integer,
+        type=int,
         choices=REGULAR_EXECUTION_NUMBERS,
         required=True,
         help="Execution number selecting the frozen trajectory.",
