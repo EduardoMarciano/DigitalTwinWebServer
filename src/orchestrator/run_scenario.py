@@ -45,7 +45,7 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage(sys.stderr)
         print(f"{self.prog}: error: {message}", file=sys.stderr)
-        print(f"Example: python3 {self.prog} s_03", file=sys.stderr)
+        print("Example: run-scenario s_03", file=sys.stderr)
         self.exit(2)
 
 

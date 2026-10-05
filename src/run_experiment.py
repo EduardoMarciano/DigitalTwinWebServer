@@ -72,7 +72,7 @@ class ArgumentParser(argparse.ArgumentParser):
         """
         self.print_usage()
         print(f"{self.prog}: error: {message}")
-        print(f"Example: python3 {self.prog} s_01 5m")
+        print("Example: run-experiment s_01")
         self.exit(2)
 
 
