@@ -29,9 +29,17 @@ from utils.constants import LOAD_NOMINAL_LEVELS, REGULAR_EXECUTION_NUMBERS
 # Ordered levels of every configuration factor, as the catalog collects them.
 CPU_LEVELS = (0.5, 1.0, 1.5)
 MEMORY_LEVELS = (536870912, 805306368, 1073741824)
+REPLICA_LEVELS = (1, 2, 3)
 
-# Complete factorial of the collected levels, one configuration per cell.
-CONFIGURATIONS = list(product(CPU_LEVELS, MEMORY_LEVELS, (1, 2), (True, False)))
+# Complete factorial in catalog order, so s_NN names the configuration it names in data/scenarios.
+CONFIGURATIONS = list(product(CPU_LEVELS, MEMORY_LEVELS, REPLICA_LEVELS, (True, False)))
+
+# Factors with three ordered levels, the ones interpolation and extrapolation withhold.
+ORDERED_FACTOR_LEVELS = {
+    "cpu_limit_cores": CPU_LEVELS,
+    "memory_limit_bytes": MEMORY_LEVELS,
+    "replicas": REPLICA_LEVELS,
+}
 
 # Configurations sharing one level of one factor, over the whole factorial.
 CONFIGURATIONS_PER_LEVEL = len(CONFIGURATIONS) // 3
@@ -292,6 +300,8 @@ class TestFactorLevelProtocols:
             "cpu_limit_cores=1.5",
             "memory_limit_bytes=536870912",
             "memory_limit_bytes=1073741824",
+            "replicas=1",
+            "replicas=3",
         ]
 
     def test_interpolation_withholds_the_central_level_of_every_ordered_factor(
@@ -302,6 +312,7 @@ class TestFactorLevelProtocols:
         assert [fold.name for fold in folds] == [
             "cpu_limit_cores=1",
             "memory_limit_bytes=805306368",
+            "replicas=2",
         ]
 
     @pytest.mark.parametrize(
@@ -331,6 +342,8 @@ class TestFactorLevelProtocols:
             (InterpolationEvaluation(), "cpu_limit_cores", {1.0}),
             (ExtrapolationEvaluation(), "memory_limit_bytes", {536870912, 1073741824}),
             (InterpolationEvaluation(), "memory_limit_bytes", {805306368}),
+            (ExtrapolationEvaluation(), "replicas", {1, 3}),
+            (InterpolationEvaluation(), "replicas", {2}),
         ],
     )
     def test_the_withheld_level_never_reaches_training_or_selection(
@@ -353,10 +366,10 @@ class TestFactorLevelProtocols:
     @pytest.mark.parametrize(
         "protocol", [ExtrapolationEvaluation(), InterpolationEvaluation()]
     )
-    def test_factors_with_two_levels_produce_no_fold(self, datasets, protocol) -> None:
+    def test_the_two_level_cache_produces_no_fold(self, datasets, protocol) -> None:
         names = [fold.name for fold in protocol.folds(datasets)]
 
-        assert not [name for name in names if name.startswith(("replicas", "cache"))]
+        assert {name.split("=")[0] for name in names} == set(ORDERED_FACTOR_LEVELS)
 
 
 class TestFold:
@@ -462,7 +475,9 @@ class TestRun:
 
         run_models.run("experiment_1", skip_build=True, tuning_seconds=60)
 
-        assert len(calls) == len(CONFIGURATIONS) + 7
+        extremes = 2 * len(ORDERED_FACTOR_LEVELS)
+        centres = len(ORDERED_FACTOR_LEVELS)
+        assert len(calls) == 1 + len(CONFIGURATIONS) + extremes + centres
         assert {seconds for seconds, _, _ in calls} == {60}
         for _, fitted, selected in calls[1 : len(CONFIGURATIONS) + 1]:
             assert len(fitted) == len(CONFIGURATIONS) - 1

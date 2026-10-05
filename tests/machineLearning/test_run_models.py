@@ -96,6 +96,7 @@ class TestRunModels:
                 (results_directory, experiment_id)
             ),
         )
+        monkeypatch.setattr(run_models, "build_matrix_for", lambda experiment_id: None)
 
         assert run_models.main() == 0
         output = capsys.readouterr().out
@@ -156,6 +157,7 @@ class TestRunModels:
             raise IndexError("boom")
 
         monkeypatch.setattr(run_models, "build_tables", explode)
+        monkeypatch.setattr(run_models, "build_matrix_for", lambda experiment_id: None)
 
         assert run_models.main() == 0
 

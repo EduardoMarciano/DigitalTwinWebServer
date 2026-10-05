@@ -28,6 +28,12 @@ AuthorPartition = author_partition.AuthorPartition
 WebServerUser = web_server_user.WebServerUser
 
 
+@pytest.fixture(autouse=True)
+def _every_user_awake():
+    """Install a level no test user falls outside of, instead of inheriting one."""
+    install_schedule(1000, hold=10**6)
+
+
 class TestPacing:
     def test_configures_the_constant_pacing_the_campaign_uses(
         self, monkeypatch
