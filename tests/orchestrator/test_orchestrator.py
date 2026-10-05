@@ -212,23 +212,38 @@ class TestOrchestrator:
             ],
         ]
 
-    def test_rejects_a_schedule_without_every_worker_confirmation(self) -> None:
+    @staticmethod
+    def one_measured_level(observed_delay: float = 0.1, workers: int | None = None):
+        """Build a warm-up plus one 20 s level, as Locust would report it."""
+        measured_at = 1000.0 + orchestrator.LOAD_WARMUP_SECONDS
         started = {"timestamp_unix": 1000.0}
-        finished = {"timestamp_unix": 1020.0}
+        finished = {"timestamp_unix": measured_at + 20}
         schedule = {
             "hold_seconds": 20,
-            "levels": [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}],
+            "levels": [
+                {"level_index": 0, "timestamp_unix": 1000.0, "users": 800},
+                {"level_index": 1, "timestamp_unix": measured_at, "users": 700},
+            ],
         }
+        if workers is None:
+            workers = orchestrator.LOAD_GENERATOR_PROCESS_COUNT
         confirmations = [
             {
                 "worker": worker,
-                "level_index": 0,
-                "users": 800,
-                "scheduled_at": 1000.0,
-                "observed_at": 1000.1,
+                "level_index": level["level_index"],
+                "users": level["users"],
+                "scheduled_at": level["timestamp_unix"],
+                "observed_at": level["timestamp_unix"] + observed_delay,
             }
-            for worker in range(orchestrator.LOAD_GENERATOR_PROCESS_COUNT - 1)
+            for worker in range(workers)
+            for level in schedule["levels"]
         ]
+        return started, finished, schedule, confirmations
+
+    def test_rejects_a_schedule_without_every_worker_confirmation(self) -> None:
+        started, finished, schedule, confirmations = self.one_measured_level(
+            workers=orchestrator.LOAD_GENERATOR_PROCESS_COUNT - 1
+        )
 
         with pytest.raises(
             orchestrator.ExperimentError, match="Expected confirmations"
@@ -238,28 +253,20 @@ class TestOrchestrator:
             )
 
     def test_rejects_a_worker_confirmation_outside_the_tolerance(self) -> None:
-        started = {"timestamp_unix": 1000.0}
-        finished = {"timestamp_unix": 1020.0}
-        schedule = {
-            "hold_seconds": 20,
-            "levels": [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}],
-        }
-        confirmations = [
-            {
-                "worker": worker,
-                "level_index": 0,
-                "users": 800,
-                "scheduled_at": 1000.0,
-                "observed_at": (
-                    1000.0
-                    + orchestrator.LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS
-                    + 0.1
-                ),
-            }
-            for worker in range(orchestrator.LOAD_GENERATOR_PROCESS_COUNT)
-        ]
+        started, finished, schedule, confirmations = self.one_measured_level(
+            observed_delay=orchestrator.LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS + 0.1
+        )
 
         with pytest.raises(orchestrator.ExperimentError, match="tolerance"):
+            orchestrator.validate_load_schedule(
+                started, finished, schedule, confirmations, 20
+            )
+
+    def test_rejects_a_schedule_without_the_warmup_gap(self) -> None:
+        started, finished, schedule, confirmations = self.one_measured_level()
+        schedule["levels"][1]["timestamp_unix"] = 1000.0 + 20
+
+        with pytest.raises(orchestrator.ExperimentError, match="not anchored"):
             orchestrator.validate_load_schedule(
                 started, finished, schedule, confirmations, 20
             )
@@ -267,22 +274,8 @@ class TestOrchestrator:
     def test_accepts_a_delayed_finish_because_collection_uses_the_canonical_end(
         self,
     ) -> None:
-        started = {"timestamp_unix": 1000.0}
-        finished = {"timestamp_unix": 1025.0}
-        schedule = {
-            "hold_seconds": 20,
-            "levels": [{"level_index": 0, "timestamp_unix": 1000.0, "users": 800}],
-        }
-        confirmations = [
-            {
-                "worker": worker,
-                "level_index": 0,
-                "users": 800,
-                "scheduled_at": 1000.0,
-                "observed_at": 1000.1,
-            }
-            for worker in range(orchestrator.LOAD_GENERATOR_PROCESS_COUNT)
-        ]
+        started, finished, schedule, confirmations = self.one_measured_level()
+        finished["timestamp_unix"] += 5
 
         orchestrator.validate_load_schedule(
             started, finished, schedule, confirmations, 20

@@ -100,7 +100,6 @@ def validate_load_schedule(
     schedule_event: dict[str, Any] | None,
     confirmations: list[dict[str, Any]],
     expected_measured_seconds: int,
-    warmup_seconds: float = 0,
 ) -> None:
     """Reject a run unless every worker confirms the complete absolute schedule."""
     if schedule_event is None:
@@ -111,10 +110,7 @@ def validate_load_schedule(
         raise ExperimentError("Locust emitted an empty or invalid load schedule.")
     if not isinstance(hold_seconds, (int, float)) or hold_seconds <= 0:
         raise ExperimentError("Locust emitted an invalid load hold interval.")
-    warmup_levels = 1 if warmup_seconds else 0
-    expected_level_count = (
-        math.ceil(expected_measured_seconds / hold_seconds) + warmup_levels
-    )
+    expected_level_count = math.ceil(expected_measured_seconds / hold_seconds) + 1
     if len(levels) != expected_level_count:
         raise ExperimentError(
             f"Expected {expected_level_count} scheduled load levels, received {len(levels)}."
@@ -146,9 +142,7 @@ def validate_load_schedule(
         else:
             previous_at = float(levels[expected_index - 1]["timestamp_unix"])
             expected_gap = float(
-                warmup_seconds
-                if expected_index == warmup_levels and warmup_levels
-                else hold_seconds
+                LOAD_WARMUP_SECONDS if expected_index == 1 else hold_seconds
             )
             if abs(scheduled_at - previous_at - expected_gap) > 1e-6:
                 raise ExperimentError(
@@ -558,7 +552,6 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             schedule_event,
             observed_levels,
             measured_seconds,
-            LOAD_WARMUP_SECONDS,
         )
         request_log_path = require_nginx_request_log(output_dir)
         require_acceptable_server_error_ratio(

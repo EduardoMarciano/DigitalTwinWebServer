@@ -126,9 +126,6 @@ class TestMessageWiring:
             ("report_load_level", exchange.collect_load_confirmation),
         ]
 
-    def test_a_runner_that_cannot_register_is_left_alone(self) -> None:
-        exchange.register_messages(None)
-
     def test_confirms_every_deadline_in_order(self, monkeypatch) -> None:
         runner = fake_locust_runners.WorkerRunner()
         runner.worker_index = 1

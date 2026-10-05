@@ -149,10 +149,13 @@ def install_schedule(*levels, hold=10, started=None, warmup_users=0):
 
 
 def configure_author_partition(worker_index: int = 0, processes: int = 1):
-    """Give the partition the slice the init event would hand this process."""
-    author_partition.AuthorPartition.configure(
-        SimpleNamespace(
-            runner=SimpleNamespace(worker_index=worker_index),
-            parsed_options=SimpleNamespace(processes=processes),
-        )
-    )
+    """Give the partition the slice the init event would hand this worker."""
+    author_partition.AuthorPartition.configure(worker_index, processes)
+
+
+def worker_runner(worker_index: int = 0) -> object:
+    """Build a worker runner carrying what the Locust master hands every worker."""
+    runner = fake_locust_runners.WorkerRunner()
+    runner.worker_index = worker_index
+    runner.send_message = MagicMock()
+    return runner

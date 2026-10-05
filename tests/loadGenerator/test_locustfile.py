@@ -17,6 +17,7 @@ from .locust_stubs import (
     fake_locust_runners,
     load_schedule,
     locustfile,
+    worker_runner,
 )
 
 LoadSchedule = load_schedule.LoadSchedule
@@ -175,7 +176,7 @@ class TestScheduleHandover:
     def test_emits_interval_markers_only_from_the_master(self, capsys) -> None:
         nominal = LOAD_NOMINAL_LEVELS[0]
         worker = SimpleNamespace(
-            runner=fake_locust_runners.WorkerRunner(),
+            runner=worker_runner(),
             parsed_options=SimpleNamespace(
                 nominal_users=nominal,
                 execution_number=1,

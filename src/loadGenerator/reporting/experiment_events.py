@@ -33,7 +33,7 @@ def save_load_confirmations() -> None:
     """Record the levels each worker applied, one event per worker."""
     by_worker: dict[int, list[dict]] = {}
     for confirmation in LoadSchedule.active().confirmations:
-        by_worker.setdefault(confirmation.get("worker", 0), []).append(confirmation)
+        by_worker.setdefault(confirmation["worker"], []).append(confirmation)
     for worker, confirmations in sorted(by_worker.items()):
         save_experiment_event(
             "load_levels_applied", worker=worker, confirmations=confirmations

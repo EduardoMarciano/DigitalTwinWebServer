@@ -51,15 +51,18 @@ def register_load_messages(environment, **kwargs) -> None:
 
     :param environment: Runtime environment containing process state.
     """
-    exchange.register_messages(getattr(environment, "runner", None))
+    exchange.register_messages(environment.runner)
 
 
 @events.init.add_listener
 def configure_author_id_partition(environment, **kwargs) -> None:
-    """
+    """Hand each worker its slice; the master creates no user and needs none.
+
     :param environment: Runtime environment containing process state.
     """
-    AuthorPartition.configure(environment)
+    runner = environment.runner
+    if exchange.is_worker(runner):
+        AuthorPartition.configure(runner.worker_index, environment.parsed_options.processes)
 
 
 @events.init.add_listener
@@ -77,12 +80,10 @@ def start_load_run(environment, **kwargs) -> None:
     :param environment: Runtime environment containing process state.
     """
     options = environment.parsed_options
-    runner = getattr(environment, "runner", None)
+    runner = environment.runner
     schedule = LoadSchedule.install(Utils.load_population(options.nominal_users))
     if exchange.is_worker(runner):
-        send_message = getattr(runner, "send_message", None)
-        if send_message is not None:
-            send_message("request_load_schedule")
+        runner.send_message("request_load_schedule")
         return
     started_at = Utils.utc_now()
     entries = LoadSchedule.build_entries(

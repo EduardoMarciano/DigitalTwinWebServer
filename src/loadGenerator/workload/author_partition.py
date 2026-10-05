@@ -1,6 +1,5 @@
 """Slice of the initial authors and of the population this process is responsible for."""
 
-import os
 from itertools import cycle
 from typing import Iterator
 
@@ -17,28 +16,17 @@ class AuthorPartition:
     # Authors this process hands out, built by configure once the slice is known.
     sequence: Iterator[int] | None = None
 
-    @staticmethod
-    def process_count(environment) -> int:
-        """Return the number of active load-generator processes.
-
-        :param environment: Runtime environment containing process state.
-        :return: int produced by the operation.
-        """
-        processes = getattr(environment.parsed_options, "processes", None)
-        if processes is None:
-            return 1
-        if processes < 1:
-            return os.cpu_count() or 1
-        return processes
-
     @classmethod
-    def configure(cls, environment) -> None:
-        """Give this process a slice of the authors no other process touches.
+    def configure(cls, worker_index: int, processes: int) -> None:
+        """Give this worker a slice of the authors no other worker touches.
 
-        :param environment: Runtime environment containing process state.
+        :param worker_index: Index the master assigned this worker.
+        :param processes: Number of workers walking the authors together.
         """
-        cls.offset = max(getattr(environment.runner, "worker_index", 0), 0)
-        cls.stride = cls.process_count(environment)
+        if not 0 <= worker_index < processes:
+            raise ValueError(f"Worker index {worker_index} is outside 0..{processes - 1}")
+        cls.offset = worker_index
+        cls.stride = processes
         cls.sequence = cycle(
             range(1 + cls.offset, INITIAL_AUTHOR_COUNT + 1, cls.stride)
         )
