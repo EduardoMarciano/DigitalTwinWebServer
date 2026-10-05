@@ -34,15 +34,15 @@ LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS = 2.0
 EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
 
 # Accepted syntax and captured parts of versioned scenario identifiers.
-SCENARIO_ID_PATTERN = re.compile(r"^(?P<prefix>s)_(?P<number>[0-9]{2})$")
+SCENARIO_ID_PATTERN = re.compile(r"^s_(?P<number>[0-9]{2})$")
 
 # Dataset group associated with each scenario identifier prefix.
 SCENARIO_GROUPS = {
     "s": "regular",
 }
 
-# Number of versioned scenarios available in each scenario group.
-SCENARIO_GROUP_LIMITS = {"s": 54}
+# Number of versioned scenarios in the catalog.
+SCENARIO_COUNT = 54
 
 # Stem shared by every scenario definition file, inside data/scenarios.
 SCENARIO_FILE_STEM = "scenario"

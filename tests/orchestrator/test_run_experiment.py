@@ -15,6 +15,7 @@ from utils.constants import (
     DEV_REGULAR_EXECUTION_NUMBERS,
     LOAD_NOMINAL_LEVELS,
     REGULAR_SCENARIO_ORDER,
+    SCENARIO_COUNT,
 )
 
 import run_experiment
@@ -154,9 +155,7 @@ class TestRunExperiment:
         assert observed == REGULAR_SCENARIO_ORDER
         assert len(observed) == 54
         assert set(observed) == {
-            f"{group}_{index:02d}"
-            for group, limit in run_experiment.SCENARIO_GROUP_LIMITS.items()
-            for index in range(1, limit + 1)
+            f"s_{index:02d}" for index in range(1, SCENARIO_COUNT + 1)
         }
 
     def test_duration_and_timestamp_helpers(self) -> None:
@@ -246,7 +245,6 @@ class TestRunExperiment:
     def test_checks_the_seed_before_starting_a_campaign(self, monkeypatch) -> None:
         checked = []
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 1})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(
             run_experiment, "verify_seed", lambda root: checked.append(root)
@@ -276,7 +274,6 @@ class TestRunExperiment:
             completed.append(item.scenario_id)
             return Path("data/raw") / item.scenario_id
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 3})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(
@@ -311,7 +308,6 @@ class TestRunExperiment:
             trained.append(experiment_id)
             return 0
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 1})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(
@@ -332,7 +328,6 @@ class TestRunExperiment:
         declined = arguments()
         declined.no_training = True
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 1})
         monkeypatch.setattr(run_experiment, "parse_arguments", lambda: declined)
         monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(
@@ -361,7 +356,6 @@ class TestRunExperiment:
                 raise run_experiment.ExperimentError("expected failure")
             return Path("data/raw") / item.scenario_id
 
-        monkeypatch.setattr(run_experiment, "SCENARIO_GROUP_LIMITS", {"s": 3})
         monkeypatch.setattr(run_experiment, "parse_arguments", arguments)
         monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
         monkeypatch.setattr(

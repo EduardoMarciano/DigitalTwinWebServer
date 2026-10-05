@@ -10,6 +10,7 @@ import pandas as pd
 
 from machineLearning.configuration import TARGET_COLUMNS
 from utils import paths
+from utils.functions import Utils
 
 # Dataset groups included in the comparison table, in reporting order.
 GROUPS = (
@@ -124,7 +125,11 @@ def parse_arguments() -> argparse.Namespace:
     :return: argparse.Namespace produced by the operation.
     """
     parser = argparse.ArgumentParser(description="Build the result tables.")
-    parser.add_argument("experiment_id", help="Experiment ID, such as experiment_12.")
+    parser.add_argument(
+        "experiment_id",
+        type=Utils.parse_experiment_id,
+        help="Experiment ID, such as experiment_12.",
+    )
     return parser.parse_args()
 
 

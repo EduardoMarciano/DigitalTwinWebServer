@@ -383,7 +383,11 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Characterise the experimental factor space of a dataset."
     )
-    parser.add_argument("experiment_id", help="Experiment ID, such as experiment_12.")
+    parser.add_argument(
+        "experiment_id",
+        type=Utils.parse_experiment_id,
+        help="Experiment ID, such as experiment_12.",
+    )
     return parser.parse_args()
 
 

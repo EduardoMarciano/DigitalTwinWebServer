@@ -32,7 +32,7 @@ from utils.constants import (
     PARAGRAPH_SEPARATOR,
     RANDOM_SEED,
     SCENARIO_GROUPS,
-    SCENARIO_GROUP_LIMITS,
+    SCENARIO_COUNT,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
@@ -82,7 +82,7 @@ class TestSharedRuntimeUtilities:
         assert EVENT_LOG_VARIABLE == "DIGITAL_TWIN_EVENT_LOG"
         assert EVENT_LOG_FILE == "events.jsonl"
         assert SCENARIO_GROUPS == {"s": "regular"}
-        assert SCENARIO_GROUP_LIMITS == {"s": 54}
+        assert SCENARIO_COUNT == 54
 
 
 class TestDeterministicIdentifiers:
@@ -236,3 +236,16 @@ class TestLocustPopulation:
             }
 
             assert set(range(Utils.load_population(nominal))) <= indexes
+
+
+class TestScenarioId:
+    @pytest.mark.parametrize("value", ["s_01", "s_27", "s_54"])
+    def test_accepts_every_scenario_of_the_catalog(self, value: str) -> None:
+        assert Utils.scenario_id(value) == value
+
+    @pytest.mark.parametrize(
+        "value", ["s_00", "s_55", "s_99", "r_01", "e_01", "s_1", "s01", "all"]
+    )
+    def test_rejects_identifiers_outside_the_catalog(self, value: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError):
+            Utils.scenario_id(value)

@@ -186,3 +186,15 @@ class TestMain:
 
         assert table.main() == 1
         assert "Table generation failed: missing results" in capsys.readouterr().err
+
+
+class TestExperimentIdArgument:
+    @pytest.mark.parametrize("value", ["experiment_0", "experiment12", "exp_12", ""])
+    def test_rejects_a_malformed_experiment_id(self, monkeypatch, value) -> None:
+        monkeypatch.setattr(table.sys, "argv", ["table.py", value])
+        with pytest.raises(SystemExit):
+            table.parse_arguments()
+
+    def test_parses_a_well_formed_experiment_id(self, monkeypatch) -> None:
+        monkeypatch.setattr(table.sys, "argv", ["table.py", "experiment_12"])
+        assert table.parse_arguments().experiment_id == "experiment_12"

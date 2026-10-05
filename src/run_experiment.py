@@ -20,7 +20,6 @@ from utils.constants import (
     LOAD_WARMUP_SECONDS,
     REGULAR_EXECUTION_NUMBERS,
     REGULAR_SCENARIO_ORDER,
-    SCENARIO_GROUP_LIMITS,
 )
 from utils.functions import Utils
 
@@ -80,19 +79,12 @@ def scenario_id(value: str) -> str:
     """
     if value in SCENARIO_SELECTION_MODES:
         return value
-    parts = value.split("_")
-    if len(parts) == 2:
-        group, index = parts
-        if (
-            group in SCENARIO_GROUP_LIMITS
-            and len(index) == 2
-            and index.isdigit()
-            and 1 <= int(index) <= SCENARIO_GROUP_LIMITS[group]
-        ):
-            return value
-    raise argparse.ArgumentTypeError(
-        "must be all, dev, dev_all, or a known scenario ID such as s_01"
-    )
+    try:
+        return Utils.scenario_id(value)
+    except argparse.ArgumentTypeError:
+        raise argparse.ArgumentTypeError(
+            "must be all, dev, dev_all, or a known scenario ID such as s_01"
+        ) from None
 
 
 def parse_arguments() -> argparse.Namespace:

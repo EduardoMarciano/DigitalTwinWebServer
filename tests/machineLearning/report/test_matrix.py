@@ -183,3 +183,15 @@ class TestMatrixBands:
 
         assert "without a recorded load band" in report
         assert report.count("Configuration ranking") == 1
+
+
+class TestExperimentIdArgument:
+    @pytest.mark.parametrize("value", ["experiment_0", "experiment12", "exp_12", ""])
+    def test_rejects_a_malformed_experiment_id(self, monkeypatch, value) -> None:
+        monkeypatch.setattr(matrix.sys, "argv", ["matrix.py", value])
+        with pytest.raises(SystemExit):
+            matrix.parse_arguments()
+
+    def test_parses_a_well_formed_experiment_id(self, monkeypatch) -> None:
+        monkeypatch.setattr(matrix.sys, "argv", ["matrix.py", "experiment_12"])
+        assert matrix.parse_arguments().experiment_id == "experiment_12"

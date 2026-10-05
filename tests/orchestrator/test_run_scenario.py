@@ -516,3 +516,17 @@ class TestRunScenario:
         )
         monkeypatch.setattr(run_scenario, "run_scenario", lambda *_: None)
         assert run_scenario.main() == 0
+
+
+class TestScenarioArgument:
+    @pytest.mark.parametrize("value", ["s_00", "s_55", "r_01"])
+    def test_rejects_a_scenario_outside_the_catalog_before_starting(
+        self, monkeypatch, value
+    ) -> None:
+        monkeypatch.setattr(run_scenario.sys, "argv", ["run_scenario.py", value])
+        with pytest.raises(SystemExit):
+            run_scenario.parse_arguments()
+
+    def test_parses_a_scenario_of_the_catalog(self, monkeypatch) -> None:
+        monkeypatch.setattr(run_scenario.sys, "argv", ["run_scenario.py", "s_54"])
+        assert run_scenario.parse_arguments().scenario_id == "s_54"

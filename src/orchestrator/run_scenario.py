@@ -56,7 +56,9 @@ def parse_arguments() -> argparse.Namespace:
     parser = ArgumentParser(
         description="Start the web server using a versioned experimental scenario."
     )
-    parser.add_argument("scenario_id", help="Scenario ID, such as s_03.")
+    parser.add_argument(
+        "scenario_id", type=Utils.scenario_id, help="Scenario ID, such as s_03."
+    )
     parser.add_argument(
         "--run-directory",
         type=Path,

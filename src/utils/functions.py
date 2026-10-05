@@ -29,6 +29,8 @@ from utils.constants import (
     MIN_SENTENCES_PER_PARAGRAPH,
     MIN_WORDS_PER_SENTENCE,
     PARAGRAPH_SEPARATOR,
+    SCENARIO_COUNT,
+    SCENARIO_ID_PATTERN,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
@@ -203,6 +205,20 @@ class Utils:
         """
         if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
             raise argparse.ArgumentTypeError("must use the experiment_N format")
+        return value
+
+    @staticmethod
+    def scenario_id(value: str) -> str:
+        """Validate and return the identifier of a scenario in the catalog.
+
+        :param value: Value received from the caller.
+        :return: str produced by the operation.
+        """
+        match = SCENARIO_ID_PATTERN.fullmatch(value)
+        if match is None or not 1 <= int(match.group("number")) <= SCENARIO_COUNT:
+            raise argparse.ArgumentTypeError(
+                f"must be a scenario ID between s_01 and s_{SCENARIO_COUNT:02d}"
+            )
         return value
 
     @staticmethod
