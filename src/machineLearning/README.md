@@ -1,17 +1,17 @@
 # Machine learning
 
-Este diretório contém a criação do dataset e o treino dos modelos.
+This directory contains the dataset creation and the model training.
 
-## Fluxo
+## Flow
 
-O pipeline tem quatro etapas:
+The pipeline has four stages:
 
-1. `dataset/builder.py` constrói o dataset a partir do ID do experimento.
-2. `dataset/loader.py` valida os splits e monta as matrizes de features e alvos.
-3. `run_models.py` treina os modelos a partir do dataset gerado.
-4. `results/` salva parâmetros, previsões e métricas.
+1. `dataset/builder.py` builds the dataset from the experiment ID.
+2. `dataset/loader.py` validates the splits and assembles the feature and target matrices.
+3. `run_models.py` trains the models from the generated dataset.
+4. `results/` saves parameters, predictions and metrics.
 
-## Modelos implementados
+## Implemented models
 
 - `DummyRegressor` (baseline),
 - `KNearestNeighboursModel`,
@@ -23,10 +23,10 @@ O pipeline tem quatro etapas:
 - `RandomForestModel`,
 - `XGBoostModel`.
 
-## Execução
+## Execution
 
 ```bash
-python3 machineLearning/run_models.py experiment_1
+run-models experiment_1
 ```
 
-Executa os protocolos regular, generalização combinatória, interpolação e extrapolação. Use `--tuning-seconds 60` para ajustar os hiperparâmetros.
+Runs the regular, combinatorial generalization, interpolation and extrapolation protocols. Use `--tuning-seconds 60` to tune the hyperparameters, or `--skip-build` to train on the dataset already built.

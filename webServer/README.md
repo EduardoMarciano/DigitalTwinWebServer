@@ -1,34 +1,34 @@
 # WebServer
 
-Este diretório contém a API Spring Boot usada como sistema-alvo. A forma padrão de execução é via Docker Compose.
+This directory contains the Spring Boot API used as the target system. The default way to run it is through Docker Compose.
 
-## Configuração
+## Configuration
 
-Copie `.env.example` para `.env` e substitua as senhas de exemplo:
+Copy `.env.example` to `.env` and replace the example passwords:
 
 ```bash
 cp .env.example .env
 ```
 
-## Executar um cenário
+## Run a scenario
 
-Para executar um cenário, use:
-
-```bash
-python3 run_scenario.py s_01
-```
-
-Exemplos de outros cenários:
+To run a scenario, use:
 
 ```bash
-python3 run_scenario.py s_03
-python3 run_scenario.py s_20
-python3 run_scenario.py s_36
+run-scenario s_01
 ```
 
-## Testes e cobertura
+Examples of other scenarios:
 
-Para executar os testes, use:
+```bash
+run-scenario s_03
+run-scenario s_20
+run-scenario s_36
+```
+
+## Tests and coverage
+
+To run the tests, use:
 ```bash
 mvn test
 ```

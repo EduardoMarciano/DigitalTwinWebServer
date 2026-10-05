@@ -1,19 +1,20 @@
 # DigitalTwinWebServer
 
-Base experimental do TCC **“Análise Comparativa de Técnicas de Aprendizagem de Máquina para Gêmeos Digitais de Servidores Web”**.
+Experimental base for the undergraduate thesis **“Comparative Analysis of Machine Learning Techniques for Digital Twins of Web Servers”**.
 
-## Componentes
+## Components
 
-- `webServer/`: Servidor alvo.
-- `src/loadGenerator/`: Gerador de carga.
-- `src/orchestrator/`: Execução de um experimento e de um cenário.
-- `src/machineLearning/`: Montagem do dataset, treinamento dos modelos e avaliação dos modelos.
-- `src/seed/`: Construção do dump inicial do banco.
-- `data/scenarios/`: 54 cenários.
+- `webServer/`: Target server.
+- `src/loadGenerator/`: Load generator.
+- `src/trajectories/`: Frozen load trajectories.
+- `src/orchestrator/`: Execution of an experiment and of a scenario.
+- `src/machineLearning/`: Dataset assembly, model training and model evaluation.
+- `src/seed/`: Construction of the initial database dump.
+- `data/scenarios/`: 54 scenarios.
 
-## Pré-Requisitos
+## Prerequisites
 
-Docker e Python 3.12.
+Docker and Python 3.12.
 
 ```bash
 python3.12 -m venv .venv
@@ -21,66 +22,66 @@ python3.12 -m venv .venv
 python3 -m pip install -e .
 ```
 
-O `-e .` instala as dependências de `requirements.txt` e registra `src/` no
-ambiente. Sem esse registro os imports entre pacotes falham.
+The `-e .` installs the dependencies from `requirements.txt` and registers `src/` in
+the environment. Without this registration, imports between packages fail.
 
-Ele também publica os comandos do projeto, que funcionam de qualquer diretório:
+It also publishes the project commands, which work from any directory:
 
-| comando | o que faz |
+| command | what it does |
 |---|---|
-| `run-experiment` | executa a campanha e, sem falhas, treina os modelos |
-| `run-scenario` | sobe um cenário isolado |
-| `run-workload` | aplica carga sobre um cenário já no ar |
-| `build-dataset` | agrega as execuções de um experimento |
-| `run-models` | constrói o dataset, treina e avalia |
-| `matrix-report` / `table-report` | reconstroem os relatórios |
-| `build-seed` | reconstrói o dump inicial do banco |
-| `generate-initial-data` / `generate-trajectories` | congelam as entradas |
+| `run-experiment` | runs the campaign and, without failures, trains the models |
+| `run-scenario` | starts a single scenario |
+| `run-workload` | applies load to a scenario that is already up |
+| `build-dataset` | aggregates the runs of an experiment |
+| `run-models` | builds the dataset, trains and evaluates |
+| `matrix-report` / `table-report` | rebuild the reports |
+| `build-seed` | rebuilds the initial database dump |
+| `generate-initial-data` / `generate-trajectories` | freeze the inputs |
 
-## Experimento
+## Experiment
 
-Para executar cenários, carga e coleta de métricas, use:
+To run scenarios, load and metric collection, use:
 
 ```bash
 run-experiment s_01
 ```
 
-Argumento: cenário. Use `dev` para cinco cenários, `dev_all` para os 54 com plano reduzido, ou `all` para todos. Acrescente `--no-validation` para pular a validação nos modos de desenvolvimento.
+Argument: scenario. Use `dev` for five scenarios, `dev_all` for the 54 with a reduced plan, or `all` for all of them. Add `--no-validation` to skip validation in the development modes, or `--no-training` to collect without training at the end.
 
-Dados em `data/raw/<experiment_id>/<cenário>/`, separados por execução e faixa.
+Data in `data/raw/<experiment_id>/<scenario>/`, separated by execution and band.
 
-Quando a campanha termina sem nenhuma execução falha, os modelos são treinados
-automaticamente e o dataset e os resultados aparecem em `data/processed/` e
-`data/results/`. Com qualquer falha o treino é pulado, para não produzir um
-experimento que parece completo sem ser.
+When the campaign finishes without any failed run, the models are trained
+automatically and the dataset and the results appear in `data/processed/` and
+`data/results/`. With any failure, training is skipped, so as not to produce an
+experiment that looks complete without being so.
 
-## Servidor e carga isolados
+## Isolated server and load
 
-Para inspecionar a aplicação sem coletar dados. Execute:
+To inspect the application without collecting data. Run:
 
 ```bash
 cp webServer/.env.example webServer/.env
 run-scenario s_01
 ```
 
-Em outro, com o cenário já no ar, execute:
+In another terminal, with the scenario already up, run:
 
 ```bash
-run-workload 100s --nominal-users 550 --scenario-id s_01 --execution-number 1
+run-workload --nominal-users 563 --execution-number 1
 ```
 
-## Dataset e modelos
+## Dataset and models
 
-Agrega as execuções em patamares de 10 segundos e treina os modelos:
+Aggregates the runs into 10-second levels and trains the models:
 
 ```bash
 run-models experiment_1
 ```
 
-O dataset é construído automaticamente. Para gerar apenas ele, use:
+The dataset is built automatically. To generate only the dataset, use:
 
 ```bash
 build-dataset experiment_1
 ```
 
-Dataset em `data/processed/<experiment_id>/` e resultados em `data/results/<experiment_id>/`.
+Dataset in `data/processed/<experiment_id>/` and results in `data/results/<experiment_id>/`.

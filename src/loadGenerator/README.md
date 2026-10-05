@@ -1,73 +1,69 @@
 # Load Generator
 
-Este diretório contém o Locust usado para gerar carga contra a API sem compartilhar o contêiner ou o ciclo de vida do sistema observado.
+This directory contains the Locust used to generate load against the API without sharing the container or the lifecycle of the observed system.
 
-## Pré-requisito
+## Prerequisite
 
-Inicie primeiro um cenário da API. Esse processo cria a rede Docker compartilhada `digital-twin-experiment`:
-
-```bash
-cd ../webServer
-python3 run_scenario.py s_01
-```
-
-## Executar a carga
-
-Em outro terminal:
+First start an API scenario. This process creates the shared Docker network `digital-twin-experiment`:
 
 ```bash
-cd ../loadGenerator
-python3 run_workload.py 100s --nominal-users 550 --scenario-id s_01 --execution-number 1
+run-scenario s_01
 ```
 
-Os argumentos obrigatórios são:
+## Run the load
 
-1. duração, com sufixo `s`, `m` ou `h`;
-2. `--nominal-users`: faixa em torno da qual o AR(1) varia;
-3. `--scenario-id`: identifica o cenário;
-4. `--execution-number`: escolhe a trajetória fixada da faixa.
+In another terminal:
 
-A carga muda a cada 10 s, após 30 s de aquecimento no nominal.
+```bash
+run-workload --nominal-users 563 --execution-number 1
+```
 
-A taxa de subida não é informada: é sempre `usuários / 4`, de modo que a população completa seja criada em cerca de quatro segundos. O teste roda em modo headless e termina automaticamente.
+The required arguments are:
+
+1. `--nominal-users`: centre of the band the AR(1) varies around;
+2. `--execution-number`: selects the band's frozen trajectory.
+
+The duration is derived from the band. The load changes every 10 s, after a 60 s warm-up at the top of the band.
+
+The spawn rate is not given: it is always `users / 50`, so that the full population is created in 50 s, leaving the last 10 s of the warm-up at full load. The test runs in headless mode and finishes automatically.
 
 ## Workload
 
-Cada usuário assume um autor do dataset inicial restaurado pelo dump e reutiliza os artigos, as tags e os comentários já existentes desse autor. Não há requisições de preparação: nenhum autor, artigo, tag ou associação `article_tags` é criado, alterado ou removido durante a execução.
+Each user takes on an author from the initial dataset restored by the dump and reuses that author's existing articles, tags and comments. There are no setup requests: no author, article, tag or `article_tags` association is created, changed or removed during the run.
 
-A cada ação, sorteia um dos seis comportamentos com 16,67% de chance cada:
+On each action, it draws one of the six behaviours, each with a 16.67% chance:
 
-**1. Navegar por artigos** — lista uma página de artigos e abre um dos retornados.
+**1. Browse articles** — lists a page of articles and opens one of those returned.
 
 - `GET /articles`
 - `GET /articles/{id}`
 
-**2. Pesquisar artigos** — busca por autor do dataset inicial ou por fragmento de título e abre um dos resultados.
+**2. Search articles** — searches by an author from the initial dataset or by a title fragment and opens one of the results.
 
 - `POST /articles/search`
 - `GET /articles/{id}`
 
-**3. Consultar artigos por tag** — usa uma das cinco tags do usuário para escolher a página de `GET /tags`, seleciona uma tag do resultado e busca artigos pelo ID dela.
+**3. Look up articles by tag** — uses one of the user's five tags to choose the page of `GET /tags`, selects a tag from the result and searches articles by its ID.
 
 - `GET /tags`
 - `POST /articles/search`
 
-**4. Ler comentários** — lê os comentários de um dos artigos iniciais associados ao usuário.
+**4. Read comments** — reads the comments of one of the initial articles associated with the user.
 
 - `GET /comments?articleId={id}`
 
-**5. Criar ou deletar comentário** — com 50% de chance cada, publica um comentário do próprio autor em um dos artigos iniciais ou remove um comentário seu.
+**5. Create or delete a comment** — with a 50% chance each, posts a comment by the user's own author on one of the initial articles or removes one of the user's comments.
 
-- `POST /comments` ou `DELETE /comments/{id}`
+- `POST /comments` or `DELETE /comments/{id}`
 
-**6. Alterar comentário próprio** — escolhe um comentário seu e executa uma única ação de manutenção.
+**6. Change an own comment** — chooses one of the user's comments and performs a single maintenance action.
 
-- `PUT /comments` ou `PATCH /comments`
+- `PUT /comments` or `PATCH /comments`
 
-Nos comportamentos 1, 2 e 3, se a página vier vazia a ação termina na primeira chamada. Nos comportamentos 4, 5 e 6, se o usuário não tiver artigo ou comentário disponível a ação termina sem requisição.
+In behaviours 1, 2 and 3, if the page comes back empty the action ends at the first call. In behaviours 4, 5 and 6, if the user has no article or comment available the action ends without a request.
 
-Criação e remoção têm a mesma probabilidade e ficam concentradas no comportamento 5, de modo que a quantidade de comentários permanece estável ao longo da execução. Quando o usuário fica sem comentários próprios, a remoção não produz requisição e apenas a criação ocorre, o que devolve o conjunto ao equilíbrio.
+Creation and removal have the same probability and are concentrated in behaviour 5, so that the number of comments stays stable throughout the run. When the user runs out of own comments, removal produces no request and only creation occurs, which brings the set back to equilibrium.
 
-A paginação de `GET /articles`, `GET /tags` e `POST /articles/search` sorteia `size` entre 10 e 100 a cada requisição. Comentários são o único domínio mutável: apenas `POST`, `PUT`, `PATCH` e `DELETE` de comentário alteram o estado do servidor durante a carga.
+Pagination of `GET /articles`, `GET /tags` and `POST /articles/search` draws `size` between 10 and 100 on each request. Comments are the only mutable domain: only comment `POST`, `PUT`, `PATCH` and `DELETE` change the server state during the load.
 
-O sorteio é por ação, não por requisição HTTP, e cada ação faz de zero a duas chamadas.
+The draw is per action, not per HTTP request, and each action makes zero to two calls.
