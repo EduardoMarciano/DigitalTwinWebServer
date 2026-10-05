@@ -10,7 +10,6 @@ import pytest
 
 from utils.constants import (
     LOCUST_SPAWN_DURATION_SECONDS,
-    DURATION_SECONDS_BY_SUFFIX,
     EVENT_LOG_FILE,
     EVENT_LOG_VARIABLE,
     INITIAL_ARTICLES_PER_AUTHOR,
@@ -41,16 +40,6 @@ from utils.functions import Utils
 
 
 class TestSharedRuntimeUtilities:
-    def test_parses_shared_command_line_values(self) -> None:
-        assert Utils.duration("5m") == "5m"
-        assert Utils.duration_seconds("5m") == 300
-        assert DURATION_SECONDS_BY_SUFFIX == {"s": 1, "m": 60, "h": 3600}
-
-    @pytest.mark.parametrize("value", ["0s", "01m", "5", "5d", "value"])
-    def test_rejects_invalid_durations(self, value: str) -> None:
-        with pytest.raises(argparse.ArgumentTypeError):
-            Utils.duration(value)
-
     def test_formats_numbers_and_experiment_identifiers(self) -> None:
         assert Utils.format_number(2.0) == "2"
         assert Utils.format_number(2.5) == "2.5"

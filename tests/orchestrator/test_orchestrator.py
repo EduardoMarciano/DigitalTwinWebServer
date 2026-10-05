@@ -17,6 +17,7 @@ from tests.orchestrator.support import (
     write_event_log,
     write_request_log,
 )
+from utils.functions import Utils
 
 
 class TestOrchestrator:
@@ -418,7 +419,11 @@ class TestOrchestrator:
 
         assert orchestrator.execute_run(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 11
+        assert metadata["schema_version"] == 12
+        assert metadata["load"]["duration_seconds"] == Utils.load_duration_seconds(
+            NOMINAL
+        )
+        assert "duration" not in metadata["load"]
         assert metadata["experiment_id"] == "experiment_1"
         assert metadata["regular_split"] == "train"
         assert metadata["execution_number"] == 1
@@ -450,7 +455,7 @@ class TestOrchestrator:
             datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
             + timedelta(
                 seconds=orchestrator.LOAD_WARMUP_SECONDS
-                + orchestrator.duration_seconds(item.duration)
+                + Utils.load_duration_seconds(item.nominal_users)
             )
         )
         assert metadata["load"]["finished_at"] == expected_finished_at
@@ -460,7 +465,7 @@ class TestOrchestrator:
                 datetime(2026, 8, 20, 15, 0, tzinfo=timezone.utc)
                 + timedelta(
                     seconds=orchestrator.LOAD_WARMUP_SECONDS
-                    + orchestrator.duration_seconds(item.duration)
+                    + Utils.load_duration_seconds(item.nominal_users)
                 )
             ).timestamp(),
         }

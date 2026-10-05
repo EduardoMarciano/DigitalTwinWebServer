@@ -6,12 +6,6 @@ EVENT_LOG_VARIABLE = "DIGITAL_TWIN_EVENT_LOG"
 # Name of that file inside the locust directory of a run.
 EVENT_LOG_FILE = "events.jsonl"
 
-# Accepted syntax for positive Locust durations with seconds, minutes, or hours.
-DURATION_PATTERN = re.compile(r"^[1-9][0-9]*[smh]$")
-
-# Number of seconds represented by each supported duration suffix.
-DURATION_SECONDS_BY_SUFFIX = {"s": 1, "m": 60, "h": 3600}
-
 # Number of seconds used to spawn the complete Locust user population.
 # The ramp may not outrun the warm-up of the target, and it may not end with it
 # either: a queue formed while the JVM is still interpreted sustains itself for

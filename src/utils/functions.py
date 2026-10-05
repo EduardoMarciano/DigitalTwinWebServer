@@ -8,8 +8,6 @@ from typing import Any
 
 from utils import paths
 from utils.constants import (
-    DURATION_PATTERN,
-    DURATION_SECONDS_BY_SUFFIX,
     EXPERIMENT_ID_PATTERN,
     INITIAL_ARTICLES_PER_AUTHOR,
     INITIAL_AUTHOR_COUNT,
@@ -39,28 +37,6 @@ from utils.constants import (
 
 class Utils:
     """Provide shared utility methods for the project's Python components."""
-
-    @staticmethod
-    def duration(value: str) -> str:
-        """Validate a positive duration expressed in seconds, minutes, or hours.
-
-        :param value: Value received from the caller.
-        :return: str produced by the operation.
-        """
-        if DURATION_PATTERN.fullmatch(value) is None:
-            raise argparse.ArgumentTypeError(
-                "must be a positive value followed by s, m, or h"
-            )
-        return value
-
-    @staticmethod
-    def duration_seconds(value: str) -> int:
-        """Convert a validated duration with an s, m, or h suffix to seconds.
-
-        :param value: Value received from the caller.
-        :return: int produced by the operation.
-        """
-        return int(value[:-1]) * DURATION_SECONDS_BY_SUFFIX[value[-1]]
 
     @staticmethod
     def locust_spawn_rate(users: int) -> float:

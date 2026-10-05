@@ -551,7 +551,7 @@ def required_mapping(
 
 
 def load_levels(
-    load: dict[str, Any], start: float, level_count: int, source: Path
+    load: dict[str, Any], start: float, source: Path
 ) -> list[dict[str, int]]:
     """Map the canonical Locust schedule to the measured load levels.
 
@@ -560,7 +560,6 @@ def load_levels(
 
     :param load: Load metadata recorded by the experiment orchestrator.
     :param start: Unix timestamp of the first measured level.
-    :param level_count: Number of complete measurement windows.
     :param source: Metadata path used in validation errors.
     :return: Planned load level and its transition labels for each window.
     """
@@ -642,11 +641,8 @@ def load_levels(
         raise DatasetError(
             f"load.started_at does not begin at the end of the warm-up in {source}"
         )
-    if level_count >= len(parsed_schedule):
-        raise DatasetError(f"load.schedule does not cover every level in {source}")
-
     levels: list[dict[str, int]] = []
-    for index in range(level_count):
+    for index in range(len(parsed_schedule) - 1):
         _, users = parsed_schedule[index + 1]
         previous_users = parsed_schedule[index][1]
         levels.append(
@@ -734,20 +730,15 @@ def build_execution_rows(run_directory: Path) -> list[dict[str, Any]]:
     recorded_end = datetime.fromisoformat(
         str(load["finished_at"]).replace("Z", "+00:00")
     ).timestamp()
-    if recorded_end <= start:
-        raise DatasetError("Load interval is invalid")
-    recorded_duration = load.get("duration")
-    if not isinstance(recorded_duration, str):
-        raise DatasetError("load.duration must be recorded in metadata")
-    try:
-        requested_duration_seconds = Utils.duration_seconds(
-            Utils.duration(recorded_duration)
+    levels = load_levels(load, start, metadata_path)
+    complete_level_count = len(levels)
+    if complete_level_count != Utils.load_level_count(nominal_users):
+        raise DatasetError(
+            f"load.schedule does not hold the levels of band {nominal_users}"
         )
-    except (argparse.ArgumentTypeError, KeyError, ValueError) as error:
-        raise DatasetError("load.duration is invalid in metadata") from error
-    complete_level_count = requested_duration_seconds // MEASUREMENT_WINDOW_SECONDS
     end = start + complete_level_count * MEASUREMENT_WINDOW_SECONDS
-    levels = load_levels(load, start, complete_level_count, metadata_path)
+    if not math.isclose(recorded_end, end, rel_tol=0, abs_tol=1e-6):
+        raise DatasetError("load.finished_at does not close the last scheduled level")
 
     cpu_limit_value = resources.get("cpu_limit_cores")
     if isinstance(cpu_limit_value, bool):

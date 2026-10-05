@@ -293,7 +293,6 @@ def main() -> int:
                 arguments.scenario_id
             )
             scenario_arguments.nominal_users = nominal_users
-            scenario_arguments.duration = f"{load_duration_seconds(nominal_users)}s"
             try:
                 output_dirs.append(execute_run(scenario_arguments))
             except (ExperimentError, OSError, ValueError) as error:

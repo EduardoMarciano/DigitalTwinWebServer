@@ -158,8 +158,7 @@ class TestRunExperiment:
             f"s_{index:02d}" for index in range(1, SCENARIO_COUNT + 1)
         }
 
-    def test_duration_and_timestamp_helpers(self) -> None:
-        assert orchestrator.duration_seconds("5m") == 300
+    def test_timestamp_helper(self) -> None:
         timestamp = datetime(2026, 8, 11, tzinfo=timezone.utc)
         assert orchestrator.timestamp_text(timestamp).endswith("Z")
 

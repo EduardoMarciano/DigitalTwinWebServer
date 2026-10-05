@@ -18,7 +18,12 @@ from machineLearning.dataset import builder
 from machineLearning.dataset.builder import DatasetError, build_dataset
 from machineLearning.dataset import regular_split
 from machineLearning.dataset.seed import order_dataset_rows, scenario_order
-from utils.constants import REGULAR_EXECUTION_NUMBERS, REGULAR_SCENARIO_ORDER
+from utils.constants import (
+    LOAD_NOMINAL_LEVELS,
+    REGULAR_EXECUTION_NUMBERS,
+    REGULAR_SCENARIO_ORDER,
+)
+from utils.functions import Utils
 
 GROUP_SCENARIOS = {"regular": "s_01"}
 
@@ -47,8 +52,17 @@ def scenario_memory_limit(scenario_id: str) -> int:
     return 536870912 + int(scenario_id[2:]) * 1048576
 
 
+# Smallest band of the catalog, so the fixture applies a real trajectory length.
+NOMINAL = LOAD_NOMINAL_LEVELS[0]
+LEVEL_COUNT = Utils.load_level_count(NOMINAL)
+BAND_TOP = Utils.load_population(NOMINAL)
+
+
 def execution_levels(execution_number: int) -> tuple[int, ...]:
-    return tuple(500 + (execution_number - 1) * 10 + offset for offset in (10, 2, 6))
+    return tuple(
+        30 + (execution_number - 1) * 10 + offset
+        for offset in (10, 2, 6, 4, 8, 1, 3, 5)
+    )
 
 
 def create_raw_execution(
@@ -61,7 +75,7 @@ def create_raw_execution(
     recorded_regular_split: str | None = None,
 ) -> str:
     experiment_id = "experiment_1"
-    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}_band550"
+    run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}_band{NOMINAL}"
     run_directory = (
         repository_directory / "data" / "raw" / experiment_id / scenario_id / run_id
     )
@@ -72,7 +86,11 @@ def create_raw_execution(
 
     start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
     workload_start = start - 60
-    timestamps = [start, start + 1, start + 10, start + 11, start + 20]
+    timestamps = [
+        start + window * 10 + offset
+        for window in range(LEVEL_COUNT)
+        for offset in (0, 1)
+    ]
     cpu_values = [[timestamp, "1"] for timestamp in timestamps]
     memory_values = [
         [timestamp, str(100 + index)] for index, timestamp in enumerate(timestamps)
@@ -89,8 +107,7 @@ def create_raw_execution(
                 "execution_number": execution_number,
                 "regular_split": recorded_regular_split,
                 "load": {
-                    "duration": "30s",
-                    "nominal_users": 550,
+                    "nominal_users": NOMINAL,
                     "hold_seconds": 10,
                     "workload_started_at": datetime.fromtimestamp(
                         workload_start, timezone.utc
@@ -99,14 +116,14 @@ def create_raw_execution(
                         start, timezone.utc
                     ).isoformat(),
                     "finished_at": datetime.fromtimestamp(
-                        start + 30, timezone.utc
+                        start + LEVEL_COUNT * 10, timezone.utc
                     ).isoformat(),
                     "warmup_seconds": 60,
                     "schedule": [
                         {
                             "level_index": 0,
                             "timestamp_unix": workload_start,
-                            "users": 550,
+                            "users": BAND_TOP,
                         }
                     ]
                     + [
@@ -177,7 +194,7 @@ def create_raw_execution(
                 (start + 2, 200, 0.010, 100, 40),
                 (start + 3, 500, 0.030, 300, 80),
                 (start + 14, 200, 0.020, 200, 60),
-                (start + 30, 200, 5.999, 999, 999),
+                (start + LEVEL_COUNT * 10, 200, 5.999, 999, 999),
             )
         )
     ]
@@ -242,8 +259,8 @@ class TestDatasetBuilder:
         assert "transient_policy" not in manifest
         assert manifest["datasets"]["regular_train"] == {
             "dataset_file": "regular_train.csv",
-            "row_count": 3,
-            "included_executions": ["experiment_1_s_01_exec1_band550"],
+            "row_count": LEVEL_COUNT,
+            "included_executions": [f"experiment_1_s_01_exec1_band{NOMINAL}"],
         }
         assert manifest["load_aggregation"] == {
             "source": "metadata.json:load.schedule",
@@ -381,8 +398,8 @@ class TestDatasetBuilder:
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert regular["users"].tolist() == [510, 502, 506]
-        assert regular["nominal_users"].tolist() == [550, 550, 550]
+        assert regular["users"].tolist() == list(execution_levels(1))
+        assert regular["nominal_users"].tolist() == [NOMINAL] * LEVEL_COUNT
         assert "users_t" not in regular.columns
         assert "users_t_plus_1" not in regular.columns
 
@@ -394,9 +411,13 @@ class TestDatasetBuilder:
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert regular["level_index"].tolist() == [1, 2, 3]
-        assert regular["previous_users"].tolist() == [550, 510, 502]
-        assert regular["users_step"].tolist() == [-40, -8, 4]
+        levels = list(execution_levels(1))
+        previous = [BAND_TOP, *levels[:-1]]
+        assert regular["level_index"].tolist() == list(range(1, LEVEL_COUNT + 1))
+        assert regular["previous_users"].tolist() == previous
+        assert regular["users_step"].tolist() == [
+            users - before for users, before in zip(levels, previous)
+        ]
 
     def test_writes_one_row_for_every_measured_level(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
@@ -404,14 +425,14 @@ class TestDatasetBuilder:
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert len(regular) == 3
+        assert len(regular) == LEVEL_COUNT
         assert not regular.duplicated(FEATURE_COLUMNS).any()
         assert regular["level_end"].tolist() == [
             builder.iso_timestamp(
                 datetime.fromisoformat(regular.iloc[index]["level_start"]).timestamp()
                 + 10
             )
-            for index in range(3)
+            for index in range(LEVEL_COUNT)
         ]
 
     def test_duplicate_in_later_group_preserves_existing_dataset(
@@ -503,20 +524,17 @@ class TestDatasetBuilder:
         with pytest.raises(DatasetError, match="does not begin at the end"):
             builder.build_execution_rows(run_directory)
 
-    def test_discards_a_partial_window_after_the_requested_duration(
+    def test_discards_samples_after_the_last_scheduled_level(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
             (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
         )
-        metadata_path = run_directory / "metadata.json"
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata = json.loads(
+            (run_directory / "metadata.json").read_text(encoding="utf-8")
+        )
         finished_at = datetime.fromisoformat(metadata["load"]["finished_at"])
-        metadata["load"]["finished_at"] = (
-            finished_at + timedelta(seconds=5)
-        ).isoformat()
-        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
         for metric_name in (
             builder.CPU_FILE,
             builder.MEMORY_FILE,
@@ -531,8 +549,43 @@ class TestDatasetBuilder:
         output_directory = build_dataset("experiment_1", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
-        assert regular["level_index"].tolist() == [1, 2, 3]
+        assert regular["level_index"].tolist() == list(range(1, LEVEL_COUNT + 1))
         assert regular["cpu_usage_percent_avg"].ne(99900).all()
+
+    def test_rejects_an_end_that_does_not_close_the_last_scheduled_level(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(tmp_path, "regular", "s_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+        )
+        metadata_path = run_directory / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        finished_at = datetime.fromisoformat(metadata["load"]["finished_at"])
+        metadata["load"]["finished_at"] = (
+            finished_at + timedelta(seconds=5)
+        ).isoformat()
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        with pytest.raises(
+            DatasetError, match="does not close the last scheduled level"
+        ):
+            builder.build_execution_rows(run_directory)
+
+    def test_rejects_a_schedule_shorter_than_the_band(self, tmp_path: Path) -> None:
+        create_raw_execution(tmp_path, "regular", "s_01")
+        run_directory = next(
+            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+        )
+        metadata_path = run_directory / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata["load"]["schedule"].pop()
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        with pytest.raises(
+            DatasetError, match=f"does not hold the levels of band {NOMINAL}"
+        ):
+            builder.build_execution_rows(run_directory)
 
     def test_aggregates_responses_by_completion_window(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
@@ -602,7 +655,11 @@ class TestDatasetBuilder:
         )
         prometheus_directory = run_directory / "prometheus"
         start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
-        timestamps = [start, start + 1, start + 10, start + 11, start + 20]
+        timestamps = [
+            start + window * 10 + offset
+            for window in range(LEVEL_COUNT)
+            for offset in (0, 1)
+        ]
 
         cpu_series = []
         for replica, increment in ((1, 1.0), (2, 0.5)):
@@ -701,7 +758,7 @@ class TestDatasetBuilder:
         skipped = manifest["skipped_executions"]
 
         assert len(skipped) == 1
-        assert skipped[0]["run_id"] == "experiment_1_s_02_exec1_band550"
+        assert skipped[0]["run_id"] == f"experiment_1_s_02_exec1_band{NOMINAL}"
         assert "data/raw/experiment_1/s_02/" in skipped[0]["reason"]
         assert str(tmp_path) not in skipped[0]["reason"]
 
@@ -805,14 +862,14 @@ class TestDatasetBuilder:
             workload_start, timezone.utc
         ).isoformat()
         metadata["load"]["schedule"] = [
-            {"level_index": 0, "timestamp_unix": workload_start, "users": 550}
+            {"level_index": 0, "timestamp_unix": workload_start, "users": BAND_TOP}
         ] + [
             {
                 "level_index": index + 1,
                 "timestamp_unix": measured_start + index * 10,
-                "users": 530 + index,
+                "users": BAND_TOP - 1 - index,
             }
-            for index in range(3)
+            for index in range(LEVEL_COUNT)
         ]
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
@@ -835,7 +892,7 @@ class TestDatasetBuilder:
         document = json.loads(metric_path.read_text(encoding="utf-8"))
         document["response"]["data"]["result"][0]["values"] = document["response"][
             "data"
-        ]["result"][0]["values"][:-1]
+        ]["result"][0]["values"][:-2]
         metric_path.write_text(json.dumps(document), encoding="utf-8")
 
         output_directory = build_dataset("experiment_1", tmp_path)
@@ -844,7 +901,7 @@ class TestDatasetBuilder:
         )
 
         assert len(manifest["skipped_executions"]) == 1
-        assert "missing measurement windows [2]" in (
+        assert f"missing measurement windows [{LEVEL_COUNT - 1}]" in (
             manifest["skipped_executions"][0]["reason"]
         )
 

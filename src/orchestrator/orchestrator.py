@@ -35,7 +35,6 @@ from utils.constants import (
 )
 from utils.functions import Utils
 
-duration_seconds = Utils.duration_seconds
 locust_spawn_rate = Utils.locust_spawn_rate
 load_population = Utils.load_population
 utc_now = Utils.utc_now
@@ -542,10 +541,9 @@ def execute_run(arguments: argparse.Namespace) -> Path:
         workload_started_at = datetime.fromtimestamp(
             float(started_event["timestamp_unix"]), timezone.utc
         )
+        measured_seconds = Utils.load_duration_seconds(arguments.nominal_users)
         load_started_at = workload_started_at + timedelta(seconds=LOAD_WARMUP_SECONDS)
-        load_finished_at = load_started_at + timedelta(
-            seconds=duration_seconds(arguments.duration)
-        )
+        load_finished_at = load_started_at + timedelta(seconds=measured_seconds)
         canonical_finished_event = {
             **finished_event,
             "timestamp": timestamp_text(load_finished_at),
@@ -559,7 +557,7 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             finished_event,
             schedule_event,
             observed_levels,
-            duration_seconds(arguments.duration),
+            measured_seconds,
             LOAD_WARMUP_SECONDS,
         )
         request_log_path = require_nginx_request_log(output_dir)

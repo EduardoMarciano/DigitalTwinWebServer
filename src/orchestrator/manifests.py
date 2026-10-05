@@ -61,7 +61,7 @@ def build_run_manifest(
     :return: dict[str, Any] produced by the operation.
     """
     return {
-        "schema_version": 11,
+        "schema_version": 12,
         "experiment_id": arguments.experiment_id,
         "run_id": run_id,
         "scenario_id": arguments.scenario_id,
@@ -85,7 +85,7 @@ def build_run_manifest(
                 arguments.nominal_users, arguments.execution_number
             ),
             "worker_processes": LOAD_GENERATOR_PROCESS_COUNT,
-            "duration": arguments.duration,
+            "duration_seconds": Utils.load_duration_seconds(arguments.nominal_users),
             "request_period_seconds": LOAD_REQUEST_PERIOD_SECONDS,
             "hold_seconds": (schedule_event or {}).get("hold_seconds"),
             "warmup_seconds": LOAD_WARMUP_SECONDS,

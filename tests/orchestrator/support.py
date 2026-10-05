@@ -12,7 +12,6 @@ NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
     return argparse.Namespace(
         scenario_id=scenario_id,
-        duration="200s",
         nominal_users=NOMINAL,
         execution_number=1,
         no_validation=False,
