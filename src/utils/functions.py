@@ -90,7 +90,7 @@ class Utils:
 
     @staticmethod
     def locust_spawn_rate(users: int) -> float:
-        """Calculate the rate that spawns every Locust user in four seconds.
+        """Calculate the rate that spawns every Locust user over the ramp duration.
 
         :param users: Number of concurrent Locust users.
         :return: float produced by the operation.

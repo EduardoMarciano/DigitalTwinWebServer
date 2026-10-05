@@ -115,7 +115,6 @@ class TestOrchestrator:
                 Path("/repository"), arguments("s_01"), locust_directory
             )
 
-        # O terminal do Locust nao e mais um canal de dado: nada e capturado.
         assert "stdout" not in captured
 
     def test_rejects_an_event_file_that_locust_never_wrote(
@@ -397,7 +396,6 @@ class TestOrchestrator:
         raw_log = output / "nginx" / "requests.jsonl"
 
         def write_request_log(*_args) -> Path:
-            # O diretorio so existe depois que a run comeca, como na coleta real.
             raw_log.parent.mkdir(parents=True, exist_ok=True)
             raw_log.write_text('{"http_status": 200}\n', encoding="utf-8")
             return raw_log
@@ -678,7 +676,6 @@ class TestOrchestrator:
         raw_log = output / "nginx" / "requests.jsonl"
 
         def write_request_log(*_args) -> Path:
-            # O diretorio so existe depois que a run comeca, como na coleta real.
             raw_log.parent.mkdir(parents=True, exist_ok=True)
             raw_log.write_text('{"http_status": 200}\n', encoding="utf-8")
             return raw_log

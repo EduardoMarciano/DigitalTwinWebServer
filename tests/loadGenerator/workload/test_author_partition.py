@@ -26,8 +26,6 @@ class TestAuthorPartition:
         configure_author_partition()
 
     def test_configure_restarts_the_sequence_already_partitioned(self) -> None:
-        # O init e o unico reset: se ele numerasse antes de aplicar offset e stride,
-        # os quatro workers se sobreporiam e o working set cairia pela metade.
         configure_author_partition()
         AuthorPartition.next_author_id()
         environment = SimpleNamespace(
@@ -40,8 +38,6 @@ class TestAuthorPartition:
         assert [AuthorPartition.next_author_id() for _ in range(3)] == [3, 7, 11]
 
     def test_an_unconfigured_partition_refuses_to_hand_out_authors(self) -> None:
-        # Sem o init, a fatia seria 1..1000 em todos os workers: o working set
-        # cairia a um quarto e o hit ratio subiria sem nada falhar.
         AuthorPartition.sequence = None
 
         with pytest.raises(RuntimeError):

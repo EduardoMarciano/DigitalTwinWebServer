@@ -6,7 +6,6 @@ from pathlib import Path
 
 from utils.constants import LOAD_NOMINAL_LEVELS
 
-# Banda exercitada pelos testes, tirada do catálogo em vez de fixada.
 NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
 
 

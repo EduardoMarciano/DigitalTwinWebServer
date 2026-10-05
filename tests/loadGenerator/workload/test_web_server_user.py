@@ -47,7 +47,6 @@ class TestPacing:
         assert WebServerUser.wait_time is pacing
 
     def test_pacing_is_only_set_through_apply_request_period(self, monkeypatch) -> None:
-        # Sem atributo de classe, a ausencia da chamada deixaria os usuarios sem ritmo.
         pacing = object()
         monkeypatch.setattr(web_server_user, "constant_pacing", lambda seconds: pacing)
         monkeypatch.setattr(WebServerUser, "wait_time", None, raising=False)
@@ -122,7 +121,6 @@ class TestLoadGating:
         assert build_user(index=10).is_idle() is True
 
     def test_a_parked_user_polls_on_the_action_cadence(self) -> None:
-        # Um poll mais lento que o ritmo faria o usuario acordar patamares depois.
         install_schedule(10)
         web_server_user.gevent.sleep.reset_mock()
 
@@ -143,8 +141,6 @@ class TestLoadGating:
         assert user.client.names() == []
 
     def test_strides_the_indexes_across_the_processes(self, monkeypatch) -> None:
-        # Um worker sozinho numera 0, 1, 2; com quatro processos, o worker 2
-        # recebe 2, 6, 10 -- posicoes da populacao inteira, nao do processo.
         for stride, offset, expected in ((1, 0, [0, 1, 2]), (4, 2, [2, 6, 10])):
             install_schedule(1000)
             configure_author_partition(worker_index=offset, processes=stride)
@@ -157,8 +153,6 @@ class TestLoadGating:
             assert observed == expected
 
     def test_the_whole_population_covers_the_level(self, monkeypatch) -> None:
-        # Quatro processos de 250 usuarios: um patamar de 600 precisa deixar
-        # 600 acordados no total, e nao 250 em cada um.
         awake = 0
         for worker in range(4):
             schedule = install_schedule(600)
@@ -297,7 +291,6 @@ class TestBrowseBehaviour:
         assert user.client.names() == ["GET /articles"]
 
     def test_skips_the_read_when_the_page_holds_no_object(self) -> None:
-        # Um content de escalares faria article["id"] estourar dentro da tarefa.
         user = build_user({"GET /articles": {"body": {"content": [7, 8]}}})
 
         user.browse_articles()
@@ -416,7 +409,6 @@ class TestCommentBehaviour:
         assert user.comments_by_article == {4: [40]}
 
     def test_ignores_a_created_comment_that_is_not_an_object(self) -> None:
-        # Um corpo de outro formato faria comment.get estourar dentro da tarefa.
         user = build_user(
             {"POST /comments": {"body": []}},
             commentable_articles=[4],

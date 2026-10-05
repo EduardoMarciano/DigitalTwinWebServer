@@ -36,7 +36,6 @@ class TestRunScenario:
 
     def test_versioned_scenarios_match_the_experimental_factor_space(self) -> None:
         scenarios_path = Path(__file__).parents[2] / "data" / "scenarios"
-        # Os cenarios ficam direto em data/scenarios; o grupo so nomeia o dataset.
         group_sizes = {"regular": 54}
         scenarios: dict[str, dict[str, tuple[float, int, int, bool]]] = {}
 

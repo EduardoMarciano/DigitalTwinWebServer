@@ -123,7 +123,6 @@ class TestMessageWiring:
         exchange.register_messages(None)
 
     def test_confirms_every_deadline_in_order(self, monkeypatch) -> None:
-        # O greenlet confirma sozinho: um worker ocupado nao atrasa o relato.
         runner = fake_locust_runners.WorkerRunner()
         runner.worker_index = 1
         runner.send_message = MagicMock()

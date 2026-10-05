@@ -108,7 +108,6 @@ class TestEventWiring:
         assert getattr(locustfile.events, hook).listeners == expected
 
     def test_the_trajectory_is_installed_once_per_run(self) -> None:
-        # Sem instalacao nova, a run herdaria niveis e posicoes da anterior.
         nominal = LOAD_NOMINAL_LEVELS[0]
         environment = SimpleNamespace(
             runner=SimpleNamespace(),
@@ -160,7 +159,6 @@ class TestScheduleHandover:
         runner.send_message.assert_called_once_with("request_load_schedule")
 
     def test_the_level_before_the_schedule_is_the_band_top(self) -> None:
-        # O nominal deixaria a borda superior da banda dormindo no aquecimento.
         runner = fake_locust_runners.WorkerRunner()
         runner.send_message = MagicMock()
         nominal = LOAD_NOMINAL_LEVELS[7]

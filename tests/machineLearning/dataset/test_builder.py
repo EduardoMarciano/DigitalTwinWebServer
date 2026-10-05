@@ -1139,7 +1139,6 @@ class TestWindowAttribution:
 
     def test_latency_follows_the_window_the_request_started_in(self, tmp_path) -> None:
         log = tmp_path / "requests.jsonl"
-        # Comeca no patamar 0 (t=8) e termina no patamar 1 (t=12).
         log.write_text(self.request_line(12.0, 4.0, 4.0, 1) + "\n", encoding="utf-8")
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)
@@ -1162,7 +1161,6 @@ class TestWindowAttribution:
         self, tmp_path
     ) -> None:
         log = tmp_path / "requests.jsonl"
-        # Comeca em t=19, dentro; termina em t=22, depois do fim medido.
         log.write_text(self.request_line(22.0, 3.0, 3.0, 1) + "\n", encoding="utf-8")
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)
@@ -1176,7 +1174,6 @@ class TestWindowAttribution:
         self, tmp_path
     ) -> None:
         log = tmp_path / "requests.jsonl"
-        # Comeca em t=-2, no warm-up; termina em t=3, dentro.
         log.write_text(self.request_line(3.0, 5.0, 5.0, 1) + "\n", encoding="utf-8")
 
         windows = builder.completions_by_measurement_window(log, 0.0, 20.0)

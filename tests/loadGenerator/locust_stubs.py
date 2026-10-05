@@ -80,7 +80,7 @@ EVENT_LINE_PREFIX = "Experiment event: "
 
 
 class RecordingClient:
-    """Client duplo que registra as chamadas e devolve respostas roteirizadas."""
+    """Client double that records the calls and returns scripted responses."""
 
     def __init__(self, responses=None) -> None:
         self.calls: list[tuple[str, str, str]] = []

@@ -16,7 +16,6 @@ LoadSchedule = load_schedule.LoadSchedule
 
 class TestLevelInForce:
     def test_holds_the_band_top_until_the_schedule_arrives(self) -> None:
-        # Antes da agenda o nivel correto e o do aquecimento, nao um valor sentinela.
         schedule = LoadSchedule.install(1000)
 
         assert schedule.active_user_count() == 1000
@@ -35,7 +34,6 @@ class TestLevelInForce:
     ) -> None:
         schedule = install_schedule(100, 50, 200, started=1000.0)
 
-        # O ultimo patamar termina em 1020 + 10; a partir dai ninguem dispara.
         for elapsed, expected in ((29, 200), (30, 0), (999, 0)):
             monkeypatch.setattr(
                 load_schedule.time, "monotonic", lambda e=elapsed: 1000.0 + e
@@ -86,9 +84,6 @@ class TestBuiltSchedule:
         ) == LOAD_WARMUP_SECONDS
 
     def test_no_level_reaches_the_users_locust_pads_the_population_with(self) -> None:
-        # O aquecimento usa o topo exato da banda. Trocar por locust_population,
-        # que arredonda para multiplo do numero de workers, acordaria os ate tres
-        # usuarios de preenchimento -- que o plano garante que nunca acordam.
         for nominal in LOAD_NOMINAL_LEVELS:
             created = Utils.locust_population(nominal)
             for execution_number in range(1, LOAD_TRAJECTORIES_PER_BAND + 1):
@@ -107,7 +102,6 @@ class TestBuiltSchedule:
                 )
 
     def test_a_band_outside_the_frozen_plan_is_refused(self) -> None:
-        # Sem carga fixa, um nominal que nao centra banda nenhuma nao tem agenda.
         with pytest.raises(ValueError):
             LoadSchedule.build_entries(0, 1, 1000.0)
 

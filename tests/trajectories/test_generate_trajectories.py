@@ -11,9 +11,8 @@ from trajectories.generate_trajectories import LOAD_TRAJECTORIES_PER_BAND
 from utils.constants import LOAD_NOMINAL_LEVELS
 from utils.functions import Utils
 
-# Banda exercitada pelos testes, tirada do catálogo em vez de fixada.
 NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
-NIVEIS = Utils.load_level_count(NOMINAL)
+LEVEL_COUNT = Utils.load_level_count(NOMINAL)
 
 
 def frozen_document() -> dict:
@@ -97,13 +96,13 @@ class TestBandCandidates:
     def test_keeps_only_seeds_that_visit_every_level_once(self, monkeypatch) -> None:
         monkeypatch.setattr(generate_trajectories, "CANDIDATE_SEEDS", 200)
 
-        candidates = generate_trajectories.band_candidates(NOMINAL, NIVEIS)
+        candidates = generate_trajectories.band_candidates(NOMINAL, LEVEL_COUNT)
 
         assert candidates
         for seed, levels in candidates:
-            assert len(levels) == NIVEIS
+            assert len(levels) == LEVEL_COUNT
             drawn = generate_trajectories.load_trajectory(
-                NOMINAL, seed=seed, level_count=NIVEIS
+                NOMINAL, seed=seed, level_count=LEVEL_COUNT
             )
             assert frozenset(drawn) == levels
 
