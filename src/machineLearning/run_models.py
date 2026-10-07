@@ -73,6 +73,11 @@ def parse_arguments() -> argparse.Namespace:
         help="Train on the dataset already materialized, without rebuilding it.",
     )
     parser.add_argument(
+        "--build-only",
+        action="store_true",
+        help="Build the dataset and stop, without training.",
+    )
+    parser.add_argument(
         "--tuning-seconds",
         type=float,
         default=0.0,
@@ -80,6 +85,21 @@ def parse_arguments() -> argparse.Namespace:
         "Zero trains every model with its defaults.",
     )
     return parser.parse_args()
+
+
+def build_only(experiment_id: str) -> int:
+    """Build the dataset of one experiment without training.
+
+    :param experiment_id: Experiment identifier.
+    :return: int produced by the operation.
+    """
+    try:
+        output_directory = build_dataset(experiment_id)
+    except DatasetError as error:
+        print(f"Dataset build failed: {error}", file=sys.stderr)
+        return 1
+    print(f"Dataset generated: {output_directory}")
+    return 0
 
 
 def require_tuning_seconds(tuning_seconds: float) -> float:
@@ -457,6 +477,8 @@ def main() -> int:
     :return: int produced by the operation.
     """
     arguments = parse_arguments()
+    if arguments.build_only:
+        return build_only(arguments.experiment_id)
     return run_and_report(
         arguments.experiment_id, arguments.skip_build, arguments.tuning_seconds
     )
