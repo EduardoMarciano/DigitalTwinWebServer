@@ -10,7 +10,7 @@ import urllib.request
 from typing import Any
 
 from orchestrator.experiment_error import ExperimentError
-from utils.constants import READINESS_POLL_SECONDS
+from orchestrator.configuration import READINESS_POLL_SECONDS
 
 
 def http_json(url: str, timeout: float = 10) -> dict[str, Any]:

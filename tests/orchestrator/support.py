@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from utils.constants import LOAD_NOMINAL_LEVELS
+from utils.constants import LOAD_NOMINAL_LEVELS, REGULAR_EXECUTION_NUMBERS
 
 NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
 
@@ -17,6 +17,14 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
         no_validation=False,
         no_training=False,
     )
+
+
+def run_arguments(scenario_id: str, execution_number: int) -> argparse.Namespace:
+    item = arguments(scenario_id)
+    item.experiment_id = "experiment_1"
+    item.execution_number = execution_number
+    item.campaign_executions = REGULAR_EXECUTION_NUMBERS
+    return item
 
 
 def write_request_log(directory: Path, entries) -> Path:

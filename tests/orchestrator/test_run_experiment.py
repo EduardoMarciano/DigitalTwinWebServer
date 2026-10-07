@@ -7,15 +7,11 @@ from pathlib import Path
 import pytest
 
 from machineLearning.dataset import regular_roles
-from orchestrator import http
+from orchestrator.services import http
 from tests.orchestrator.support import arguments
 from utils import paths
-from utils.constants import (
-    DEV_REGULAR_EXECUTION_NUMBERS,
-    LOAD_NOMINAL_LEVELS,
-    REGULAR_SCENARIO_ORDER,
-    SCENARIO_COUNT,
-)
+from utils.constants import LOAD_NOMINAL_LEVELS, REGULAR_SCENARIO_ORDER, SCENARIO_COUNT
+from run_experiment import DEV_REGULAR_EXECUTION_NUMBERS
 
 import run_experiment
 
@@ -215,6 +211,28 @@ class TestRunExperiment:
         assert executed == expected
         assert executed[: 8 * bands] == [REGULAR_SCENARIO_ORDER[0]] * 8 * bands
         assert waits == []
+
+    def test_every_run_carries_the_executions_of_its_campaign(
+        self, monkeypatch
+    ) -> None:
+        campaigns = set()
+        monkeypatch.setattr(run_experiment, "parse_arguments", lambda: arguments("dev"))
+        monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
+        monkeypatch.setattr(
+            run_experiment, "next_experiment_id", lambda root: "experiment_1"
+        )
+
+        def execute(item):
+            campaigns.add(item.campaign_executions)
+            return Path("data/raw") / item.scenario_id
+
+        monkeypatch.setattr(run_experiment, "execute_run", execute)
+        monkeypatch.setattr(
+            run_experiment.run_models, "run_and_report", lambda experiment_id: 0
+        )
+
+        assert run_experiment.main() == 0
+        assert campaigns == {DEV_REGULAR_EXECUTION_NUMBERS}
 
     def test_refuses_to_start_a_campaign_on_a_stale_seed(
         self, monkeypatch, capsys

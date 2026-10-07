@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import prometheus
+from orchestrator.services import prometheus
 
 
 class TestPrometheus:

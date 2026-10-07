@@ -8,18 +8,17 @@ from pathlib import Path
 from typing import Any
 
 from machineLearning.dataset import regular_split
-from orchestrator.prometheus import (
+from orchestrator.services.prometheus import (
     PROMETHEUS_STEP_SECONDS,
     PROMETHEUS_URL,
     SUPPORTING_CONTAINERS_SELECTOR,
 )
 from utils.constants import (
     LOAD_GENERATOR_PROCESS_COUNT,
-    LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS,
     LOAD_REQUEST_PERIOD_SECONDS,
     LOAD_WARMUP_SECONDS,
-    REGULAR_EXECUTION_NUMBERS,
 )
+from orchestrator.configuration import LOAD_LEVEL_CONFIRMATION_TOLERANCE_SECONDS
 from utils.functions import Utils
 
 locust_spawn_rate = Utils.locust_spawn_rate
@@ -69,7 +68,7 @@ def build_run_manifest(
         "regular_split": regular_split(
             arguments.scenario_id,
             arguments.execution_number,
-            getattr(arguments, "campaign_executions", REGULAR_EXECUTION_NUMBERS),
+            arguments.campaign_executions,
         ),
         "seed_strategy": "seed-sql",
         "orchestrator_started_at": timestamp_text(orchestrator_started_at),

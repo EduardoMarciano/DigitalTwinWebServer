@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from orchestrator import http
+from orchestrator.services import http
 
 
 class TestHttp:

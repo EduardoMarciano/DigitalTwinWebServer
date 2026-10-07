@@ -14,7 +14,6 @@ from orchestrator.orchestrator import ExperimentError, execute_run
 from seed.generate_seed_sql import SeedError, verify_seed
 from utils import paths
 from utils.constants import (
-    DEV_REGULAR_EXECUTION_NUMBERS,
     LOAD_DRAIN_SECONDS,
     LOAD_NOMINAL_LEVELS,
     LOAD_WARMUP_SECONDS,
@@ -25,6 +24,9 @@ from utils.functions import Utils
 
 load_duration_seconds = Utils.load_duration_seconds
 
+
+# Representative regular executions retained by the reduced development plan.
+DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)
 
 # Scenarios covered by the reduced development selection.
 DEV_SCENARIO_IDS = ("s_01", "s_02", "s_28", "s_31", "s_32")

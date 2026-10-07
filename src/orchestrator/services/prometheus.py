@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrator.experiment_error import ExperimentError
-from orchestrator.http import http_json
+from orchestrator.services.http import http_json
 from utils.functions import Utils
 
 write_json = Utils.write_json

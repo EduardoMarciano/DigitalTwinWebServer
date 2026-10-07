@@ -10,10 +10,13 @@ from unittest.mock import MagicMock
 import pytest
 
 from loadGenerator import run_workload
-from orchestrator import http, manifests, orchestrator, prometheus, run_scenario
+from orchestrator import orchestrator, run_scenario
+from orchestrator.reporting import manifests
+from orchestrator.services import http, prometheus
 from tests.orchestrator.support import (
     NOMINAL,
     arguments,
+    run_arguments,
     write_event_log,
     write_request_log,
 )
@@ -405,9 +408,7 @@ class TestOrchestrator:
             orchestrator, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
-        item = arguments("s_01")
-        item.experiment_id = "experiment_1"
-        item.execution_number = 1
+        item = run_arguments("s_01", 1)
 
         assert orchestrator.execute_run(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
@@ -498,9 +499,7 @@ class TestOrchestrator:
             fail_readiness,
         )
         monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
-        item = arguments("s_04")
-        item.experiment_id = "experiment_1"
-        item.execution_number = 2
+        item = run_arguments("s_04", 2)
 
         with pytest.raises(
             orchestrator.ExperimentError,
@@ -545,9 +544,7 @@ class TestOrchestrator:
             )
             or ({}, {}),
         )
-        item = arguments("s_02")
-        item.experiment_id = "experiment_1"
-        item.execution_number = 1
+        item = run_arguments("s_02", 1)
 
         with pytest.raises(orchestrator.ExperimentError, match="did not confirm"):
             orchestrator.execute_run(item)
@@ -595,9 +592,7 @@ class TestOrchestrator:
             or ({}, {}),
         )
 
-        item = arguments("s_02")
-        item.experiment_id = "experiment_1"
-        item.execution_number = 1
+        item = run_arguments("s_02", 1)
 
         with pytest.raises(orchestrator.ExperimentError, match="load schedule"):
             orchestrator.execute_run(item)
@@ -626,9 +621,7 @@ class TestOrchestrator:
 
         monkeypatch.setattr(orchestrator, "wait_until_ready", interrupt)
         monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
-        item = arguments("s_04")
-        item.experiment_id = "experiment_1"
-        item.execution_number = 2
+        item = run_arguments("s_04", 2)
 
         with pytest.raises(KeyboardInterrupt):
             orchestrator.execute_run(item)
@@ -688,9 +681,7 @@ class TestOrchestrator:
             orchestrator, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
-        item = arguments("s_02")
-        item.experiment_id = "experiment_1"
-        item.execution_number = 1
+        item = run_arguments("s_02", 1)
 
         orchestrator.execute_run(item)
 

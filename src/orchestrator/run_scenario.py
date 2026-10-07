@@ -14,14 +14,13 @@ from typing import Any
 import yaml
 
 from utils import paths
-from utils.constants import (
-    CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES,
-    CACHE_REGION_ENTRY_MULTIPLIERS,
-    CACHE_UPDATE_TIMESTAMPS_ENTRIES,
-    INITIAL_AUTHOR_COUNT,
-    SCENARIO_FILE_STEM,
-    SCENARIO_ID_PATTERN,
+from orchestrator.cache_sizing import (
+    cache_entries_for_memory,
+    cache_environment_variable,
 )
+from orchestrator.scenario_error import ScenarioError
+from utils.constants import SCENARIO_ID_PATTERN
+from orchestrator.configuration import SCENARIO_FILE_STEM
 from utils.functions import Utils
 
 format_cpu_limit = Utils.format_number
@@ -31,10 +30,6 @@ REQUEST_LOG_DIRECTORY_NAME = "nginx"
 APPLICATION_LOG_DIRECTORY_NAME = "application"
 PROMETHEUS_LOG_DIRECTORY_NAME = "prometheus"
 CADVISOR_LOG_DIRECTORY_NAME = "cadvisor"
-
-
-class ScenarioError(ValueError):
-    pass
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -175,46 +170,6 @@ def format_memory_limit(memory_limit: int) -> str:
         readable_value = format(memory_limit / bytes_per_mb, "g")
         readable_unit = "MB"
     return f"{readable_value} {readable_unit} ({memory_limit} bytes)"
-
-
-def cache_entries_for_memory(memory_limit: int) -> dict[str, int]:
-    """Return the entry capacity of every cache region for a memory limit.
-
-    :param memory_limit: Memory limit in bytes.
-    :return: dict[str, int] produced by the operation.
-    """
-    try:
-        base_entries = CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES[memory_limit]
-    except KeyError as error:
-        supported_limits = ", ".join(
-            str(limit) for limit in CACHE_BASE_ENTRIES_BY_MEMORY_LIMIT_BYTES
-        )
-        raise ScenarioError(
-            "Unsupported memory_limit_bytes for cache sizing: "
-            f"{memory_limit}. Expected one of: {supported_limits}."
-        ) from error
-
-    entries = {
-        "default-update-timestamps-region": CACHE_UPDATE_TIMESTAMPS_ENTRIES,
-    }
-    entries.update(
-        {
-            region: base_entries * multiplier
-            for region, multiplier in CACHE_REGION_ENTRY_MULTIPLIERS.items()
-        }
-    )
-    entries["author"] = max(entries["author"], INITIAL_AUTHOR_COUNT)
-    return entries
-
-
-def cache_environment_variable(region: str) -> str:
-    """Return the Compose environment variable used by a cache region.
-
-    :param region: Cache region name.
-    :return: str produced by the operation.
-    """
-    normalized_region = region.upper().replace("-", "_")
-    return f"SCENARIO_CACHE_{normalized_region}_ENTRIES"
 
 
 def store_container_logs(
