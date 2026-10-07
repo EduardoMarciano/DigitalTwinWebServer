@@ -33,8 +33,7 @@ of running the `.py` files by path:
 | `run-experiment` | runs the campaign and, without failures, trains the models |
 | `run-scenario` | starts a single scenario |
 | `run-workload` | applies load to a scenario that is already up |
-| `build-dataset` | aggregates the runs of an experiment |
-| `run-models` | builds the dataset, trains and evaluates |
+| `run-models` | builds the dataset, trains and evaluates; `--build-only` stops after the dataset |
 | `matrix-report` / `table-report` | rebuild the reports |
 | `build-seed` | rebuilds the initial database dump |
 | `generate-initial-data` / `generate-trajectories` | freeze the inputs |
@@ -82,7 +81,7 @@ run-models experiment_1
 The dataset is built automatically. To generate only the dataset, use:
 
 ```bash
-build-dataset experiment_1
+run-models experiment_1 --build-only
 ```
 
 Dataset in `data/processed/<experiment_id>/` and results in `data/results/<experiment_id>/`.
