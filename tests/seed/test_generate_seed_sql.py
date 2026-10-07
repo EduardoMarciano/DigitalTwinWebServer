@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from utils.constants import MARIADB_IMAGE, SEED_LOCK_FILE, SEED_SQL_FILE
+from seed.configuration import MARIADB_IMAGE, SEED_LOCK_FILE, SEED_SQL_FILE
 from seed import generate_seed_sql
 from utils import paths
 from seed.generate_seed_sql import SeedError

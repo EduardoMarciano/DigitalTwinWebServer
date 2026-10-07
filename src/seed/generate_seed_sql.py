@@ -11,11 +11,7 @@ import sys
 from pathlib import Path
 
 from utils import paths
-from utils.constants import (
-    MARIADB_IMAGE,
-    SEED_LOCK_FILE,
-    SEED_SQL_FILE,
-)
+from seed.configuration import MARIADB_IMAGE, SEED_LOCK_FILE, SEED_SQL_FILE
 
 # Repository root used to locate the changelogs, the CSV files and the dump.
 REPOSITORY_DIRECTORY = paths.repository_root()

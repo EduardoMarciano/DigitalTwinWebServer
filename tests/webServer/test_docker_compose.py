@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from utils.constants import MARIADB_IMAGE
+from seed.configuration import MARIADB_IMAGE
 
 # Directory holding every Compose file taking part in an experiment or a build.
 COMPOSE_DIRECTORY = Path(__file__).parents[2] / "webServer"

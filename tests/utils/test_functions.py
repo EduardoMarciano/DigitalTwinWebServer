@@ -28,11 +28,11 @@ from utils.constants import (
     RANDOM_SEED,
     REGULAR_SCENARIO_ORDER,
     SCENARIO_COUNT,
-    SCENARIO_FILE_STEM,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
+from orchestrator.configuration import SCENARIO_FILE_STEM
 from utils import paths
 from utils.functions import Utils
 

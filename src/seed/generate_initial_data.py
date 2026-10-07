@@ -12,10 +12,9 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
-    MAX_TAGS_PER_ARTICLE,
-    MIN_TAGS_PER_ARTICLE,
     RANDOM_SEED,
 )
+from seed.configuration import MAX_TAGS_PER_ARTICLE, MIN_TAGS_PER_ARTICLE
 from utils.functions import Utils
 
 # Repository root used to locate the generated seed-data output directory.

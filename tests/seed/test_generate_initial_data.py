@@ -7,12 +7,11 @@ from utils.constants import (
     INITIAL_AUTHOR_COUNT,
     INITIAL_COMMENTS_PER_ARTICLE,
     INITIAL_TAG_COUNT,
-    MAX_TAGS_PER_ARTICLE,
-    MIN_TAGS_PER_ARTICLE,
     TAG_NAME_FRAGMENTS,
     TAGS_PER_USER,
     TITLE_FRAGMENTS,
 )
+from seed.configuration import MAX_TAGS_PER_ARTICLE, MIN_TAGS_PER_ARTICLE
 from utils.functions import Utils
 from seed import generate_initial_data
 from utils import paths
