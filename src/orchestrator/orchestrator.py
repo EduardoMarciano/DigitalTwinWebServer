@@ -222,7 +222,8 @@ def run_load_generator(
     event_log_path = event_log_directory / EVENT_LOG_FILE
     command = [
         sys.executable,
-        str(paths.load_generator_dir(root=repository_dir) / "run_workload.py"),
+        "-m",
+        "loadGenerator.run_workload",
         "--nominal-users",
         str(arguments.nominal_users),
         "--execution-number",
@@ -491,7 +492,8 @@ def execute_run(arguments: argparse.Namespace) -> Path:
     locust_terminal_log = output_dir / "locust" / "terminal.log"
     scenario_command = [
         sys.executable,
-        str(paths.orchestrator_dir(root=repository_dir) / "run_scenario.py"),
+        "-m",
+        "orchestrator.run_scenario",
         arguments.scenario_id,
         "--run-directory",
         str(output_dir),

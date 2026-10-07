@@ -92,12 +92,3 @@ def load_generator_dir(root: Path | None = None) -> Path:
     :return: Path produced by the operation.
     """
     return source_dir(root) / "loadGenerator"
-
-
-def orchestrator_dir(root: Path | None = None) -> Path:
-    """Return the directory holding the experiment entry points.
-
-    :param root: Repository root replacing the resolved one.
-    :return: Path produced by the operation.
-    """
-    return source_dir(root) / "orchestrator"

@@ -4,6 +4,7 @@ import argparse
 import json
 import gzip
 from datetime import datetime, timedelta, timezone
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -96,13 +97,23 @@ class TestOrchestrator:
         assert observed_schedule == schedule
         assert observed_levels == confirmations
         assert terminal_log.read_text(encoding="utf-8") == "docker-managed output\n"
-        assert observed_command[1].endswith("run_workload.py")
-        monkeypatch.setattr(run_workload.sys, "argv", observed_command[1:])
+        assert observed_command[1:3] == ["-m", "loadGenerator.run_workload"]
+        monkeypatch.setattr(
+            run_workload.sys, "argv", ["run_workload"] + observed_command[3:]
+        )
         parsed = run_workload.parse_arguments()
         assert (parsed.nominal_users, parsed.execution_number) == (NOMINAL, 1)
         assert observed_environment[orchestrator.EVENT_LOG_VARIABLE] == str(
             locust_directory / "events.jsonl"
         )
+        monkeypatch.undo()
+        started = subprocess.run(
+            observed_command[:3] + ["--help"],
+            cwd=Path(__file__).parents[2],
+            capture_output=True,
+            text=True,
+        )
+        assert started.returncode == 0, started.stderr
 
     def test_does_not_read_the_generator_output(
         self, tmp_path: Path, monkeypatch
@@ -685,10 +696,20 @@ class TestOrchestrator:
 
         orchestrator.execute_run(item)
 
-        assert commands[0][1].endswith("run_scenario.py")
-        monkeypatch.setattr(run_scenario.sys, "argv", commands[0][1:])
+        assert commands[0][1:3] == ["-m", "orchestrator.run_scenario"]
+        monkeypatch.setattr(
+            run_scenario.sys, "argv", ["run_scenario"] + commands[0][3:]
+        )
         parsed = run_scenario.parse_arguments()
         assert (parsed.scenario_id, parsed.run_directory) == ("s_02", output)
+        monkeypatch.undo()
+        started = subprocess.run(
+            commands[0][:3] + ["--help"],
+            cwd=Path(__file__).parents[2],
+            capture_output=True,
+            text=True,
+        )
+        assert started.returncode == 0, started.stderr
 
     def test_accepts_a_server_error_ratio_within_the_threshold(
         self, tmp_path, capsys

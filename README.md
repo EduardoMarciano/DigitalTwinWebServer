@@ -25,7 +25,8 @@ python3 -m pip install -e .
 The `-e .` installs the dependencies from `requirements.txt` and registers `src/` in
 the environment. Without this registration, imports between packages fail.
 
-It also publishes the project commands, which work from any directory:
+It also publishes the project commands, which work from any directory. Use them instead
+of running the `.py` files by path:
 
 | command | what it does |
 |---|---|
