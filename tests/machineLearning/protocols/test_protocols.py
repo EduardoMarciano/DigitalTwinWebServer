@@ -10,7 +10,7 @@ import pytest
 from machineLearning import run_models
 from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
 from machineLearning.dataset import DatasetError, SteadyStateDataset, create_dataset
-from machineLearning.dataset.split_protocol import (
+from machineLearning.dataset.execution_roles import (
     held_out_validation_execution,
     regular_roles,
     regular_split,
@@ -506,6 +506,39 @@ class TestRun:
         assert not (
             tmp_path / "combinatorial_generalization" / "partitions.csv"
         ).exists()
+
+    def test_a_single_fold_keeps_the_layout_of_its_protocol(
+        self, datasets, monkeypatch, tmp_path
+    ) -> None:
+        record_training(monkeypatch, datasets, tmp_path)
+        protocol = InterpolationEvaluation()
+        (fold,) = protocol.folds(datasets)[:1]
+        directory = tmp_path / protocol.name
+
+        run_models.execute_protocol(
+            "experiment_1", "test_run", protocol, [fold], directory, 0.0, True, 1, 1
+        )
+
+        assert (directory / fold.name / "partitions.csv").is_file()
+        assert (directory / "fold_metrics.json").is_file()
+        summary = json.loads((directory / "summary.json").read_text())
+        assert {record["fold_count"] for record in summary["results"]} == {1}
+
+    def test_counts_folds_and_trainings_over_the_whole_run(
+        self, datasets, monkeypatch, tmp_path, capsys
+    ) -> None:
+        record_training(monkeypatch, datasets, tmp_path)
+        total = 1 + len(CONFIGURATIONS) + 3 * len(ORDERED_FACTOR_LEVELS)
+
+        run_models.run("experiment_1", skip_build=True, tuning_seconds=0)
+
+        lines = capsys.readouterr().out.splitlines()
+        folds = [line for line in lines if line.startswith("Fold ")]
+        trainings = [line for line in lines if line.endswith("Training dummy...")]
+        assert folds[0] == "Fold 1/%d: regular regular" % total
+        assert folds[-1].startswith(f"Fold {total}/{total}: extrapolation ")
+        assert trainings[0] == f"[1/{total}] Training dummy..."
+        assert trainings[-1] == f"[{total}/{total}] Training dummy..."
 
     def test_archives_every_fold_without_serializing_its_estimator(
         self, datasets, monkeypatch, tmp_path

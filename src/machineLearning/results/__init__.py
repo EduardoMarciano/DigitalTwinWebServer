@@ -1,7 +1,7 @@
 """Metrics, prediction files, and experiment summaries written to disk."""
 
 from machineLearning.results.metrics import target_metrics
-from machineLearning.results.writer import (
+from machineLearning.results.reporting.writer import (
     create_results_directory,
     save_experiment_summary,
     save_results,

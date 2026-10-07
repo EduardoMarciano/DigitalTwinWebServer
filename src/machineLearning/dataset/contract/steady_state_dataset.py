@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
-from machineLearning.dataset.prediction_input import PredictionInput
+from machineLearning.dataset.contract.prediction_input import PredictionInput
 
 
 @dataclass(frozen=True)

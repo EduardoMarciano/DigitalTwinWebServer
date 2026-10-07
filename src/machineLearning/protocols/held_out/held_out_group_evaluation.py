@@ -8,7 +8,11 @@ from typing import Any, Callable, Sequence
 
 import numpy as np
 
-from machineLearning.configuration import CONFIGURATION_FACTOR_COLUMNS
+from machineLearning.configuration import (
+    CONFIGURATION_FACTOR_COLUMNS,
+    TRAINING_GROUP,
+    VALIDATION_GROUP,
+)
 from machineLearning.dataset import (
     DatasetError,
     SteadyStateDataset,
@@ -16,7 +20,7 @@ from machineLearning.dataset import (
 )
 from machineLearning.protocols.evaluation import Evaluation
 from machineLearning.protocols.fold import Fold
-from machineLearning.dataset.split_protocol import (
+from machineLearning.dataset.execution_roles import (
     HELD_OUT_VALIDATION_ASSIGNMENT_NAME,
 )
 
@@ -56,11 +60,11 @@ class HeldOutGroupEvaluation(Evaluation):
                 name=name,
                 pool=pool,
                 masks={
-                    "regular_train": ~test & ~selection,
-                    "regular_validation": ~test & selection,
+                    TRAINING_GROUP: ~test & ~selection,
+                    VALIDATION_GROUP: ~test & selection,
                     self.test_group: test,
                 },
-                required_groups=("regular_train", self.test_group),
+                required_groups=(TRAINING_GROUP, self.test_group),
                 validation_assignment=HELD_OUT_VALIDATION_ASSIGNMENT_NAME,
                 held_out=name,
             )

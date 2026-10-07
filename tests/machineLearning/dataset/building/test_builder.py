@@ -14,10 +14,10 @@ from machineLearning.configuration import (
     FEATURE_COLUMNS,
     TARGET_COLUMNS,
 )
-from machineLearning.dataset import builder
-from machineLearning.dataset.builder import DatasetError, build_dataset
+from machineLearning.dataset.building import builder
+from machineLearning.dataset.building.builder import DatasetError, build_dataset
 from machineLearning.dataset import regular_split
-from machineLearning.dataset.seed import order_dataset_rows, scenario_order
+from machineLearning.dataset.building.row_order import order_dataset_rows
 from utils.constants import (
     LOAD_NOMINAL_LEVELS,
     REGULAR_EXECUTION_NUMBERS,
@@ -238,6 +238,7 @@ class TestDatasetBuilder:
         assert manifest["measurement_window_seconds"] == 10
         assert manifest["hold_seconds"] == 10
         assert manifest["warmup_seconds"] == 60
+        assert manifest["scenario_order"] == list(REGULAR_SCENARIO_ORDER)
         assert manifest["features"] == FEATURE_COLUMNS
         assert manifest["targets"] == TARGET_COLUMNS
         assert manifest["targets"] == [
@@ -318,7 +319,7 @@ class TestDatasetBuilder:
             "empty_window_values": 0,
         }
         assert manifest["regular_split"] == {
-            "source": "constants:REGULAR_SPLIT_ASSIGNMENT",
+            "source": "configuration:REGULAR_SPLIT_ASSIGNMENT",
             "unit": "complete_run_id",
             "overlap_policy": "forbidden",
         }
@@ -737,7 +738,7 @@ class TestDatasetBuilder:
             build_dataset("experiment_1", tmp_path)
 
     def test_records_skipped_execution_paths_relative_to_the_repository(
-        self, tmp_path: Path
+        self, tmp_path: Path, capsys
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         create_raw_execution(tmp_path, "regular", "s_02")
@@ -758,6 +759,9 @@ class TestDatasetBuilder:
         assert skipped[0]["run_id"] == f"experiment_1_s_02_exec1_band{NOMINAL}"
         assert "data/raw/experiment_1/s_02/" in skipped[0]["reason"]
         assert str(tmp_path) not in skipped[0]["reason"]
+        error_output = capsys.readouterr().err
+        assert error_output.startswith("1 run(s) left out of experiment_1:\n")
+        assert f"- {skipped[0]['run_id']}: {skipped[0]['reason']}\n" in error_output
 
     def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
         collected = ("s_01", "s_20", "s_15")
@@ -916,10 +920,7 @@ class TestDatasetBuilder:
         ):
             builder.build_execution_rows(run_directory)
 
-    def test_exposes_the_selected_catalog_order(self) -> None:
-        assert scenario_order("regular") == REGULAR_SCENARIO_ORDER
-        with pytest.raises(ValueError, match="Unknown dataset group"):
-            scenario_order("unknown")
+    def test_refuses_a_scenario_outside_the_frozen_order(self) -> None:
         with pytest.raises(ValueError, match="missing from"):
             order_dataset_rows(
                 [
@@ -929,8 +930,7 @@ class TestDatasetBuilder:
                         "nominal_users": 550,
                         "level_index": 1,
                     }
-                ],
-                "regular",
+                ]
             )
 
     def test_rejects_missing_raw_data_and_invalid_json(self, tmp_path: Path) -> None:

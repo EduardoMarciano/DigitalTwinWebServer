@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
-from utils.constants import (
+from utils.constants import REGULAR_EXECUTION_NUMBERS
+from machineLearning.configuration import (
     HELD_OUT_SPLIT_ORDER,
     HELD_OUT_VALIDATION_ASSIGNMENT,
-    REGULAR_EXECUTION_NUMBERS,
     REGULAR_SPLIT_ASSIGNMENT,
     REGULAR_SPLIT_ORDER,
 )
@@ -17,8 +17,8 @@ from utils.constants import (
 REGULAR_SCENARIO_PATTERN = re.compile(r"^s_(?P<number>[0-9]{2})$")
 
 # Frozen tables named by the manifest of every protocol that selects on them.
-REGULAR_SPLIT_ASSIGNMENT_NAME = "constants:REGULAR_SPLIT_ASSIGNMENT"
-HELD_OUT_VALIDATION_ASSIGNMENT_NAME = "constants:HELD_OUT_VALIDATION_ASSIGNMENT"
+REGULAR_SPLIT_ASSIGNMENT_NAME = "configuration:REGULAR_SPLIT_ASSIGNMENT"
+HELD_OUT_VALIDATION_ASSIGNMENT_NAME = "configuration:HELD_OUT_VALIDATION_ASSIGNMENT"
 
 # Executions a configuration needs before one of them can be spared for test.
 MINIMUM_EXECUTIONS_WITH_TEST = 2

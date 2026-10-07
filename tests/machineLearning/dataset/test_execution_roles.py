@@ -11,9 +11,9 @@ from machineLearning.dataset import (
     regular_roles,
     regular_split,
 )
-from utils.constants import (
+from utils.constants import REGULAR_EXECUTION_NUMBERS
+from machineLearning.configuration import (
     HELD_OUT_VALIDATION_ASSIGNMENT,
-    REGULAR_EXECUTION_NUMBERS,
     REGULAR_SPLIT_ASSIGNMENT,
 )
 

@@ -14,9 +14,10 @@ from sklearn.model_selection import ParameterGrid, ParameterSampler
 from threadpoolctl import threadpool_limits
 
 from machineLearning.configuration import RANDOM_SEED, TARGET_COLUMNS
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
 from machineLearning.results import target_metrics
+from machineLearning.results.reporting import progress
 
 MAX_RANDOM_CANDIDATES = 100_000
 
@@ -93,7 +94,7 @@ def tune_model(
     :param train: Training dataset.
     :param validation: Validation dataset driving the selection.
     :param seconds: Search budget per model, in seconds.
-    :param directory: Directory receiving trials and the best model.
+    :param directory: Directory receiving the trials file.
     :return: Best model, default model and the tuning record.
     """
     if not np.isfinite(seconds) or seconds <= 0 or validation.sample_count == 0:
@@ -129,7 +130,12 @@ def tune_model(
                 output.write(json.dumps(trial) + "\n")
                 output.flush()
                 print(
-                    f"{model_class.name}: trial {index + 1} failed, {trial['error']}, elapsed={trial['elapsed_seconds']:.1f}s",
+                    progress.trial_failed(
+                        model_class.name,
+                        index,
+                        trial["error"],
+                        trial["elapsed_seconds"],
+                    ),
                     flush=True,
                 )
                 continue
@@ -137,7 +143,6 @@ def tune_model(
                 baseline = model
             if score < best_score:
                 best, best_score = model, score
-                model.save_model(directory / "models" / model_class.name)
             trial = {
                 "trial": index,
                 "parameters": parameters,
@@ -149,7 +154,9 @@ def tune_model(
             output.write(json.dumps(trial) + "\n")
             output.flush()
             print(
-                f"{model_class.name}: trial {index + 1}, validation MAPE={score:.3f}, elapsed={trial['elapsed_seconds']:.1f}s",
+                progress.trial_completed(
+                    model_class.name, index, score, trial["elapsed_seconds"]
+                ),
                 flush=True,
             )
     if best is None:

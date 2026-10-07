@@ -17,17 +17,16 @@ from machineLearning.configuration import (
     IDENTIFIER_COLUMNS,
     LOAD_LEVEL_LABEL_COLUMNS,
     TARGET_COLUMNS,
+    TEST_GROUP,
+    TRAINING_GROUP,
 )
 from machineLearning.dataset.dataset_error import DatasetError
-from machineLearning.dataset.prediction_input import PredictionInput
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.dataset.contract.prediction_input import PredictionInput
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from utils import paths
-from utils.constants import REGULAR_SPLITS
 
 # Regular dataset groups required before model training can proceed.
-REQUIRED_REGULAR_GROUPS = [
-    f"regular_{split}" for split in REGULAR_SPLITS if split != "validation"
-]
+REQUIRED_REGULAR_GROUPS = [TRAINING_GROUP, TEST_GROUP]
 
 
 def require_features(

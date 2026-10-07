@@ -7,6 +7,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from machineLearning.configuration import TRAINING_GROUP
 from machineLearning.dataset import DatasetError, SteadyStateDataset
 
 
@@ -26,7 +27,7 @@ class Fold:
     pool: SteadyStateDataset | None = None
     masks: Mapping[str, np.ndarray] = field(default_factory=dict)
     external: Mapping[str, SteadyStateDataset] = field(default_factory=dict)
-    required_groups: Sequence[str] = ("regular_train",)
+    required_groups: Sequence[str] = (TRAINING_GROUP,)
     validation_assignment: str | None = None
     held_out: str | None = None
 

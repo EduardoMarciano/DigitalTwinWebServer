@@ -3,7 +3,7 @@
 The builder is deliberately not re-exported here. Building a dataset pulls
 YAML parsing and the raw-log reader, which the model, tuning and reporting
 layers never need: they consume the data contract, not the machine that
-produces it. Import it from ``machineLearning.dataset.builder``.
+produces it. Import it from ``machineLearning.dataset.building.builder``.
 """
 
 from machineLearning.dataset.dataset_error import DatasetError
@@ -12,16 +12,16 @@ from machineLearning.dataset.loader import (
     load_datasets,
     require_features,
 )
-from machineLearning.dataset.prediction_input import (
+from machineLearning.dataset.contract.prediction_input import (
     PredictionInput,
     require_prediction_input,
 )
-from machineLearning.dataset.split_protocol import (
+from machineLearning.dataset.execution_roles import (
     held_out_validation_execution,
     regular_roles,
     regular_split,
 )
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 
 __all__ = [
     "DatasetError",

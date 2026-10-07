@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from machineLearning.configuration import TARGET_COLUMNS
+from machineLearning.configuration import TARGET_COLUMNS, TEST_GROUP
 from utils import paths
 from utils.functions import Utils
 
 # Dataset groups included in the comparison table, in reporting order.
 GROUPS = (
-    "regular_test",
+    TEST_GROUP,
     "combinatorial_generalization_test",
     "interpolation",
     "extrapolation",

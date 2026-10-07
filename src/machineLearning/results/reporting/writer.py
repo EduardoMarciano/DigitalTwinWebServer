@@ -10,7 +10,11 @@ from typing import Any
 import numpy as np
 
 from machineLearning.results.metrics import target_metrics
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.results.reporting.manifests import (
+    build_evaluation_metrics,
+    build_evaluation_summary,
+)
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from utils.functions import Utils
 
 utc_now = Utils.utc_timestamp
@@ -27,49 +31,6 @@ def create_results_directory(root: Path, experiment_id: str) -> tuple[str, Path]
     directory = root / experiment_id / training_id
     directory.mkdir(parents=True, exist_ok=False)
     return training_id, directory
-
-
-def build_evaluation_metrics(
-    sample_count: int, metrics: dict[str, Any] | None
-) -> dict[str, Any]:
-    """Describe the metrics file stored next to one model evaluation.
-
-    :param sample_count: Number of rows the evaluation covered.
-    :param metrics: Metrics per target, or None when there was no data.
-    :return: dict[str, Any] produced by the operation.
-    """
-    return {
-        "sample_count": sample_count,
-        "metrics_by_target": metrics,
-    }
-
-
-def build_evaluation_summary(
-    model_name: str,
-    group: str,
-    status: str,
-    sample_count: int,
-    duration_seconds: float,
-    metrics: dict[str, Any] | None,
-) -> dict[str, Any]:
-    """Describe one model evaluation, as the experiment summary aggregates it.
-
-    :param model_name: Name of the evaluated model.
-    :param group: Dataset group the evaluation ran on.
-    :param status: Outcome of the evaluation.
-    :param sample_count: Number of rows the evaluation covered.
-    :param duration_seconds: Seconds the evaluation took.
-    :param metrics: Metrics per target, or None when there was no data.
-    :return: dict[str, Any] produced by the operation.
-    """
-    return {
-        "model": model_name,
-        "dataset_group": group,
-        "status": status,
-        "sample_count": sample_count,
-        "duration_seconds": duration_seconds,
-        "metrics_by_target": metrics,
-    }
 
 
 def save_results(

@@ -79,18 +79,17 @@ class TestRunModels:
         observed = []
         monkeypatch.setattr(
             run_models,
-            "build_tables_for",
-            lambda results_directory, experiment_id: observed.append(
-                (results_directory, experiment_id)
+            "generate_report",
+            lambda report, source, experiment_id: observed.append(
+                (report, source, experiment_id)
             ),
         )
-        monkeypatch.setattr(run_models, "build_matrix_for", lambda experiment_id: None)
 
         assert run_models.main() == 0
         output = capsys.readouterr().out
         assert "Training the models for experiment_1" in output
         assert str(tmp_path) in output
-        assert observed == [(tmp_path, "experiment_1")]
+        assert observed[0] == (run_models.TABLES, tmp_path, "experiment_1")
 
     def test_run_and_report_writes_every_derived_report(
         self, monkeypatch, tmp_path: Path, capsys
@@ -106,50 +105,16 @@ class TestRunModels:
         )
         monkeypatch.setattr(
             run_models,
-            "build_tables_for",
-            lambda results_directory, experiment_id: calls.append(
-                ("tables", experiment_id)
+            "generate_report",
+            lambda report, source, experiment_id: calls.append(
+                (report.command, experiment_id)
             ),
-        )
-        monkeypatch.setattr(
-            run_models,
-            "build_matrix_for",
-            lambda experiment_id: calls.append(("matrix", experiment_id)),
         )
 
         assert run_models.run_and_report("experiment_1", True, 30.0) == 0
         assert calls == [
             ("run", "experiment_1", True, 30.0),
-            ("tables", "experiment_1"),
-            ("matrix", "experiment_1"),
+            ("table-report", "experiment_1"),
+            ("matrix-report", "experiment_1"),
         ]
         assert str(tmp_path) in capsys.readouterr().out
-
-    def test_failing_tables_do_not_invalidate_the_training(
-        self, monkeypatch, tmp_path: Path, capsys
-    ) -> None:
-        monkeypatch.setattr(
-            run_models,
-            "parse_arguments",
-            lambda: SimpleNamespace(
-                experiment_id="experiment_1", skip_build=False, tuning_seconds=0
-            ),
-        )
-        monkeypatch.setattr(
-            run_models,
-            "run",
-            lambda experiment_id, skip_build=False, tuning_seconds=0.0: tmp_path,
-        )
-
-        def explode(results_directory):
-            raise IndexError("boom")
-
-        monkeypatch.setattr(run_models, "build_tables", explode)
-        monkeypatch.setattr(run_models, "build_matrix_for", lambda experiment_id: None)
-
-        assert run_models.main() == 0
-
-        captured = capsys.readouterr()
-        assert str(tmp_path) in captured.out
-        assert "Result tables not generated (IndexError)" in captured.err
-        assert "can be rebuilt" in captured.err

@@ -11,11 +11,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from machineLearning.dataset.loader import require_features
-from machineLearning.dataset.prediction_input import (
+from machineLearning.dataset.contract.prediction_input import (
     PredictionInput,
     require_prediction_input,
 )
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
 
 

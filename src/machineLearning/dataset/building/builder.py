@@ -24,16 +24,19 @@ from machineLearning.configuration import (
     DATASET_GROUPS,
     DIAGNOSTIC_COLUMNS,
     LOAD_LEVEL_LABEL_COLUMNS,
-    RAW_DATASET_GROUPS,
     FEATURE_COLUMNS,
+    REGULAR_SPLITS,
     IDENTIFIER_COLUMNS,
     TARGET_COLUMNS,
     MEASUREMENT_WINDOW_SECONDS,
 )
-from machineLearning.dataset.seed import SCENARIO_ORDER_BY_GROUP, order_dataset_rows
-from machineLearning.dataset.split_protocol import regular_split
+from machineLearning.dataset.building.row_order import order_dataset_rows
+from machineLearning.dataset.execution_roles import (
+    REGULAR_SPLIT_ASSIGNMENT_NAME,
+    regular_split,
+)
 from utils import paths
-from utils.constants import REGULAR_SPLITS, SCENARIO_GROUPS
+from utils.constants import REGULAR_SCENARIO_ORDER
 from utils.functions import Utils
 
 parse_experiment_id = Utils.parse_experiment_id
@@ -940,13 +943,11 @@ def build_dataset_manifest(
         "measurement_window_seconds": MEASUREMENT_WINDOW_SECONDS,
         "hold_seconds": hold_seconds,
         "warmup_seconds": warmup_seconds,
-        "scenario_order": {
-            group: list(SCENARIO_ORDER_BY_GROUP[group]) for group in RAW_DATASET_GROUPS
-        },
+        "scenario_order": list(REGULAR_SCENARIO_ORDER),
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "datasets": datasets,
         "regular_split": {
-            "source": "constants:REGULAR_SPLIT_ASSIGNMENT",
+            "source": REGULAR_SPLIT_ASSIGNMENT_NAME,
             "unit": "complete_run_id",
             "overlap_policy": "forbidden",
         },
@@ -1011,9 +1012,7 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     if not runs:
         raise DatasetError(f"No raw executions found for {experiment_id}")
 
-    rows_by_group: dict[str, list[dict[str, Any]]] = {
-        group: [] for group in RAW_DATASET_GROUPS
-    }
+    rows: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     for run_directory in runs:
         try:
@@ -1023,20 +1022,19 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
             reason = str(error).replace(repository_prefix, "")
             skipped.append({"run_id": run_directory.name, "reason": reason})
             continue
-        directory_match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
-        assert directory_match is not None
-        group = SCENARIO_GROUPS[directory_match.group("scenario")[0]]
-        rows_by_group[group].extend(execution_rows)
+        rows.extend(execution_rows)
 
-    if not any(rows_by_group.values()):
+    if skipped:
+        print(f"{len(skipped)} run(s) left out of {experiment_id}:", file=sys.stderr)
+        for item in skipped:
+            print(f"- {item['run_id']}: {item['reason']}", file=sys.stderr)
+
+    if not rows:
         raise DatasetError(
             f"No valid dataset rows could be generated for {experiment_id}"
         )
 
-    for group in RAW_DATASET_GROUPS:
-        rows_by_group[group] = order_dataset_rows(rows_by_group[group], group)
-
-    rows_by_dataset = split_regular_rows(rows_by_group["regular"])
+    rows_by_dataset = split_regular_rows(order_dataset_rows(rows))
     for group in DATASET_GROUPS:
         for row in rows_by_dataset[group]:
             row["dataset_group"] = group

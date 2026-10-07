@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
+from machineLearning.configuration import (
+    DATASET_GROUPS,
+    TEST_GROUP,
+    TRAINING_GROUP,
+)
 from machineLearning.dataset import DatasetError, SteadyStateDataset
 from machineLearning.protocols.evaluation import Evaluation
 from machineLearning.protocols.fold import Fold
-from machineLearning.dataset.split_protocol import REGULAR_SPLIT_ASSIGNMENT_NAME
-
-# Partitions this protocol reuses from the split the dataset builder assigned.
-GROUPS = ("regular_train", "regular_validation", "regular_test")
+from machineLearning.dataset.execution_roles import REGULAR_SPLIT_ASSIGNMENT_NAME
 
 
 class RegularEvaluation(Evaluation):
     """Keep the execution-level split the dataset builder materialized."""
 
     name = "regular"
-    test_group = "regular_test"
+    test_group = TEST_GROUP
     claim = "error on a new execution of a configuration already seen"
 
     def folds(self, datasets: dict[str, SteadyStateDataset]) -> list[Fold]:
@@ -24,9 +26,7 @@ class RegularEvaluation(Evaluation):
         :return: list[Fold] produced by the operation.
         """
         missing = [
-            group
-            for group in ("regular_train", "regular_test")
-            if group not in datasets
+            group for group in (TRAINING_GROUP, TEST_GROUP) if group not in datasets
         ]
         if missing:
             raise DatasetError(
@@ -39,8 +39,8 @@ class RegularEvaluation(Evaluation):
             Fold(
                 name=self.name,
                 pool=pool,
-                masks={group: assigned == group for group in GROUPS},
-                required_groups=("regular_train", "regular_test"),
+                masks={group: assigned == group for group in DATASET_GROUPS},
+                required_groups=(TRAINING_GROUP, TEST_GROUP),
                 validation_assignment=REGULAR_SPLIT_ASSIGNMENT_NAME,
             )
         ]

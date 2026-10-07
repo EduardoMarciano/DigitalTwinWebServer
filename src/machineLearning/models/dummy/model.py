@@ -9,11 +9,11 @@ import numpy as np
 from sklearn.dummy import DummyRegressor as SklearnDummyRegressor
 
 from machineLearning.dataset.loader import require_features
-from machineLearning.dataset.prediction_input import (
+from machineLearning.dataset.contract.prediction_input import (
     PredictionInput,
     require_prediction_input,
 )
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
 
 # Strategies accepted by the underlying constant-value baseline.

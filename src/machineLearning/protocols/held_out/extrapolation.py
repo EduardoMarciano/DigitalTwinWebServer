@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from machineLearning.dataset import SteadyStateDataset
-from machineLearning.protocols.held_out_group_evaluation import (
+from machineLearning.protocols.held_out.held_out_group_evaluation import (
     HeldOutGroupEvaluation,
 )
 

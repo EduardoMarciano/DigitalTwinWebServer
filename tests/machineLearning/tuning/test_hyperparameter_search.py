@@ -90,6 +90,22 @@ def test_search_covers_sixteen_staircase_topologies():
             assert next(tuning.candidates(model_class)) == {}
 
 
+def test_search_leaves_persisting_the_winner_to_the_protocol(monkeypatch, tmp_path):
+    from machineLearning.models.ridge import RidgeModel
+
+    monkeypatch.setattr(tuning, "candidates", lambda name: [{}, {"alpha": 10.0}])
+
+    tuning.tune_model(
+        RidgeModel,
+        dataset("regular_train"),
+        dataset("regular_validation"),
+        60,
+        tmp_path,
+    )
+
+    assert not (tmp_path / "models").exists()
+
+
 def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
     from machineLearning import run_models
     from machineLearning.protocols import Fold, RegularEvaluation
@@ -113,6 +129,8 @@ def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
         tmp_path,
         60,
         True,
+        1,
+        1,
     )
     result = tmp_path
     manifest = json.loads((result / "run_manifest.json").read_text())
@@ -171,6 +189,8 @@ def test_run_refuses_missing_validation_and_invalid_budget(monkeypatch, tmp_path
             tmp_path,
             60,
             True,
+            1,
+            1,
         )
     for budget in (-1, float("nan"), float("inf")):
         with pytest.raises(ValueError):
@@ -200,6 +220,8 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
         tmp_path,
         0,
         True,
+        1,
+        1,
     )
     result = tmp_path
     manifest = json.loads((result / "run_manifest.json").read_text())

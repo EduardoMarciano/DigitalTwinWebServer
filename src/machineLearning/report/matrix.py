@@ -9,16 +9,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from machineLearning.configuration import MEASUREMENT_WINDOW_SECONDS
+from machineLearning.configuration import DATASET_GROUPS, MEASUREMENT_WINDOW_SECONDS
 from utils import paths
 from utils.functions import Utils
 
 # Dataset files that together cover the complete factor space.
-SPLITS = (
-    "regular_train",
-    "regular_validation",
-    "regular_test",
-)
+SPLITS = tuple(DATASET_GROUPS)
 
 # Scenario factors, in the order they are reported.
 FACTORS = ("cpu_limit_cores", "memory_limit_bytes", "replicas", "cache_enabled")

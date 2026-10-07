@@ -8,8 +8,8 @@ from typing import Any
 
 import numpy as np
 
-from machineLearning.dataset.prediction_input import PredictionInput
-from machineLearning.dataset.steady_state_dataset import SteadyStateDataset
+from machineLearning.dataset.contract.prediction_input import PredictionInput
+from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 
 
 class SteadyStateModel(ABC):
