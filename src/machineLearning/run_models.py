@@ -95,7 +95,7 @@ def build_only(experiment_id: str) -> int:
     """
     try:
         output_directory = build_dataset(experiment_id)
-    except DatasetError as error:
+    except (DatasetError, OSError) as error:
         print(f"Dataset build failed: {error}", file=sys.stderr)
         return 1
     print(f"Dataset generated: {output_directory}")

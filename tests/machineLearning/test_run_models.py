@@ -100,6 +100,21 @@ class TestRunModels:
         assert run_models.main() == 1
         assert capsys.readouterr().err == "Dataset build failed: invalid dataset\n"
 
+    def test_main_with_build_only_reports_a_write_failure(
+        self, monkeypatch, capsys
+    ) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_models.py", "experiment_1", "--build-only"]
+        )
+
+        def fail(experiment_id: str) -> Path:
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(run_models, "build_dataset", fail)
+
+        assert run_models.main() == 1
+        assert capsys.readouterr().err == "Dataset build failed: No space left on device\n"
+
     def test_main_reports_a_dataset_failure(self, monkeypatch, capsys) -> None:
         monkeypatch.setattr(
             run_models,
