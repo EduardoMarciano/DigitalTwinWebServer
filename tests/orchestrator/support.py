@@ -4,9 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
+from orchestrator.services import machine
 from utils.constants import LOAD_NOMINAL_LEVELS, REGULAR_EXECUTION_NUMBERS
 
 NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
+
+
+def stub_machine(monkeypatch) -> None:
+    monkeypatch.setattr(machine, "processor", lambda: {"cpus": "12"})
 
 
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
@@ -16,6 +21,7 @@ def arguments(scenario_id: str = "all") -> argparse.Namespace:
         execution_number=1,
         no_validation=False,
         no_training=False,
+        execution=None,
     )
 
 

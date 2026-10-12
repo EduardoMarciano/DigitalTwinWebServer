@@ -31,3 +31,15 @@ CACHE_REGION_ENTRY_MULTIPLIERS = {
 
 # Fixed entry capacity reserved for query cache invalidation timestamps.
 CACHE_UPDATE_TIMESTAMPS_ENTRIES = 1_000
+
+
+# lscpu fields recorded as the processor identity of a run.
+LSCPU_FIELDS = {
+    "architecture": "Architecture",
+    "model_name": "Model name",
+    "cpus": "CPU(s)",
+    "threads_per_core": "Thread(s) per core",
+    "cores_per_socket": "Core(s) per socket",
+    "sockets": "Socket(s)",
+    "hypervisor_vendor": "Hypervisor vendor",
+}

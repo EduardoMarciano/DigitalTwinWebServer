@@ -116,9 +116,20 @@ def parse_arguments() -> argparse.Namespace:
         action="store_true",
         help="Collect the campaign without training the models at the end.",
     )
+    parser.add_argument(
+        "--execution",
+        type=int,
+        choices=REGULAR_EXECUTION_NUMBERS,
+        help="Collect only this execution number of the selection.",
+    )
     arguments = parser.parse_args()
     if arguments.no_validation and arguments.scenario_id not in REDUCED_EXECUTION_MODES:
         parser.error("--no-validation is only supported with dev and dev_all")
+    executions = campaign_executions(arguments.scenario_id)
+    if arguments.execution is not None and arguments.execution not in executions:
+        parser.error(
+            f"--execution must be one of {executions} for {arguments.scenario_id}"
+        )
     return arguments
 
 
@@ -201,16 +212,18 @@ def next_experiment_id(repository_dir: Path) -> str:
 
 
 def build_experiment_plan(
-    selection: str, no_validation: bool = False
+    selection: str, no_validation: bool = False, execution: int | None = None
 ) -> list[tuple[str, int, int]]:
     """Expand the selection into one run per scenario, execution and load band.
 
     :param selection: Selection used by the operation.
     :param no_validation: Whether development modes omit validation runs.
+    :param execution: Single execution number to collect, or None for all of them.
     :return: list[tuple[str, int, int]] produced by the operation.
     """
     scenario_ids = selected_scenario_ids(selection)
     executions = campaign_executions(selection)
+    planned_executions = executions if execution is None else (execution,)
     nominal_levels = (
         DEV_LOAD_NOMINAL_LEVELS
         if selection in REDUCED_EXECUTION_MODES
@@ -219,7 +232,7 @@ def build_experiment_plan(
     return [
         (scenario_id, execution_number, nominal_users)
         for scenario_id in scenario_ids
-        for execution_number in executions
+        for execution_number in planned_executions
         if not no_validation
         or regular_split(scenario_id, execution_number, executions) != "validation"
         for nominal_users in nominal_levels
@@ -261,7 +274,7 @@ def main() -> int:
         print(f"Experiment failed: {error}", file=sys.stderr)
         return 1
     experiment_plan = build_experiment_plan(
-        arguments.scenario_id, arguments.no_validation
+        arguments.scenario_id, arguments.no_validation, arguments.execution
     )
     total_seconds = plan_duration_seconds(experiment_plan)
     elapsed_seconds = 0

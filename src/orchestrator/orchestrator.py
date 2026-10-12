@@ -17,7 +17,12 @@ from typing import Any
 
 from orchestrator.experiment_error import ExperimentError
 from orchestrator.services.http import wait_until_ready
-from orchestrator.reporting.manifests import build_failure_manifest, build_run_manifest
+from orchestrator.reporting.manifests import (
+    build_failure_manifest,
+    build_machine_identity,
+    build_run_manifest,
+)
+from orchestrator.services import machine
 from orchestrator.services.prometheus import (
     PROMETHEUS_URL,
     collect_prometheus_after_failure,
@@ -547,8 +552,8 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             "timestamp": timestamp_text(load_finished_at),
             "timestamp_unix": load_finished_at.timestamp(),
         }
-        series_counts, supporting_series_counts = collect_prometheus_data(
-            output_dir, started_event, canonical_finished_event
+        series_counts, supporting_series_counts, host_series_counts = (
+            collect_prometheus_data(output_dir, started_event, canonical_finished_event)
         )
         validate_load_schedule(
             started_event,
@@ -564,6 +569,7 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             load_finished_at.timestamp(),
         )
         request_log_path = compress_request_log(request_log_path)
+        machine_identity = build_machine_identity(machine.processor())
         metadata = build_run_manifest(
             arguments,
             run_id,
@@ -577,6 +583,8 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             request_log_path,
             series_counts,
             supporting_series_counts,
+            host_series_counts,
+            machine_identity,
         )
         write_json(output_dir / "metadata.json", metadata)
         return output_dir

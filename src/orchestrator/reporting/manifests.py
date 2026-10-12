@@ -9,6 +9,7 @@ from typing import Any
 
 from machineLearning.dataset import regular_split
 from orchestrator.services.prometheus import (
+    HOST_SELECTOR,
     PROMETHEUS_STEP_SECONDS,
     PROMETHEUS_URL,
     SUPPORTING_CONTAINERS_SELECTOR,
@@ -42,6 +43,8 @@ def build_run_manifest(
     request_log_path: Path,
     series_counts: dict[str, int],
     supporting_series_counts: dict[str, int],
+    host_series_counts: dict[str, int],
+    machine: dict[str, Any],
 ) -> dict[str, Any]:
     """Describe a finished run: identity, applied load, series and artifacts.
 
@@ -57,10 +60,12 @@ def build_run_manifest(
     :param request_log_path: Raw Nginx request log of the run.
     :param series_counts: Collected series count per modelling metric.
     :param supporting_series_counts: Collected series count per diagnostic metric.
+    :param host_series_counts: Collected series count per host metric.
+    :param machine: Identity of the machine, from build_machine_identity.
     :return: dict[str, Any] produced by the operation.
     """
     return {
-        "schema_version": 12,
+        "schema_version": 13,
         "experiment_id": arguments.experiment_id,
         "run_id": run_id,
         "scenario_id": arguments.scenario_id,
@@ -108,6 +113,13 @@ def build_run_manifest(
             "selector": SUPPORTING_CONTAINERS_SELECTOR,
             "series_counts": supporting_series_counts,
         },
+        "host": {
+            "purpose": "diagnostics_only_not_for_modeling",
+            "directory": "prometheus/host",
+            "selector": HOST_SELECTOR,
+            "series_counts": host_series_counts,
+        },
+        "machine": machine,
         "requests": {
             "source": "nginx_access_log",
             "raw_file": str(request_log_path.relative_to(output_dir)),
@@ -123,6 +135,18 @@ def build_run_manifest(
             "cadvisor": "cadvisor/terminal.log",
             "all_system_containers": "application/containers.log",
         },
+    }
+
+
+def build_machine_identity(processor: dict[str, Any]) -> dict[str, Any]:
+    """Describe the host a run ran on, for audit and never as a feature.
+
+    :param processor: Processor and kernel of the host.
+    :return: dict[str, Any] produced by the operation.
+    """
+    return {
+        "purpose": "audit_only_not_for_modeling",
+        "processor": processor,
     }
 
 

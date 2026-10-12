@@ -18,6 +18,7 @@ from tests.orchestrator.support import (
     NOMINAL,
     arguments,
     run_arguments,
+    stub_machine,
     write_event_log,
     write_request_log,
 )
@@ -400,7 +401,7 @@ class TestOrchestrator:
 
         def collect_prometheus_data(_output, started, finished):
             collection_events.append((started, finished))
-            return {"cpu": 1}, {"cpu": 2}
+            return {"cpu": 1}, {"cpu": 2}, {"cpu": 3}
 
         monkeypatch.setattr(
             orchestrator, "collect_prometheus_data", collect_prometheus_data
@@ -419,11 +420,13 @@ class TestOrchestrator:
             orchestrator, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
+        stub_machine(monkeypatch)
         item = run_arguments("s_01", 1)
 
         assert orchestrator.execute_run(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
-        assert metadata["schema_version"] == 12
+        assert metadata["schema_version"] == 13
+        assert metadata["machine"] == manifests.build_machine_identity({"cpus": "12"})
         assert metadata["load"]["duration_seconds"] == Utils.load_duration_seconds(
             NOMINAL
         )
@@ -446,6 +449,12 @@ class TestOrchestrator:
             "directory": "prometheus/diagnostics",
             "selector": prometheus.SUPPORTING_CONTAINERS_SELECTOR,
             "series_counts": {"cpu": 2},
+        }
+        assert metadata["host"] == {
+            "purpose": "diagnostics_only_not_for_modeling",
+            "directory": "prometheus/host",
+            "selector": prometheus.HOST_SELECTOR,
+            "series_counts": {"cpu": 3},
         }
         assert metadata["prometheus"]["series_counts"] == {"cpu": 1}
         assert metadata["load"]["workload_started_at"] == "2026-08-20T15:00:00Z"
@@ -553,7 +562,7 @@ class TestOrchestrator:
             lambda directory, started, finished: collected.append(
                 (directory, started["timestamp_unix"], finished["timestamp_unix"])
             )
-            or ({}, {}),
+            or ({}, {}, {}),
         )
         item = run_arguments("s_02", 1)
 
@@ -600,7 +609,7 @@ class TestOrchestrator:
             orchestrator,
             "collect_prometheus_data",
             lambda directory, started, finished: collected.append(directory)
-            or ({}, {}),
+            or ({}, {}, {}),
         )
 
         item = run_arguments("s_02", 1)
@@ -676,7 +685,7 @@ class TestOrchestrator:
             ),
         )
         monkeypatch.setattr(
-            orchestrator, "collect_prometheus_data", lambda *args: ({}, {})
+            orchestrator, "collect_prometheus_data", lambda *args: ({}, {}, {})
         )
         raw_log = output / "nginx" / "requests.jsonl"
 
@@ -692,6 +701,7 @@ class TestOrchestrator:
             orchestrator, "require_acceptable_server_error_ratio", lambda *args: 0.0
         )
         monkeypatch.setattr(orchestrator, "stop_process", lambda process: None)
+        stub_machine(monkeypatch)
         item = run_arguments("s_02", 1)
 
         orchestrator.execute_run(item)

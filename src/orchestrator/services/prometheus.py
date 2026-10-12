@@ -59,6 +59,24 @@ SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY = (
 )
 
 
+# PromQL selector of the root cgroup, which cAdvisor reports as the whole host.
+HOST_SELECTOR = 'id="/"'
+
+
+# PromQL queries auditing the host CPU and memory, as usage and as capacity.
+HOST_QUERIES = {
+    "cpu_usage_seconds_total": (
+        f"irate(container_cpu_usage_seconds_total{{{HOST_SELECTOR}}}"
+        f"[{CPU_RATE_WINDOW}])"
+    ),
+    "memory_working_set_bytes": (
+        f"container_memory_working_set_bytes{{{HOST_SELECTOR}}}"
+    ),
+    "cpu_cores": "machine_cpu_cores",
+    "memory_bytes": "machine_memory_bytes",
+}
+
+
 def query_prometheus(query: str, start: float, end: float) -> dict[str, Any]:
     """
     :param query: Query used by the operation.
@@ -136,7 +154,7 @@ def collect_prometheus_data(
     output_dir: Path,
     started_event: dict[str, Any],
     finished_event: dict[str, Any],
-) -> dict[str, int]:
+) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
     """
     :param output_dir: Output directory.
     :param started_event: Started event used by the operation.
@@ -186,10 +204,29 @@ def collect_prometheus_data(
         ),
     }
 
-    return {
-        "cpu_usage_seconds_total": cpu_usage_seconds_total_count,
-        "memory_working_set_bytes": memory_working_set_bytes_count,
-    }, supporting_counts
+    host_dir = prometheus_dir / "host"
+    host_dir.mkdir()
+    host_counts = {
+        name: collect_prometheus_metric(
+            host_dir,
+            name,
+            query,
+            start,
+            end,
+            started_event["timestamp"],
+            finished_event["timestamp"],
+        )
+        for name, query in HOST_QUERIES.items()
+    }
+
+    return (
+        {
+            "cpu_usage_seconds_total": cpu_usage_seconds_total_count,
+            "memory_working_set_bytes": memory_working_set_bytes_count,
+        },
+        supporting_counts,
+        host_counts,
+    )
 
 
 def prometheus_marker(instant: datetime) -> dict[str, Any]:

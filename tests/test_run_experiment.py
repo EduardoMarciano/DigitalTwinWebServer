@@ -131,6 +131,39 @@ class TestRunExperiment:
         assert len(all_plan) == 432 * bands
         assert all(scenario_id.startswith("s_") for scenario_id, _, _ in all_plan)
 
+    def test_execution_keeps_one_execution_of_every_scenario_and_band(self) -> None:
+        plan = run_experiment.build_experiment_plan("all", execution=3)
+
+        assert plan == [
+            (scenario_id, 3, nominal_users)
+            for scenario_id in REGULAR_SCENARIO_ORDER
+            for nominal_users in LOAD_NOMINAL_LEVELS
+        ]
+
+    def test_execution_argument_is_accepted_for_every_selection(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_experiment.py", "all", "--execution", "8"]
+        )
+
+        assert run_experiment.parse_arguments().execution == 8
+
+    @pytest.mark.parametrize(
+        ("selection", "execution"), (("all", "9"), ("dev", "2"), ("dev_all", "8"))
+    )
+    def test_execution_argument_rejects_executions_outside_the_selection(
+        self, monkeypatch, selection: str, execution: str
+    ) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_experiment.py", selection, "--execution", execution]
+        )
+
+        with pytest.raises(SystemExit) as error:
+            run_experiment.parse_arguments()
+
+        assert error.value.code == 2
+
     def test_dev_selects_only_known_scenarios(self) -> None:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
             assert run_experiment.scenario_id(identifier) == identifier
@@ -233,6 +266,30 @@ class TestRunExperiment:
 
         assert run_experiment.main() == 0
         assert campaigns == {DEV_REGULAR_EXECUTION_NUMBERS}
+
+    def test_a_single_execution_keeps_the_split_of_the_whole_campaign(
+        self, monkeypatch
+    ) -> None:
+        runs = set()
+        single = arguments("all")
+        single.execution = 5
+        monkeypatch.setattr(run_experiment, "parse_arguments", lambda: single)
+        monkeypatch.setattr(run_experiment, "verify_seed", lambda root: None)
+        monkeypatch.setattr(
+            run_experiment, "next_experiment_id", lambda root: "experiment_1"
+        )
+
+        def execute(item):
+            runs.add((item.execution_number, item.campaign_executions))
+            return Path("data/raw") / item.scenario_id
+
+        monkeypatch.setattr(run_experiment, "execute_run", execute)
+        monkeypatch.setattr(
+            run_experiment.run_models, "run_and_report", lambda experiment_id: 0
+        )
+
+        assert run_experiment.main() == 0
+        assert runs == {(5, run_experiment.REGULAR_EXECUTION_NUMBERS)}
 
     def test_refuses_to_start_a_campaign_on_a_stale_seed(
         self, monkeypatch, capsys
