@@ -1,0 +1,26 @@
+{
+    "latex-workshop.latex.option.maxPrintLine.enabled": false,
+    "latex-workshop.latex.tools": [
+        {
+            "name": "latexmk-host",
+            "command": "flatpak-spawn",
+            "args": [
+                "--host",
+                "latexmk",
+                "-synctex=1",
+                "-interaction=nonstopmode",
+                "-file-line-error",
+                "-pdf",
+                "-outdir=%OUTDIR%",
+                "-auxdir=%AUXDIR%",
+                "%DOC%"
+            ]
+        }
+    ],
+    "latex-workshop.latex.recipes": [
+        {
+            "name": "latexmk no sistema",
+            "tools": ["latexmk-host"]
+        }
+    ]
+}
