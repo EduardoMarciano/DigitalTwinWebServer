@@ -78,7 +78,7 @@ class TestRunScenario:
         mariadb = services["mariadb"]
         web_server = services["web-server"]
 
-        assert mariadb["cpus"] == 3.0
+        assert mariadb["cpus"] == 4.0
         assert mariadb["healthcheck"]["test"] == [
             "CMD-SHELL",
             "mariadb-admin ping --protocol=tcp -h 127.0.0.1 -u root "

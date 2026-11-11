@@ -569,7 +569,9 @@ def execute_run(arguments: argparse.Namespace) -> Path:
             load_finished_at.timestamp(),
         )
         request_log_path = compress_request_log(request_log_path)
-        machine_identity = build_machine_identity(machine.processor())
+        machine_identity = build_machine_identity(
+            machine.processor(), machine.instance(), machine.software()
+        )
         metadata = build_run_manifest(
             arguments,
             run_id,

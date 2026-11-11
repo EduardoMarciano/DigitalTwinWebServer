@@ -138,15 +138,19 @@ def build_run_manifest(
     }
 
 
-def build_machine_identity(processor: dict[str, Any]) -> dict[str, Any]:
+def build_machine_identity(processor: dict[str, Any], instance: dict[str, str | None], software: dict[str, str]) -> dict[str, Any]:
     """Describe the host a run ran on, for audit and never as a feature.
 
     :param processor: Processor and kernel of the host.
+    :param instance: Cloud instance profile, region, zone and image.
+    :param software: Repository commit and Docker and Compose versions.
     :return: dict[str, Any] produced by the operation.
     """
     return {
         "purpose": "audit_only_not_for_modeling",
         "processor": processor,
+        "instance": instance,
+        "software": software,
     }
 
 

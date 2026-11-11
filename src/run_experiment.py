@@ -29,7 +29,7 @@ load_duration_seconds = Utils.load_duration_seconds
 DEV_REGULAR_EXECUTION_NUMBERS = (1, 3, 6)
 
 # Scenarios covered by the reduced development selection.
-DEV_SCENARIO_IDS = ("s_01", "s_02", "s_28", "s_31", "s_32")
+DEV_SCENARIO_IDS = ("s_01", "s_02", "s_28", "s_47", "s_48")
 
 # Representative load-band nominals used by the reduced development selection.
 DEV_LOAD_NOMINAL_LEVELS = (

@@ -134,6 +134,9 @@ def run_workload(arguments: argparse.Namespace) -> None:
         "run",
         "--name",
         LOAD_GENERATOR_CONTAINER_NAME,
+        # Run as the host user so the generator can write the mounted event file.
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
     ]
     command.extend(event_log_mount())
     command.extend(

@@ -43,3 +43,11 @@ LSCPU_FIELDS = {
     "sockets": "Socket(s)",
     "hypervisor_vendor": "Hypervisor vendor",
 }
+
+# Environment variables set by provisioning that identify the cloud instance of a run.
+INSTANCE_VARIABLES = {
+    "profile": "DIGITAL_TWIN_INSTANCE_PROFILE",
+    "region": "DIGITAL_TWIN_INSTANCE_REGION",
+    "zone": "DIGITAL_TWIN_INSTANCE_ZONE",
+    "image": "DIGITAL_TWIN_INSTANCE_IMAGE",
+}

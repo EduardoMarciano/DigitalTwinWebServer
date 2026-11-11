@@ -22,8 +22,8 @@ class TestRunExperiment:
             "s_01",
             "s_02",
             "s_28",
-            "s_31",
-            "s_32",
+            "s_47",
+            "s_48",
         )
         assert run_experiment.build_experiment_plan("dev") == [
             (scenario_id, execution_number, nominal_users)

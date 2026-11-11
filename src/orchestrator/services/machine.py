@@ -1,13 +1,15 @@
-"""The host a run ran on: its processor and kernel."""
+"""The host a run ran on: processor, kernel, cloud instance and software versions."""
 
 from __future__ import annotations
 
 import json
+import os
 import platform
 import subprocess
 from typing import Any
 
-from orchestrator.configuration import LSCPU_FIELDS
+from orchestrator.configuration import INSTANCE_VARIABLES, LSCPU_FIELDS
+from utils import paths
 
 
 def command_output(command: list[str]) -> str:
@@ -45,3 +47,30 @@ def processor() -> dict[str, Any]:
     }
     description["kernel"] = platform.release()
     return description
+
+
+def instance() -> dict[str, str | None]:
+    """Describe the cloud instance from provisioning, null outside a provisioned VM.
+
+    :return: dict[str, str | None] produced by the operation.
+    """
+    return {
+        name: os.environ.get(variable)
+        for name, variable in INSTANCE_VARIABLES.items()
+    }
+
+
+def software() -> dict[str, str]:
+    """Describe the repository commit and the Docker and Compose versions of the host.
+
+    :return: dict[str, str] produced by the operation.
+    """
+    return {
+        "commit": command_output(
+            ["git", "-C", str(paths.repository_root()), "rev-parse", "HEAD"]
+        ),
+        "docker": command_output(
+            ["docker", "version", "--format", "{{.Server.Version}}"]
+        ),
+        "compose": command_output(["docker", "compose", "version", "--short"]),
+    }

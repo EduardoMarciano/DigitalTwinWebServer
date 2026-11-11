@@ -30,6 +30,8 @@ class TestRunLoadTest:
             observed["check"] = keywords.get("check")
 
         monkeypatch.setattr(run_workload.subprocess, "run", capture)
+        monkeypatch.setattr(run_workload.os, "getuid", lambda: 1001)
+        monkeypatch.setattr(run_workload.os, "getgid", lambda: 1002)
         run_workload.run_workload(arguments())
 
         command = observed["command"]
@@ -38,6 +40,8 @@ class TestRunLoadTest:
         assert command[command.index("--name") + 1] == (
             run_workload.LOAD_GENERATOR_CONTAINER_NAME
         )
+        assert command[command.index("--user") + 1] == "1001:1002"
+        assert command.index("--user") < command.index("locust")
         assert command[command.index("--host") + 1] == "http://nginx:80"
         created = run_workload.locust_population(NOMINAL)
 

@@ -426,7 +426,9 @@ class TestOrchestrator:
         assert orchestrator.execute_run(item) == output
         metadata = json.loads((output / "metadata.json").read_text())
         assert metadata["schema_version"] == 13
-        assert metadata["machine"] == manifests.build_machine_identity({"cpus": "12"})
+        assert metadata["machine"] == manifests.build_machine_identity(
+            {"cpus": "12"}, {"profile": "cx2-16x32"}, {"commit": "abc123"}
+        )
         assert metadata["load"]["duration_seconds"] == Utils.load_duration_seconds(
             NOMINAL
         )

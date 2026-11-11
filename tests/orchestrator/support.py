@@ -12,6 +12,8 @@ NOMINAL = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
 
 def stub_machine(monkeypatch) -> None:
     monkeypatch.setattr(machine, "processor", lambda: {"cpus": "12"})
+    monkeypatch.setattr(machine, "instance", lambda: {"profile": "cx2-16x32"})
+    monkeypatch.setattr(machine, "software", lambda: {"commit": "abc123"})
 
 
 def arguments(scenario_id: str = "all") -> argparse.Namespace:
