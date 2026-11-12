@@ -86,7 +86,28 @@ class TestRunExperiment:
     def test_dev_all_is_an_accepted_selection_mode(self) -> None:
         assert run_experiment.scenario_id("dev_all") == "dev_all"
 
-    @pytest.mark.parametrize("selection", ["dev", "dev_all"])
+    def test_dev_minimal_collects_the_center_configuration_in_the_median_band(
+        self,
+    ) -> None:
+        validation, _ = regular_roles("s_28", DEV_REGULAR_EXECUTION_NUMBERS)
+        median_band = LOAD_NOMINAL_LEVELS[len(LOAD_NOMINAL_LEVELS) // 2]
+
+        plan = run_experiment.build_experiment_plan("dev_minimal")
+
+        assert run_experiment.selected_scenario_ids("dev_minimal") == ("s_28",)
+        assert run_experiment.DEV_MINIMAL_LOAD_NOMINAL_LEVELS == (median_band,)
+        assert plan == [
+            ("s_28", execution_number, median_band)
+            for execution_number in DEV_REGULAR_EXECUTION_NUMBERS
+            if execution_number != validation
+        ]
+
+    def test_dev_minimal_skips_validation_without_the_flag(self) -> None:
+        assert run_experiment.build_experiment_plan(
+            "dev_minimal"
+        ) == run_experiment.build_experiment_plan("dev_minimal", no_validation=True)
+
+    @pytest.mark.parametrize("selection", ["dev", "dev_all", "dev_minimal"])
     def test_no_validation_argument_is_accepted_for_development_modes(
         self, monkeypatch, selection: str
     ) -> None:
@@ -170,7 +191,9 @@ class TestRunExperiment:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
             assert run_experiment.scenario_id(identifier) == identifier
 
-    @pytest.mark.parametrize("value", ["all", "dev", "dev_all", "s_01", "s_36"])
+    @pytest.mark.parametrize(
+        "value", ["all", "dev", "dev_all", "dev_minimal", "s_01", "s_36"]
+    )
     def test_scenario_id_accepts_known_values(self, value: str) -> None:
         assert run_experiment.scenario_id(value) == value
 

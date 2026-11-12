@@ -40,11 +40,17 @@ DEV_LOAD_NOMINAL_LEVELS = (
     LOAD_NOMINAL_LEVELS[-1],
 )
 
+# Center configuration of the matrix, CPU 1, 768 MiB and two replicas, already in dev.
+DEV_MINIMAL_SCENARIO_ID = "s_28"
+
+# Central load band, the one dev keeps between the first and the last.
+DEV_MINIMAL_LOAD_NOMINAL_LEVELS = (DEV_LOAD_NOMINAL_LEVELS[1],)
+
 # Command-line selections accepted for scenario execution.
-SCENARIO_SELECTION_MODES = ("all", "dev", "dev_all")
+SCENARIO_SELECTION_MODES = ("all", "dev", "dev_all", "dev_minimal")
 
 # Selections that use reduced execution numbers for regular scenarios.
-REDUCED_EXECUTION_MODES = ("dev", "dev_all")
+REDUCED_EXECUTION_MODES = ("dev", "dev_all", "dev_minimal")
 
 # File used as the monotonic experiment identifier counter.
 EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
@@ -93,7 +99,8 @@ def scenario_id(value: str) -> str:
         return Utils.scenario_id(value)
     except argparse.ArgumentTypeError:
         raise argparse.ArgumentTypeError(
-            "must be all, dev, dev_all, or a known scenario ID such as s_01"
+            "must be all, dev, dev_all, dev_minimal, "
+            "or a known scenario ID such as s_01"
         ) from None
 
 
@@ -111,13 +118,18 @@ def parse_arguments() -> argparse.Namespace:
             "Scenario ID, such as s_01; use dev for "
             f"{', '.join(DEV_SCENARIO_IDS)}, dev_all for every scenario with "
             "the reduced execution plan; both development modes use only the "
-            "first, median, and last load bands; use all for every scenario."
+            "first, median, and last load bands; dev_minimal collects "
+            f"{DEV_MINIMAL_SCENARIO_ID} in the median band without validation "
+            "runs; use all for every scenario."
         ),
     )
     parser.add_argument(
         "--no-validation",
         action="store_true",
-        help="Skip validation-split regular runs in dev and dev_all modes.",
+        help=(
+            "Skip validation-split regular runs in dev and dev_all modes; "
+            "dev_minimal always skips them."
+        ),
     )
     parser.add_argument(
         "--no-training",
@@ -132,7 +144,9 @@ def parse_arguments() -> argparse.Namespace:
     )
     arguments = parser.parse_args()
     if arguments.no_validation and arguments.scenario_id not in REDUCED_EXECUTION_MODES:
-        parser.error("--no-validation is only supported with dev and dev_all")
+        parser.error(
+            "--no-validation is only supported with dev, dev_all and dev_minimal"
+        )
     executions = campaign_executions(arguments.scenario_id)
     if arguments.execution is not None and arguments.execution not in executions:
         parser.error(
@@ -237,16 +251,18 @@ def build_experiment_plan(
     scenario_ids = selected_scenario_ids(selection)
     executions = campaign_executions(selection)
     planned_executions = executions if execution is None else (execution,)
-    nominal_levels = (
-        DEV_LOAD_NOMINAL_LEVELS
-        if selection in REDUCED_EXECUTION_MODES
-        else LOAD_NOMINAL_LEVELS
-    )
+    skip_validation = no_validation or selection == "dev_minimal"
+    if selection == "dev_minimal":
+        nominal_levels = DEV_MINIMAL_LOAD_NOMINAL_LEVELS
+    elif selection in REDUCED_EXECUTION_MODES:
+        nominal_levels = DEV_LOAD_NOMINAL_LEVELS
+    else:
+        nominal_levels = LOAD_NOMINAL_LEVELS
     return [
         (scenario_id, execution_number, nominal_users)
         for scenario_id in scenario_ids
         for execution_number in planned_executions
-        if not no_validation
+        if not skip_validation
         or regular_split(scenario_id, execution_number, executions) != "validation"
         for nominal_users in nominal_levels
     ]
@@ -272,6 +288,8 @@ def selected_scenario_ids(selection: str) -> tuple[str, ...]:
         return REGULAR_SCENARIO_ORDER
     if selection == "dev":
         return DEV_SCENARIO_IDS
+    if selection == "dev_minimal":
+        return (DEV_MINIMAL_SCENARIO_ID,)
     return (selection,)
 
 
