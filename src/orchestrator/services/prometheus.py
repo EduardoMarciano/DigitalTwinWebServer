@@ -51,12 +51,21 @@ SUPPORTING_CONTAINERS_SELECTOR = (
 )
 
 
-# PromQL query selecting CPU usage for supporting containers only.
-SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY = (
-    "irate(container_cpu_usage_seconds_total{"
-    f"{SUPPORTING_CONTAINERS_SELECTOR}}}"
-    f"[{CPU_RATE_WINDOW}])"
-)
+# PromQL queries auditing supporting containers: CPU usage and CFS throttling counters.
+SUPPORTING_QUERIES = {
+    "cpu_usage_seconds_total": (
+        "irate(container_cpu_usage_seconds_total{"
+        f"{SUPPORTING_CONTAINERS_SELECTOR}}}"
+        f"[{CPU_RATE_WINDOW}])"
+    ),
+    "cpu_cfs_periods_total": (
+        f"container_cpu_cfs_periods_total{{{SUPPORTING_CONTAINERS_SELECTOR}}}"
+    ),
+    "cpu_cfs_throttled_periods_total": (
+        "container_cpu_cfs_throttled_periods_total"
+        f"{{{SUPPORTING_CONTAINERS_SELECTOR}}}"
+    ),
+}
 
 
 # PromQL selector of the root cgroup, which cAdvisor reports as the whole host.
@@ -193,15 +202,16 @@ def collect_prometheus_data(
     diagnostics_dir = prometheus_dir / "diagnostics"
     diagnostics_dir.mkdir(parents=True)
     supporting_counts = {
-        "cpu_usage_seconds_total": collect_prometheus_metric(
+        name: collect_prometheus_metric(
             diagnostics_dir,
-            "cpu_usage_seconds_total",
-            SUPPORTING_CPU_USAGE_SECONDS_TOTAL_QUERY,
+            name,
+            query,
             start,
             end,
             started_event["timestamp"],
             finished_event["timestamp"],
-        ),
+        )
+        for name, query in SUPPORTING_QUERIES.items()
     }
 
     host_dir = prometheus_dir / "host"

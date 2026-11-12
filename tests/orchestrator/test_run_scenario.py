@@ -70,6 +70,24 @@ class TestRunScenario:
         }
         assert observed == expected
 
+    def test_caps_the_cpu_of_every_supporting_container(self) -> None:
+        compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
+        services = yaml.safe_load(compose_path.read_text(encoding="utf-8"))["services"]
+
+        capped = {
+            name: service["cpus"]
+            for name, service in services.items()
+            if "cpus" in service
+        }
+
+        assert capped == {
+            "mariadb": 4.0,
+            "web-server": "${SCENARIO_CPU_LIMIT_CORES}",
+            "nginx": 1.0,
+            "cadvisor": 1.0,
+            "prometheus": 1.0,
+        }
+
     def test_serializes_the_seeded_database_before_starting_replicas(self) -> None:
         compose_path = Path(__file__).parents[2] / "webServer" / "docker-compose.yml"
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))

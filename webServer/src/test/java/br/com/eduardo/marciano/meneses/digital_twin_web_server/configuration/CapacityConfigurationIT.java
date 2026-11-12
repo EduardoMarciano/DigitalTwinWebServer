@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CapacityConfigurationIT {
 
 	private static final int ACCEPT_COUNT = 100;
-	private static final int MAXIMUM_POOL_SIZE = 6;
+	private static final int MAXIMUM_POOL_SIZE = 4;
 	private static final int MARIADB_MAX_CONNECTIONS = 151;
 	private static final int MAXIMUM_REPLICAS = 3;
 

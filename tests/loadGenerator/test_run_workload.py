@@ -185,6 +185,7 @@ class TestComposeLimits:
         assert compose["services"]["locust"]["container_name"] == (
             run_workload.LOAD_GENERATOR_CONTAINER_NAME
         )
+        assert compose["services"]["locust"]["cpus"] == 4.0
 
 
 class TestEventLog:

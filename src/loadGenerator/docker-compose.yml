@@ -2,6 +2,7 @@ services:
   locust:
     image: locustio/locust:2.44.0
     container_name: digital-twin-locust
+    cpus: 4.0
     ulimits:
       nofile:
         soft: 65536

@@ -31,11 +31,13 @@ class TestPrometheus:
         )
 
         assert counts == {"cpu_usage_seconds_total": 2, "memory_working_set_bytes": 2}
-        assert supporting == {"cpu_usage_seconds_total": 2}
+        assert supporting == dict.fromkeys(prometheus.SUPPORTING_QUERIES, 2)
         assert host == dict.fromkeys(prometheus.HOST_QUERIES, 2)
         assert (tmp_path / "prometheus" / "cpu_usage_seconds_total.json").is_file()
         diagnostics_dir = tmp_path / "prometheus" / "diagnostics"
-        assert (diagnostics_dir / "cpu_usage_seconds_total.json").is_file()
+        assert sorted(path.stem for path in diagnostics_dir.iterdir()) == sorted(
+            prometheus.SUPPORTING_QUERIES
+        )
         assert not (diagnostics_dir / "memory_working_set_bytes.json").exists()
         host_dir = tmp_path / "prometheus" / "host"
         assert sorted(path.stem for path in host_dir.iterdir()) == sorted(

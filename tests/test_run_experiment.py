@@ -24,6 +24,8 @@ class TestRunExperiment:
             "s_28",
             "s_47",
             "s_48",
+            "s_53",
+            "s_54",
         )
         assert run_experiment.build_experiment_plan("dev") == [
             (scenario_id, execution_number, nominal_users)
@@ -61,7 +63,7 @@ class TestRunExperiment:
         )
 
     @pytest.mark.parametrize(
-        ("selection", "expected_runs"), (("dev", 30), ("dev_all", 324))
+        ("selection", "expected_runs"), (("dev", 42), ("dev_all", 324))
     )
     def test_no_validation_omits_only_regular_validation_runs(
         self, selection: str, expected_runs: int
