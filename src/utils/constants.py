@@ -15,8 +15,16 @@ LOAD_GENERATOR_PROCESS_COUNT = 4
 # Stable container name used while preserving Locust's Docker-managed logs.
 LOAD_GENERATOR_CONTAINER_NAME = "digital-twin-locust"
 
-# Accepted syntax for incremental experiment identifiers.
-EXPERIMENT_ID_PATTERN = re.compile(r"^experiment_[1-9][0-9]*$")
+# Syntax of the experiment collected on one machine: the desktop or one of the VMs.
+MACHINE_EXPERIMENT_ID_SYNTAX = r"experiment_[1-9][0-9]*_(?:desktop|vm[1-8])"
+
+# Accepted syntax of the experiment of one machine.
+MACHINE_EXPERIMENT_ID_PATTERN = re.compile(rf"^{MACHINE_EXPERIMENT_ID_SYNTAX}$")
+
+# Accepted syntax of an experiment: one machine, or the union of the VMs without suffix.
+EXPERIMENT_ID_PATTERN = re.compile(
+    rf"^(?:{MACHINE_EXPERIMENT_ID_SYNTAX}|experiment_[1-9][0-9]*)$"
+)
 
 # Accepted syntax and captured parts of versioned scenario identifiers.
 SCENARIO_ID_PATTERN = re.compile(r"^s_(?P<number>[0-9]{2})$")

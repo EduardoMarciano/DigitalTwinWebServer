@@ -10,7 +10,7 @@ from utils.constants import LOAD_HOLD_SECONDS, RANDOM_SEED as RANDOM_SEED
 MEASUREMENT_WINDOW_SECONDS = LOAD_HOLD_SECONDS
 
 # Version of the materialized dataset and manifest contract.
-DATASET_SCHEMA_VERSION = 19
+DATASET_SCHEMA_VERSION = 20
 
 # Dataset group every model is fitted on.
 TRAINING_GROUP = "regular_train"

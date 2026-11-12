@@ -25,6 +25,7 @@ from utils.constants import REGULAR_SCENARIO_ORDER
 
 def build_dataset_manifest(
     experiment_id: str,
+    machine_experiments: list[str],
     datasets: dict[str, dict[str, Any]],
     hold_seconds: Any,
     warmup_seconds: Any,
@@ -33,6 +34,7 @@ def build_dataset_manifest(
     """Describe the materialized dataset, its provenance and its conventions.
 
     :param experiment_id: Experiment identifier.
+    :param machine_experiments: Experiments of the machines whose runs were read.
     :param datasets: Metadata of every group written to disk.
     :param hold_seconds: Seconds each load level was held.
     :param warmup_seconds: Seconds discarded before each measured level.
@@ -42,6 +44,7 @@ def build_dataset_manifest(
     return {
         "schema_version": DATASET_SCHEMA_VERSION,
         "experiment_id": experiment_id,
+        "machine_experiments": machine_experiments,
         "formulation": "steady_state",
         "measurement_window_seconds": MEASUREMENT_WINDOW_SECONDS,
         "hold_seconds": hold_seconds,

@@ -23,7 +23,7 @@ class TestLevelRows:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -38,7 +38,7 @@ class TestLevelRows:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -53,7 +53,7 @@ class TestLevelRows:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -85,7 +85,7 @@ class TestLevelRows:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -103,7 +103,7 @@ class TestLevelRows:
     def test_rejects_a_schedule_shorter_than_the_band(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -118,7 +118,7 @@ class TestLevelRows:
     def test_reports_the_recorded_reason_for_a_failed_execution(
         self, tmp_path: Path
     ) -> None:
-        run_directory = tmp_path / f"experiment_1_s_04_exec2_band{NOMINAL}"
+        run_directory = tmp_path / f"experiment_1_desktop_s_04_exec2_band{NOMINAL}"
         run_directory.mkdir()
         (run_directory / "failure.json").write_text(
             json.dumps({"error": "Web server did not become ready"}), encoding="utf-8"
@@ -132,7 +132,7 @@ class TestLevelRows:
     def test_rejects_a_run_whose_log_was_never_compressed(self, tmp_path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         packed = run_directory / "nginx" / "requests.jsonl.gz"
         (run_directory / "nginx" / "requests.jsonl").write_text(

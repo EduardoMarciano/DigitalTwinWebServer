@@ -32,11 +32,12 @@ from machineLearning.dataset.building.sources.windows import (
     group_by_measurement_window,
 )
 from machineLearning.dataset.dataset_error import DatasetError
+from utils.constants import MACHINE_EXPERIMENT_ID_SYNTAX
 from utils.functions import Utils
 
 # Accepted directory syntax for one scenario, execution, and load-band run.
 RUN_DIRECTORY_PATTERN = re.compile(
-    r"^(?P<experiment_id>experiment_[1-9][0-9]*)_"
+    rf"^(?P<experiment_id>{MACHINE_EXPERIMENT_ID_SYNTAX})_"
     r"(?P<scenario>s_[0-9]{2})_exec(?P<execution>[1-9][0-9]*)"
     r"_band(?P<band>[1-9][0-9]*)$"
 )

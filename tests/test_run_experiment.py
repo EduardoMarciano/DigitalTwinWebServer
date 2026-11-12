@@ -196,11 +196,31 @@ class TestRunExperiment:
         assert "Scenario: s_11" in banner
         assert "Progress: 32/40" in banner
 
-    def test_increments_the_experiment_id_in_a_text_file(self, tmp_path: Path) -> None:
-        assert run_experiment.next_experiment_id(tmp_path) == "experiment_1"
-        assert run_experiment.next_experiment_id(tmp_path) == "experiment_2"
+    def test_increments_the_experiment_id_in_a_text_file(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        monkeypatch.delenv(run_experiment.MACHINE_VARIABLE, raising=False)
+        assert run_experiment.next_experiment_id(tmp_path) == "experiment_1_desktop"
+        assert run_experiment.next_experiment_id(tmp_path) == "experiment_2_desktop"
         counter = tmp_path / run_experiment.EXPERIMENT_COUNTER_FILE
         assert counter.read_text(encoding="utf-8") == "2\n"
+
+    def test_suffixes_the_experiment_id_with_the_provisioned_vm(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        monkeypatch.setenv(run_experiment.MACHINE_VARIABLE, "vm3")
+
+        assert run_experiment.next_experiment_id(tmp_path) == "experiment_1_vm3"
+
+    @pytest.mark.parametrize("machine", ["vm9", "vm0", "laptop", ""])
+    def test_rejects_a_machine_outside_the_campaign_before_counting(
+        self, tmp_path: Path, monkeypatch, machine: str
+    ) -> None:
+        monkeypatch.setenv(run_experiment.MACHINE_VARIABLE, machine)
+
+        with pytest.raises(run_experiment.ExperimentError, match="vm1 to vm8"):
+            run_experiment.next_experiment_id(tmp_path)
+        assert not (tmp_path / run_experiment.EXPERIMENT_COUNTER_FILE).exists()
 
     def test_rejects_an_invalid_experiment_counter(self, tmp_path: Path) -> None:
         counter = tmp_path / run_experiment.EXPERIMENT_COUNTER_FILE

@@ -24,30 +24,70 @@ from machineLearning.dataset.building.splitting.group_split import (
 from machineLearning.dataset.building.splitting.row_order import order_dataset_rows
 from machineLearning.dataset.dataset_error import DatasetError
 from utils import paths
+from utils.constants import MACHINE_EXPERIMENT_ID_PATTERN
+
+
+def machine_experiments(raw_directory: Path, experiment_id: str) -> list[str]:
+    """Return the machine experiments an identifier names: itself, or the VMs it unites.
+
+    :param raw_directory: Directory containing the raw.
+    :param experiment_id: One machine's experiment, or the bare identifier of a union.
+    :return: list[str] produced by the operation.
+    """
+    if MACHINE_EXPERIMENT_ID_PATTERN.fullmatch(experiment_id) is not None:
+        return [experiment_id]
+    return sorted(
+        directory.name
+        for directory in raw_directory.glob(f"{experiment_id}_vm*")
+        if directory.is_dir()
+        and MACHINE_EXPERIMENT_ID_PATTERN.fullmatch(directory.name) is not None
+    )
 
 
 def discover_runs(raw_directory: Path, experiment_id: str) -> list[Path]:
-    """
+    """Collect the runs of one machine, or of every VM a bare identifier unites.
+
     :param raw_directory: Directory containing the raw.
     :param experiment_id: Experiment identifier.
     :return: list[Path] produced by the operation.
     """
     runs: list[Path] = []
-    experiment_directory = raw_directory / experiment_id
-    if not experiment_directory.is_dir():
-        return runs
-    for scenario_directory in experiment_directory.iterdir():
-        if not scenario_directory.is_dir():
+    for machine_experiment in machine_experiments(raw_directory, experiment_id):
+        experiment_directory = raw_directory / machine_experiment
+        if not experiment_directory.is_dir():
             continue
-        for run_directory in scenario_directory.iterdir():
-            match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
-            if (
-                run_directory.is_dir()
-                and match is not None
-                and match.group("experiment_id") == experiment_id
-            ):
-                runs.append(run_directory)
+        for scenario_directory in experiment_directory.iterdir():
+            if not scenario_directory.is_dir():
+                continue
+            for run_directory in scenario_directory.iterdir():
+                match = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name)
+                if (
+                    run_directory.is_dir()
+                    and match is not None
+                    and match.group("experiment_id") == machine_experiment
+                ):
+                    runs.append(run_directory)
+    require_one_machine_per_run(runs)
     return sorted(runs)
+
+
+def require_one_machine_per_run(runs: list[Path]) -> None:
+    """Reject a union in which two machines collected the same run.
+
+    :param runs: Run directories of every machine in the experiment.
+    """
+    machines_by_run: dict[str, list[str]] = {}
+    for run_directory in runs:
+        experiment_id = RUN_DIRECTORY_PATTERN.fullmatch(run_directory.name).group(
+            "experiment_id"
+        )
+        run = run_directory.name.removeprefix(f"{experiment_id}_")
+        machines_by_run.setdefault(run, []).append(experiment_id)
+    repeated = {
+        run: sorted(ids) for run, ids in machines_by_run.items() if len(ids) > 1
+    }
+    if repeated:
+        raise DatasetError(f"Runs collected by more than one machine: {repeated}")
 
 
 def collected_value(
@@ -137,7 +177,12 @@ def build_dataset(experiment_id: str, repository_directory: Path | None = None) 
     write_manifest(
         output_directory,
         build_dataset_manifest(
-            experiment_id, datasets, hold_seconds, warmup_seconds, skipped
+            experiment_id,
+            machine_experiments(raw_directory, experiment_id),
+            datasets,
+            hold_seconds,
+            warmup_seconds,
+            skipped,
         ),
     )
     return output_directory

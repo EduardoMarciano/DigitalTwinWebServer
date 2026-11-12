@@ -180,7 +180,10 @@ class Utils:
         :return: str produced by the operation.
         """
         if EXPERIMENT_ID_PATTERN.fullmatch(value) is None:
-            raise argparse.ArgumentTypeError("must use the experiment_N format")
+            raise argparse.ArgumentTypeError(
+                "must use experiment_N_desktop, experiment_N_vm1 to _vm8, "
+                "or experiment_N for the union of the VMs"
+            )
         return value
 
     @staticmethod

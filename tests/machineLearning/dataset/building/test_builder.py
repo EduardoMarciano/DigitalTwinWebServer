@@ -36,13 +36,80 @@ from tests.machineLearning.dataset.building.support import (
 )
 
 
+class TestMachineUnion:
+    def test_a_bare_identifier_unites_the_vms_and_leaves_the_desktop_out(
+        self, tmp_path: Path
+    ) -> None:
+        create_raw_execution(
+            tmp_path, "regular", "s_01", 1, experiment_id="experiment_1_vm1"
+        )
+        create_raw_execution(
+            tmp_path, "regular", "s_01", 2, experiment_id="experiment_1_vm2"
+        )
+        create_raw_execution(tmp_path, "regular", "s_02", 1)
+
+        output_directory = build_dataset("experiment_1", tmp_path)
+
+        manifest = json.loads(
+            (output_directory / "manifest.json").read_text(encoding="utf-8")
+        )
+        runs = sorted(
+            run
+            for dataset in manifest["datasets"].values()
+            for run in dataset["included_executions"]
+        )
+        assert output_directory == tmp_path / "data" / "processed" / "experiment_1"
+        assert manifest["experiment_id"] == "experiment_1"
+        assert manifest["machine_experiments"] == [
+            "experiment_1_vm1",
+            "experiment_1_vm2",
+        ]
+        assert runs == [
+            f"experiment_1_vm1_s_01_exec1_band{NOMINAL}",
+            f"experiment_1_vm2_s_01_exec2_band{NOMINAL}",
+        ]
+
+    def test_a_machine_identifier_reads_only_that_machine(self, tmp_path: Path) -> None:
+        create_raw_execution(
+            tmp_path, "regular", "s_01", 1, experiment_id="experiment_1_vm1"
+        )
+        create_raw_execution(
+            tmp_path, "regular", "s_01", 2, experiment_id="experiment_1_vm2"
+        )
+
+        output_directory = build_dataset("experiment_1_vm2", tmp_path)
+
+        manifest = json.loads(
+            (output_directory / "manifest.json").read_text(encoding="utf-8")
+        )
+        assert manifest["machine_experiments"] == ["experiment_1_vm2"]
+
+    def test_rejects_a_run_collected_by_two_machines(self, tmp_path: Path) -> None:
+        create_raw_execution(
+            tmp_path, "regular", "s_01", 1, experiment_id="experiment_1_vm1"
+        )
+        create_raw_execution(
+            tmp_path, "regular", "s_01", 1, experiment_id="experiment_1_vm2"
+        )
+
+        with pytest.raises(DatasetError, match="more than one machine"):
+            build_dataset("experiment_1", tmp_path)
+        assert not (tmp_path / "data" / "processed").exists()
+
+    def test_a_bare_identifier_without_vms_finds_nothing(self, tmp_path: Path) -> None:
+        create_raw_execution(tmp_path, "regular", "s_01")
+
+        with pytest.raises(DatasetError, match="No raw executions"):
+            build_dataset("experiment_1", tmp_path)
+
+
 class TestDatasetBuilder:
     def test_creates_only_datasets_with_executions_for_the_experiment(
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
 
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
@@ -53,7 +120,7 @@ class TestDatasetBuilder:
         ]
         assert list(manifest["datasets"]) == ["regular_train"]
         assert manifest["schema_version"] == DATASET_SCHEMA_VERSION
-        assert manifest["experiment_id"] == "experiment_1"
+        assert manifest["experiment_id"] == "experiment_1_desktop"
         assert manifest["formulation"] == "steady_state"
         assert manifest["measurement_window_seconds"] == 10
         assert manifest["hold_seconds"] == 10
@@ -101,7 +168,7 @@ class TestDatasetBuilder:
         assert manifest["datasets"]["regular_train"] == {
             "dataset_file": "regular_train.csv",
             "row_count": LEVEL_COUNT,
-            "included_executions": [f"experiment_1_s_01_exec1_band{NOMINAL}"],
+            "included_executions": [f"experiment_1_desktop_s_01_exec1_band{NOMINAL}"],
         }
         assert manifest["load_aggregation"] == {
             "source": "metadata.json:load.schedule",
@@ -155,7 +222,7 @@ class TestDatasetBuilder:
             recorded_regular_split="validation",
         )
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
         )
@@ -177,7 +244,7 @@ class TestDatasetBuilder:
         expected_runs = dict(regular_runs)
         expected_scenarios = {group: "s_01" for group in regular_runs}
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
 
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
@@ -202,7 +269,7 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "s_01")
         create_raw_execution(tmp_path, "regular", "s_02")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular.groupby("run_id").size().nunique() == 1
@@ -211,13 +278,13 @@ class TestDatasetBuilder:
     def test_excludes_locust_warmup_from_dataset_levels(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         measurement_started_at = datetime.fromisoformat(metadata["load"]["started_at"])
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert 0 not in regular["level_index"].tolist()
@@ -231,7 +298,7 @@ class TestDatasetBuilder:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular["users"].tolist() == list(execution_levels(1))
@@ -242,7 +309,7 @@ class TestDatasetBuilder:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         levels = list(execution_levels(1))
@@ -256,7 +323,7 @@ class TestDatasetBuilder:
     def test_writes_one_row_for_every_measured_level(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert len(regular) == LEVEL_COUNT
@@ -276,12 +343,12 @@ class TestDatasetBuilder:
         run_id = create_raw_execution(tmp_path, "regular", "s_02", execution_number=1)
         assert regular_split("s_01", 6, (1, 6)) == "train"
         assert regular_split("s_02", 1, (1, 6)) == "test"
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         stale_path = output_directory / "regular_validation.csv"
         stale_path.write_bytes(b"previous validation dataset\n")
         before = {path.name: path.read_bytes() for path in output_directory.iterdir()}
         metadata_path = (
-            tmp_path / "data/raw/experiment_1/s_02" / run_id / "metadata.json"
+            tmp_path / "data/raw/experiment_1_desktop/s_02" / run_id / "metadata.json"
         )
         metadata = json.loads(metadata_path.read_text())
         metadata["load"]["schedule"][2]["users"] = metadata["load"]["schedule"][1][
@@ -290,7 +357,7 @@ class TestDatasetBuilder:
         metadata_path.write_text(json.dumps(metadata))
 
         with pytest.raises(DatasetError, match="regular_test dataset repeats"):
-            build_dataset("experiment_1", tmp_path)
+            build_dataset("experiment_1_desktop", tmp_path)
 
         assert {
             path.name: path.read_bytes() for path in output_directory.iterdir()
@@ -301,7 +368,7 @@ class TestDatasetBuilder:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         metadata = json.loads(
             (run_directory / "metadata.json").read_text(encoding="utf-8")
@@ -318,7 +385,7 @@ class TestDatasetBuilder:
             )
             metric_path.write_text(json.dumps(document), encoding="utf-8")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert regular["level_index"].tolist() == list(range(1, LEVEL_COUNT + 1))
@@ -327,7 +394,7 @@ class TestDatasetBuilder:
     def test_aggregates_the_responses_of_each_window(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         first = regular.loc[regular["level_index"] == 1].iloc[0]
@@ -351,7 +418,7 @@ class TestDatasetBuilder:
             cache_enabled=False,
         )
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").iterdir()
         )
         prometheus_directory = run_directory / "prometheus"
         start = datetime(2026, 8, 10, 15, 0, tzinfo=timezone.utc).timestamp()
@@ -390,7 +457,7 @@ class TestDatasetBuilder:
             json.dumps(memory_document), encoding="utf-8"
         )
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
 
         assert set(regular["replicas"]) == {2}
@@ -403,7 +470,7 @@ class TestDatasetBuilder:
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         request_log = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").glob(
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").glob(
                 "*/nginx/requests.jsonl.gz"
             )
         )
@@ -415,7 +482,7 @@ class TestDatasetBuilder:
         ]
         write_request_log(request_log, requests)
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         regular = pd.read_csv(output_directory / "regular_train.csv")
         second = regular.loc[regular["level_index"] == 2].iloc[0]
 
@@ -430,14 +497,14 @@ class TestDatasetBuilder:
     def test_rejects_an_invalid_request_log(self, tmp_path: Path) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
         request_log = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_01").glob(
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_01").glob(
                 "*/nginx/requests.jsonl.gz"
             )
         )
         write_request_log(request_log, ["{"])
 
         with pytest.raises(DatasetError, match="No valid dataset rows"):
-            build_dataset("experiment_1", tmp_path)
+            build_dataset("experiment_1_desktop", tmp_path)
 
     def test_records_skipped_execution_paths_relative_to_the_repository(
         self, tmp_path: Path, capsys
@@ -445,24 +512,24 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "s_01")
         create_raw_execution(tmp_path, "regular", "s_02")
         request_log = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_02").glob(
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_02").glob(
                 "*/nginx/requests.jsonl.gz"
             )
         )
         write_request_log(request_log, ["{"])
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
         )
         skipped = manifest["skipped_executions"]
 
         assert len(skipped) == 1
-        assert skipped[0]["run_id"] == f"experiment_1_s_02_exec1_band{NOMINAL}"
-        assert "data/raw/experiment_1/s_02/" in skipped[0]["reason"]
+        assert skipped[0]["run_id"] == f"experiment_1_desktop_s_02_exec1_band{NOMINAL}"
+        assert "data/raw/experiment_1_desktop/s_02/" in skipped[0]["reason"]
         assert str(tmp_path) not in skipped[0]["reason"]
         error_output = capsys.readouterr().err
-        assert error_output.startswith("1 run(s) left out of experiment_1:\n")
+        assert error_output.startswith("1 run(s) left out of experiment_1_desktop:\n")
         assert f"- {skipped[0]['run_id']}: {skipped[0]['reason']}\n" in error_output
 
     def test_writes_runs_in_the_fixed_seed_order(self, tmp_path: Path) -> None:
@@ -477,7 +544,7 @@ class TestDatasetBuilder:
             if scenario_id in collected
         ]
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         for split in ("train", "validation", "test"):
             regular = pd.read_csv(output_directory / f"regular_{split}.csv")
             ordered_runs = regular.drop_duplicates("run_id")[
@@ -508,7 +575,7 @@ class TestDatasetBuilder:
         self, tmp_path: Path
     ) -> None:
         create_raw_execution(tmp_path, "regular", "s_01")
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         dataset_path = output_directory / "regular_train.csv"
         manifest_path = output_directory / "manifest.json"
         original_dataset = dataset_path.read_bytes()
@@ -516,7 +583,7 @@ class TestDatasetBuilder:
 
         create_raw_execution(tmp_path, "regular", "s_02")
         run_directory = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_02").iterdir()
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_02").iterdir()
         )
         metadata_path = run_directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -541,7 +608,7 @@ class TestDatasetBuilder:
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
         with pytest.raises(DatasetError, match="disagree on warmup_seconds"):
-            build_dataset("experiment_1", tmp_path)
+            build_dataset("experiment_1_desktop", tmp_path)
 
         assert dataset_path.read_bytes() == original_dataset
         assert manifest_path.read_bytes() == original_manifest
@@ -552,7 +619,7 @@ class TestDatasetBuilder:
         create_raw_execution(tmp_path, "regular", "s_01")
         create_raw_execution(tmp_path, "regular", "s_02")
         metric_path = next(
-            (tmp_path / "data" / "raw" / "experiment_1" / "s_02").glob(
+            (tmp_path / "data" / "raw" / "experiment_1_desktop" / "s_02").glob(
                 f"*/prometheus/{prometheus_series.CPU_FILE}"
             )
         )
@@ -562,7 +629,7 @@ class TestDatasetBuilder:
         ]["result"][0]["values"][:-2]
         metric_path.write_text(json.dumps(document), encoding="utf-8")
 
-        output_directory = build_dataset("experiment_1", tmp_path)
+        output_directory = build_dataset("experiment_1_desktop", tmp_path)
         manifest = json.loads(
             (output_directory / "manifest.json").read_text(encoding="utf-8")
         )
@@ -574,4 +641,4 @@ class TestDatasetBuilder:
 
     def test_rejects_missing_raw_data(self, tmp_path: Path) -> None:
         with pytest.raises(DatasetError, match="No raw executions"):
-            build_dataset("experiment_1", tmp_path)
+            build_dataset("experiment_1_desktop", tmp_path)

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from utils.constants import (
     LOAD_DRAIN_SECONDS,
     LOAD_NOMINAL_LEVELS,
     LOAD_WARMUP_SECONDS,
+    MACHINE_EXPERIMENT_ID_PATTERN,
     REGULAR_EXECUTION_NUMBERS,
     REGULAR_SCENARIO_ORDER,
 )
@@ -46,6 +48,12 @@ REDUCED_EXECUTION_MODES = ("dev", "dev_all")
 
 # File used as the monotonic experiment identifier counter.
 EXPERIMENT_COUNTER_FILE = Path("data") / "raw" / "last_experiment_id.txt"
+
+# Variable set by provisioning that names the VM, vm1 to vm8, suffixed to the experiment.
+MACHINE_VARIABLE = "DIGITAL_TWIN_MACHINE"
+
+# Machine suffix of an experiment collected where provisioning set no machine name.
+DESKTOP_MACHINE = "desktop"
 
 # Estimated per-run orchestration overhead included in plan-duration reporting.
 RUN_OVERHEAD_SECONDS = 35
@@ -191,11 +199,16 @@ def print_scenario_banner(
 
 
 def next_experiment_id(repository_dir: Path) -> str:
-    """Return the next experiment id.
+    """Return the next experiment id, suffixed with the machine that collects it.
 
     :param repository_dir: Repository dir used by the operation.
     :return: str produced by the operation.
     """
+    machine = os.environ.get(MACHINE_VARIABLE, DESKTOP_MACHINE)
+    if MACHINE_EXPERIMENT_ID_PATTERN.fullmatch(f"experiment_1_{machine}") is None:
+        raise ExperimentError(
+            f"{MACHINE_VARIABLE} must be vm1 to vm8 when set, got {machine!r}"
+        )
     counter_path = repository_dir / EXPERIMENT_COUNTER_FILE
     counter_path.parent.mkdir(parents=True, exist_ok=True)
     last_id = 0
@@ -208,7 +221,7 @@ def next_experiment_id(repository_dir: Path) -> str:
         last_id = int(value)
     next_id = last_id + 1
     counter_path.write_text(f"{next_id}\n", encoding="utf-8")
-    return f"experiment_{next_id}"
+    return f"experiment_{next_id}_{machine}"
 
 
 def build_experiment_plan(

@@ -73,8 +73,8 @@ def create_raw_execution(
     replicas: int = 1,
     cache_enabled: bool = True,
     recorded_regular_split: str | None = None,
+    experiment_id: str = "experiment_1_desktop",
 ) -> str:
-    experiment_id = "experiment_1"
     run_id = f"{experiment_id}_{scenario_id}_exec{execution_number}_band{NOMINAL}"
     run_directory = (
         repository_directory / "data" / "raw" / experiment_id / scenario_id / run_id
