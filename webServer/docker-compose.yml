@@ -88,7 +88,7 @@ services:
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.60.5
     container_name: digital-twin-cadvisor
-    cpus: 1.0
+    cpus: 4.0
     command:
       - "--allow_dynamic_housekeeping=false"
       - "--housekeeping_interval=500ms"

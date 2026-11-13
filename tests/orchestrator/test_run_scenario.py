@@ -84,7 +84,7 @@ class TestRunScenario:
             "mariadb": 4.0,
             "web-server": "${SCENARIO_CPU_LIMIT_CORES}",
             "nginx": 1.0,
-            "cadvisor": 1.0,
+            "cadvisor": 4.0,
             "prometheus": 1.0,
         }
 
