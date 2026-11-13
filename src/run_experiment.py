@@ -152,6 +152,11 @@ def parse_arguments() -> argparse.Namespace:
         parser.error(
             f"--execution must be one of {executions} for {arguments.scenario_id}"
         )
+    if not build_experiment_plan(arguments.scenario_id, arguments.no_validation, arguments.execution):
+        parser.error(
+            f"--execution {arguments.execution} is a validation run for every "
+            f"configuration of {arguments.scenario_id}, so the plan is empty"
+        )
     return arguments
 
 

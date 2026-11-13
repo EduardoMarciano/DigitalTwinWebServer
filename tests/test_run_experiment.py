@@ -187,6 +187,23 @@ class TestRunExperiment:
 
         assert error.value.code == 2
 
+    def test_execution_argument_rejects_an_execution_that_leaves_the_plan_empty(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_experiment.py", "dev_minimal", "--execution", "1"]
+        )
+
+        with pytest.raises(SystemExit) as error:
+            run_experiment.parse_arguments()
+
+        assert error.value.code == 2
+
+    def test_execution_argument_accepts_an_execution_that_keeps_a_run(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["run_experiment.py", "dev_minimal", "--execution", "3"]
+        )
+
+        assert run_experiment.parse_arguments().execution == 3
+
     def test_dev_selects_only_known_scenarios(self) -> None:
         for identifier in run_experiment.DEV_SCENARIO_IDS:
             assert run_experiment.scenario_id(identifier) == identifier
