@@ -1,0 +1,164 @@
+Factor space characterisation of the collected system.
+Aggregated from 10s measurement windows, median within each execution and then across the executions of a configuration.
+Covers every split (regular_test, regular_train) because pairs that isolate a factor may fall on opposite sides of the split protocol.
+42 executions over 7 configurations, reported for the whole matrix and then for each of the 3 load bands (75, 563, 938).
+
+=========================================
+All bands - every execution of the matrix
+=========================================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Upstream response avg (ms)  Upstream response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     6              169.92                     3187.16                     3524.98                  2.81
+    2     s_02  0.5cpu 512MB 1rep cache_off     6              271.12                     2064.30                     2199.00                  1.83
+    3     s_28    1cpu 768MB 2rep cache_off     6              934.15                      576.09                      612.00                  2.07
+    4     s_54 1.5cpu 1024MB 3rep cache_off     6             1345.38                      346.62                      377.50                  2.33
+    5     s_48  1.5cpu 768MB 3rep cache_off     6             1345.70                      381.49                      416.50                  2.32
+    6     s_53  1.5cpu 1024MB 3rep cache_on     6             1624.72                       11.00                       29.25                  2.24
+    7     s_47   1.5cpu 768MB 3rep cache_on     6             1689.00                       74.36                      139.62                  2.36
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1  0                  -                          -                          -                    -
+        CPU  0.5 -> 1.5  0                  -                          -                          -                    -
+        CPU    1 -> 1.5  0                  -                          -                          -                    -
+Memory (MB)  512 -> 768  0                  -                          -                          -                    -
+Memory (MB) 512 -> 1024  0                  -                          -                          -                    -
+Memory (MB) 768 -> 1024  2          -2% worse                -22% better                -27% better           -2% better
+   Replicas      1 -> 2  0                  -                          -                          -                    -
+   Replicas      1 -> 3  0                  -                          -                          -                    -
+   Replicas      2 -> 3  0                  -                          -                          -                    -
+      Cache   off -> on  3        +18% better                 +17% worse                 +23% worse           +14% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02              0.63x                      0.65x                      0.62x                0.65x
+ 1.5cpu 768MB 3rep s_47 s_48              1.26x                      5.13x                      2.98x                0.98x
+1.5cpu 1024MB 3rep s_53 s_54              1.21x                     31.52x                     12.91x                1.04x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 1689 req/s
+Configurations within 95% of it: 2 of 7
+Lowest observed throughput: 170 req/s (10% of the highest)
+
+======================
+Band 75 (25-125 users)
+======================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Upstream response avg (ms)  Upstream response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     2              188.55                       63.58                      221.55                  1.98
+    2     s_28    1cpu 768MB 2rep cache_off     2              189.02                        8.52                       17.77                  1.78
+    3     s_02  0.5cpu 512MB 1rep cache_off     2              189.58                       15.42                       44.25                  1.77
+    4     s_53  1.5cpu 1024MB 3rep cache_on     2              190.00                        6.24                       10.60                  1.94
+    5     s_54 1.5cpu 1024MB 3rep cache_off     2              190.20                        8.73                       19.00                  1.96
+    6     s_48  1.5cpu 768MB 3rep cache_off     2              219.12                        8.68                       19.00                  1.88
+    7     s_47   1.5cpu 768MB 3rep cache_on     2              221.55                        6.25                       10.75                  1.85
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1  0                  -                          -                          -                    -
+        CPU  0.5 -> 1.5  0                  -                          -                          -                    -
+        CPU    1 -> 1.5  0                  -                          -                          -                    -
+Memory (MB)  512 -> 768  0                  -                          -                          -                    -
+Memory (MB) 512 -> 1024  0                  -                          -                          -                    -
+Memory (MB) 768 -> 1024  2         -14% worse                  +0% worse                 -1% better            +4% worse
+   Replicas      1 -> 2  0                  -                          -                          -                    -
+   Replicas      1 -> 3  0                  -                          -                          -                    -
+   Replicas      2 -> 3  0                  -                          -                          -                    -
+      Cache   off -> on  3         +0% better                +132% worse                +195% worse            +3% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02              0.99x                      0.24x                       0.2x                 0.9x
+ 1.5cpu 768MB 3rep s_47 s_48              1.01x                      1.39x                      1.77x                1.02x
+1.5cpu 1024MB 3rep s_53 s_54               1.0x                       1.4x                      1.79x                1.01x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 222 req/s
+Configurations within 95% of it: 2 of 7
+Lowest observed throughput: 189 req/s (85% of the highest)
+
+========================
+Band 563 (501-625 users)
+========================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Upstream response avg (ms)  Upstream response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     2              178.02                     3187.16                     3524.98                  2.81
+    2     s_02  0.5cpu 512MB 1rep cache_off     2              273.15                     2064.30                     2199.00                  1.83
+    3     s_28    1cpu 768MB 2rep cache_off     2              935.38                      576.09                      612.00                  2.07
+    4     s_54 1.5cpu 1024MB 3rep cache_off     2             1346.35                      346.62                      377.50                  2.40
+    5     s_48  1.5cpu 768MB 3rep cache_off     2             1347.82                      381.49                      416.50                  2.39
+    6     s_53  1.5cpu 1024MB 3rep cache_on     2             1624.72                       11.00                       29.25                  2.24
+    7     s_47   1.5cpu 768MB 3rep cache_on     2             1712.25                       74.36                      139.62                  2.36
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1  0                  -                          -                          -                    -
+        CPU  0.5 -> 1.5  0                  -                          -                          -                    -
+        CPU    1 -> 1.5  0                  -                          -                          -                    -
+Memory (MB)  512 -> 768  0                  -                          -                          -                    -
+Memory (MB) 512 -> 1024  0                  -                          -                          -                    -
+Memory (MB) 768 -> 1024  2          -3% worse                -22% better                -27% better           -2% better
+   Replicas      1 -> 2  0                  -                          -                          -                    -
+   Replicas      1 -> 3  0                  -                          -                          -                    -
+   Replicas      2 -> 3  0                  -                          -                          -                    -
+      Cache   off -> on  3        +18% better                 +17% worse                 +23% worse           +12% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02              0.65x                      0.65x                      0.62x                0.65x
+ 1.5cpu 768MB 3rep s_47 s_48              1.27x                      5.13x                      2.98x                1.01x
+1.5cpu 1024MB 3rep s_53 s_54              1.21x                     31.52x                     12.91x                1.07x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 1712 req/s
+Configurations within 95% of it: 1 of 7
+Lowest observed throughput: 178 req/s (10% of the highest)
+
+=========================
+Band 938 (876-1000 users)
+=========================
+
+Configuration ranking - worst to best by Throughput (req/s)
+ rank scenario                configuration  runs  Throughput (req/s)  Upstream response avg (ms)  Upstream response p95 (ms)  CPU per request (ms)
+    1     s_01   0.5cpu 512MB 1rep cache_on     2              161.77                     6005.57                     6388.00                  3.09
+    2     s_02  0.5cpu 512MB 1rep cache_off     2              271.12                     3572.67                     3737.52                  1.84
+    3     s_28    1cpu 768MB 2rep cache_off     2              934.90                     1036.92                     1086.50                  2.07
+    4     s_48  1.5cpu 768MB 3rep cache_off     2             1347.62                      711.22                      753.00                  2.32
+    5     s_54 1.5cpu 1024MB 3rep cache_off     2             1347.70                      720.76                      764.00                  2.33
+    6     s_47   1.5cpu 768MB 3rep cache_on     2             1713.18                      557.45                      701.25                  2.38
+    7     s_53  1.5cpu 1024MB 3rep cache_on     2             1781.98                      542.08                      714.00                  2.33
+
+Factor impact - pairs differing in a single factor
+     factor  transition  n Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+        CPU    0.5 -> 1  0                  -                          -                          -                    -
+        CPU  0.5 -> 1.5  0                  -                          -                          -                    -
+        CPU    1 -> 1.5  0                  -                          -                          -                    -
+Memory (MB)  512 -> 768  0                  -                          -                          -                    -
+Memory (MB) 512 -> 1024  0                  -                          -                          -                    -
+Memory (MB) 768 -> 1024  2         +2% better                 -0% better                  +2% worse           -1% better
+   Replicas      1 -> 2  0                  -                          -                          -                    -
+   Replicas      1 -> 3  0                  -                          -                          -                    -
+   Replicas      2 -> 3  0                  -                          -                          -                    -
+      Cache   off -> on  3        +23% better                 +42% worse                 +49% worse           +20% worse
+
+Cache comparison - identical configurations
+     configuration   on  off Throughput (req/s) Upstream response avg (ms) Upstream response p95 (ms) CPU per request (ms)
+ 0.5cpu 512MB 1rep s_01 s_02               0.6x                      0.59x                      0.59x                 0.6x
+ 1.5cpu 768MB 3rep s_47 s_48              1.27x                      1.28x                      1.07x                0.97x
+1.5cpu 1024MB 3rep s_53 s_54              1.32x                      1.33x                      1.07x                 1.0x
+
+Values above 1x favour the cache. Absolute values are in the ranking.
+
+Saturation
+Highest observed throughput: 1782 req/s
+Configurations within 95% of it: 2 of 7
+Lowest observed throughput: 162 req/s (9% of the highest)

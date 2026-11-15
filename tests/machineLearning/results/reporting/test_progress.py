@@ -30,9 +30,13 @@ class TestProgress:
         )
         assert (
             progress.model_finished(
-                2, 9, "knn", 1.24, {"trials": 7, "best_validation_mape": 4.5}
+                2,
+                9,
+                "knn",
+                1.24,
+                {"trials": 7, "best_by_target": {"cpu": {"validation_mape": 4.5}}},
             )
-            == "[2/9] knn done in 1.2s, 7 trials, best validation MAPE=4.500"
+            == "[2/9] knn done in 1.2s, 7 trials, best validation MAPE by target: cpu=4.500"
         )
 
     def test_report_not_generated_points_to_the_rebuild_command(self) -> None:
@@ -53,6 +57,6 @@ class TestProgress:
         assert progress.trial_failed("svr", 0, "ValueError: bad", 2.04) == (
             "svr: trial 1 failed, ValueError: bad, elapsed=2.0s"
         )
-        assert progress.trial_completed("svr", 4, 12.3456, 9.94) == (
-            "svr: trial 5, validation MAPE=12.346, elapsed=9.9s"
+        assert progress.trial_completed("svr", 4, {"cpu": 12.3456}, 9.94) == (
+            "svr: trial 5, validation MAPE by target: cpu=12.346, elapsed=9.9s"
         )

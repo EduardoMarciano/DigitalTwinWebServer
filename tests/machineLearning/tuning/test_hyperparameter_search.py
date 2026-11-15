@@ -17,13 +17,15 @@ def dataset(group, offset=0):
     )
 
 
-def test_score_uses_original_units_and_equal_target_weights():
+def test_score_uses_original_units_for_each_target():
     actual = np.array([[1, 10, 100, 1000]], dtype=float)
-    assert tuning.validation_score(actual, actual * 1.1) == pytest.approx(10)
+    assert list(
+        tuning.validation_mapes(actual, actual * 1.1).values()
+    ) == pytest.approx([10] * 4)
     with pytest.raises(ValueError):
-        tuning.validation_score(actual * 0, actual)
+        tuning.validation_mapes(actual * 0, actual)
     with pytest.raises(ValueError):
-        tuning.validation_score(actual, actual * np.nan)
+        tuning.validation_mapes(actual, actual * np.nan)
 
 
 def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_path):
@@ -53,7 +55,8 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
     winner, default, record = tuning.tune_model(
         Model, dataset("regular_train"), dataset("regular_validation"), 60, tmp_path
     )
-    assert winner.value == 10 and default.value == 0
+    assert all(model.value == 10 for model in winner.models.values())
+    assert default.value == 0
     assert record["trials"] == 3
     assert len((tmp_path / "ridge_trials.jsonl").read_text().splitlines()) == 3
     with pytest.raises(ValueError):
@@ -73,21 +76,130 @@ def test_deadline_stops_new_trials(monkeypatch, tmp_path):
     assert record["trials"] == 1
 
 
-def test_search_covers_sixteen_staircase_topologies():
+def test_search_covers_twelve_staircase_topologies():
     from itertools import islice
     from machineLearning.models.mlp.model import MLPModel, MLP_TOPOLOGIES
     from machineLearning.run_models import MODEL_CLASSES
 
-    assert len(set(MLP_TOPOLOGIES)) == 16
-    assert {len(t) for t in MLP_TOPOLOGIES} == {1, 2, 3, 4}
+    assert len(set(MLP_TOPOLOGIES)) == 12
+    assert {len(t) for t in MLP_TOPOLOGIES} == {2, 3, 4}
     assert (256, 128, 64, 32) in MLP_TOPOLOGIES
-    proposals = list(islice(tuning.candidates(MLPModel), 16))
+    proposals = list(islice(tuning.candidates(MLPModel), 12))
     assert {tuple(p.get("hidden_layer_sizes", (64, 32))) for p in proposals} == set(
         MLP_TOPOLOGIES
     )
     for model_class in MODEL_CLASSES:
         if model_class.name != "dummy":
-            assert next(tuning.candidates(model_class)) == {}
+            defaults = next(tuning.candidates(model_class))
+            assert model_class(**defaults).parameters() == model_class().parameters()
+
+
+def test_candidates_shuffle_the_whole_grid_reproducibly_without_repeating_defaults():
+    from sklearn.model_selection import ParameterGrid
+    from machineLearning.models import MODEL_CLASSES
+
+    for model_class in MODEL_CLASSES:
+        if not model_class.SEARCH_SPACE:
+            continue
+        proposals = list(tuning.candidates(model_class))
+        assert proposals == list(tuning.candidates(model_class))
+        keys = [tuple(sorted(parameters.items())) for parameters in proposals]
+        assert len(keys) == len(set(keys))
+        grid = list(ParameterGrid(model_class.SEARCH_SPACE))
+        assert {tuple(sorted(parameters.items())) for parameters in grid}.issubset(keys)
+        assert proposals[1:10] != grid[:9]
+
+
+def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp_path):
+    trained = []
+
+    class Model:
+        name = "example"
+
+        def __init__(self, variant=0):
+            self.variant = variant
+
+        def train(self, training, validation):
+            assert training.group == "regular_train"
+            assert validation.group == "regular_validation"
+            trained.append(self.variant)
+
+        def predict(self, data):
+            assert not hasattr(data, "targets")
+            rows = (
+                [11, 12, 13, 14],
+                [10, 14, 12, 13],
+                [12, 10, 11, 12],
+                [13, 13, 10, 10],
+            )
+            return np.tile(rows[self.variant], (data.sample_count, 1))
+
+        def parameters(self):
+            return {"variant": self.variant}
+
+    monkeypatch.setattr(
+        tuning, "candidates", lambda _: [{"variant": i} for i in range(4)]
+    )
+    validation = dataset("regular_validation")
+    winner, default, record = tuning.tune_model(
+        Model, dataset("regular_train"), validation, 60, tmp_path
+    )
+    assert trained == [0, 1, 2, 3]
+    assert default.variant == 0
+    assert [model.variant for model in winner.models.values()] == [1, 2, 3, 3]
+    np.testing.assert_array_equal(
+        winner.predict(validation.prediction_input()), validation.targets
+    )
+    assert [entry["trial"] for entry in record["best_by_target"].values()] == [
+        1,
+        2,
+        3,
+        3,
+    ]
+    trials = [
+        json.loads(line)
+        for line in (tmp_path / "example_trials.jsonl").read_text().splitlines()
+    ]
+    for target, selected in record["best_by_target"].items():
+        assert selected["validation_mape"] == min(
+            trial["validation_mape_by_target"][target] for trial in trials
+        )
+
+
+def test_failed_default_is_not_replaced_by_another_candidate(monkeypatch, tmp_path):
+    from machineLearning.models.knn import KNearestNeighboursModel
+
+    monkeypatch.setattr(
+        tuning, "candidates", lambda _: [{"n_neighbors": 30}, {"n_neighbors": 2}]
+    )
+    winner, default, record = tuning.tune_model(
+        KNearestNeighboursModel,
+        dataset("regular_train"),
+        dataset("regular_validation"),
+        60,
+        tmp_path,
+    )
+    assert default is None
+    assert record["default_validation_mape_by_target"] is None
+    assert record["failed_trials"] == 1
+    assert {entry["trial"] for entry in record["best_by_target"].values()} == {1}
+    assert all(model.n_neighbors == 2 for model in winner.models.values())
+
+
+def test_search_rejects_all_failed_candidates(monkeypatch, tmp_path):
+    from machineLearning.models.knn import KNearestNeighboursModel
+
+    monkeypatch.setattr(tuning, "candidates", lambda _: [{"n_neighbors": 30}])
+    with pytest.raises(ValueError, match="No knn candidate"):
+        tuning.tune_model(
+            KNearestNeighboursModel,
+            dataset("regular_train"),
+            dataset("regular_validation"),
+            60,
+            tmp_path,
+        )
+    trial = json.loads((tmp_path / "knn_trials.jsonl").read_text())
+    assert "requires at least n_neighbors" in trial["error"]
 
 
 def test_search_leaves_persisting_the_winner_to_the_protocol(monkeypatch, tmp_path):

@@ -7,6 +7,25 @@ import numpy as np
 from machineLearning.configuration import TARGET_COLUMNS
 
 
+def validation_mapes(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    target_names: tuple[str, ...] = tuple(TARGET_COLUMNS),
+) -> dict[str, float]:
+    """Return a finite validation MAPE for every target, in original units."""
+    if actual.shape != predicted.shape or not np.isfinite(predicted).all():
+        raise ValueError("Invalid validation predictions")
+    scores = {}
+    for target, metrics in target_metrics(actual, predicted, target_names).items():
+        score = metrics["mape"]
+        if score is None or not np.isfinite(score):
+            raise ValueError(
+                f"Validation target {target} needs a finite MAPE and positive observations"
+            )
+        scores[target] = score
+    return scores
+
+
 def target_metrics(
     actual: np.ndarray,
     predicted: np.ndarray,

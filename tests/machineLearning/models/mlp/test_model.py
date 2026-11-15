@@ -57,7 +57,8 @@ class TestMLPModel:
         model = MLPModel(hidden_layer_sizes=(4,), epochs=20, patience=3)
         model.train(training, validation)
         parameters = model.parameters()
-        assert parameters["early_stopping_monitor"] == "validation_mae"
+        assert parameters["early_stopping_monitor"] == "mean_validation_mape"
+        assert parameters["early_stopping_tolerance_unit"] == "percentage_points"
         assert parameters["early_stopping_patience"] == 3
         assert 1 <= parameters["best_epoch"] <= parameters["epochs_ran"]
 
@@ -70,8 +71,54 @@ class TestMLPModel:
             ({"epochs": 0}, "epochs"),
             ({"batch_size": 0}, "batch_size"),
             ({"patience": 0}, "patience"),
+            ({"tolerance": -1}, "tolerance"),
+            ({"tolerance": float("nan")}, "tolerance"),
         ],
     )
     def test_rejects_invalid_hyperparameters(self, arguments, message) -> None:
         with pytest.raises(ValueError, match=message):
             MLPModel(**arguments)
+
+    def test_epoch_selection_uses_original_unit_mape_and_restores_best_weights(
+        self, regression_dataset_factory, monkeypatch
+    ):
+        from dataclasses import replace
+
+        training = regression_dataset_factory("regular_train")
+        source = regression_dataset_factory("regular_validation")
+        actual = np.tile([[1.0], [100.0]], (1, 4))
+        validation = replace(
+            source,
+            identifiers=source.identifiers.iloc[:2],
+            features=source.features[:2],
+            targets=actual,
+        )
+        model = MLPModel(hidden_layer_sizes=(4,), epochs=5, patience=1)
+
+        class Regressor:
+            def __init__(self):
+                self.epoch = 0
+                self.coefs_ = [np.zeros((1, 1))]
+                self.intercepts_ = [np.zeros(1)]
+
+            def partial_fit(self, features, targets):
+                self.epoch += 1
+                self.coefs_[0][:] = self.epoch
+
+            def predict(self, features):
+                # Epoch 1 has less absolute error, but epoch 2 less percentage error.
+                values = (
+                    [[1.0], [110.0]] if self.coefs_[0][0, 0] == 2 else [[2.0], [100.0]]
+                )
+                return model._target_scaler.transform(np.tile(values, (1, 4)))
+
+        monkeypatch.setattr(model, "_build_regressor", Regressor)
+        model.train(training, validation)
+        parameters = model.parameters()
+        assert parameters["best_epoch"] == 2
+        assert parameters["epochs_ran"] == 3
+        assert parameters["best_validation_error"] == pytest.approx(5.0)
+        np.testing.assert_allclose(
+            model.predict(validation.prediction_input()),
+            np.tile([[1.0], [110.0]], (1, 4)),
+        )

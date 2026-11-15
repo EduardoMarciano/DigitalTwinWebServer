@@ -83,7 +83,11 @@ def model_finished(
     """
     return f"[{position}/{total}] {model_name} done in {duration_seconds:.1f}s" + (
         f", {tuning_record['trials']} trials, "
-        f"best validation MAPE={tuning_record['best_validation_mape']:.3f}"
+        "best validation MAPE by target: "
+        + ", ".join(
+            f"{target}={winner['validation_mape']:.3f}"
+            for target, winner in tuning_record["best_by_target"].items()
+        )
         if tuning_record is not None
         else ""
     )
@@ -123,14 +127,15 @@ def trial_failed(
 
 
 def trial_completed(
-    model_name: str, index: int, score: float, elapsed_seconds: float
+    model_name: str, index: int, scores: dict[str, float], elapsed_seconds: float
 ) -> str:
     """Report the validation score of a hyperparameter candidate.
 
     :param model_name: Name of the searched model.
     :param index: Zero-based index of the trial.
-    :param score: Mean validation MAPE of the candidate.
+    :param scores: Validation MAPE of the candidate for each target.
     :param elapsed_seconds: Seconds since the search started.
     :return: str produced by the operation.
     """
-    return f"{model_name}: trial {index + 1}, validation MAPE={score:.3f}, elapsed={elapsed_seconds:.1f}s"
+    values = ", ".join(f"{target}={score:.3f}" for target, score in scores.items())
+    return f"{model_name}: trial {index + 1}, validation MAPE by target: {values}, elapsed={elapsed_seconds:.1f}s"

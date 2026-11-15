@@ -6,12 +6,55 @@ from typing import Any
 
 from machineLearning.configuration import RANDOM_SEED, TRAINING_GROUP, VALIDATION_GROUP
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
-from machineLearning.models import MODEL_CLASSES
+from machineLearning.models import MODEL_CLASSES, SteadyStateModel
 from machineLearning.protocols import Evaluation, Fold
 from utils.functions import Utils
 
 # File recording which run landed in which partition of a fold.
 PARTITION_FILE = "partitions.csv"
+
+
+def build_tuning_trial(
+    index: int,
+    parameters: dict[str, Any],
+    scores: dict[str, float] | None,
+    duration: float,
+    elapsed: float,
+    error: str | None = None,
+) -> dict[str, Any]:
+    """Describe one completed or failed hyperparameter attempt."""
+    return {
+        "trial": index,
+        "parameters": parameters,
+        "validation_mape_by_target": scores,
+        "duration_seconds": duration,
+        "elapsed_seconds": elapsed,
+        **({"error": error} if error is not None else {}),
+    }
+
+
+def build_tuning_record(
+    trials: list[dict[str, Any]],
+    winners: dict[str, SteadyStateModel],
+    best_trials: dict[str, int],
+    best_scores: dict[str, float],
+    duration: float,
+) -> dict[str, Any]:
+    """Record each target's winner and the actual default trial's scores."""
+    return {
+        "trials": len(trials),
+        "failed_trials": sum("error" in trial for trial in trials),
+        "default_validation_mape_by_target": trials[0]["validation_mape_by_target"],
+        "duration_seconds": duration,
+        "best_by_target": {
+            target: {
+                "trial": best_trials[target],
+                "validation_mape": best_scores[target],
+                "parameters": model.parameters(),
+            }
+            for target, model in winners.items()
+        },
+    }
 
 
 def build_evaluation_metrics(
@@ -92,7 +135,7 @@ def build_fold_manifest(
         "partition_file": PARTITION_FILE,
         "tuning": {
             "seconds_per_model": tuning_seconds,
-            "metric": "mean_target_mape",
+            "metric": "per_target_mape",
             "seed": RANDOM_SEED,
             "models": tuning_records,
         },

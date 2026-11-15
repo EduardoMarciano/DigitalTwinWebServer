@@ -18,11 +18,12 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.results.metrics import validation_mapes
 
 MLP_TOPOLOGIES = [
     tuple(width // 2**layer for layer in range(depth))
     for width in (16, 64, 128, 256)
-    for depth in range(1, 5)
+    for depth in range(2, 5)
 ]
 
 
@@ -76,6 +77,8 @@ class MLPModel(SteadyStateModel):
             raise ValueError("MLP patience must be greater than zero")
         if not math.isfinite(alpha) or alpha < 0:
             raise ValueError("MLP alpha must be a finite non-negative number")
+        if not math.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("MLP tolerance must be a finite non-negative number")
 
         self.hidden_layer_sizes = tuple(hidden_layer_sizes)
         self.activation = activation
@@ -143,14 +146,15 @@ class MLPModel(SteadyStateModel):
             self._regressor.fit(features, targets)
             self._epochs_ran = int(self._regressor.n_iter_)
         else:
-            self._early_stopping_monitor = "validation_mae"
+            self._early_stopping_monitor = "mean_validation_mape"
             self._fit_until_validation_stops(
                 features,
                 targets,
                 self._feature_scaler.transform(
                     require_features(validation_dataset, "MLP validation")
                 ),
-                self._target_scaler.transform(validation_dataset.targets),
+                validation_dataset.targets,
+                validation_dataset.target_names,
             )
         self._stopped_early = self._epochs_ran < self.epochs
         self._trained = True
@@ -163,13 +167,15 @@ class MLPModel(SteadyStateModel):
         targets: np.ndarray,
         validation_features: np.ndarray,
         validation_targets: np.ndarray,
+        target_names: tuple[str, ...],
     ) -> None:
         """Run one epoch at a time and keep the weights the validation preferred.
 
         :param features: Scaled training features.
         :param targets: Scaled training targets.
         :param validation_features: Scaled validation features.
-        :param validation_targets: Scaled validation targets.
+        :param validation_targets: Validation targets in original units.
+        :param target_names: Names of the validation targets.
         """
         best_error = math.inf
         best_weights: tuple[list[np.ndarray], list[np.ndarray]] | None = None
@@ -177,14 +183,11 @@ class MLPModel(SteadyStateModel):
         for epoch in range(1, self.epochs + 1):
             self._regressor.partial_fit(features, targets)
             self._epochs_ran = epoch
-            error = float(
-                np.mean(
-                    np.abs(
-                        validation_targets
-                        - self._regressor.predict(validation_features)
-                    )
-                )
+            predictions = self._target_scaler.inverse_transform(
+                self._regressor.predict(validation_features)
             )
+            scores = validation_mapes(validation_targets, predictions, target_names)
+            error = float(np.mean(list(scores.values())))
             if error < best_error - self.tolerance:
                 best_error = error
                 best_weights = (
@@ -239,6 +242,8 @@ class MLPModel(SteadyStateModel):
             "batch_size": self.batch_size,
             "early_stopping_patience": self.patience,
             "early_stopping_monitor": self._early_stopping_monitor,
+            "early_stopping_tolerance": self.tolerance,
+            "early_stopping_tolerance_unit": "percentage_points",
             "random_state": self.random_state,
             "feature_scaling": "standard_scaler",
             "target_scaling": "standard_scaler",

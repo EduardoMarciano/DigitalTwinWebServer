@@ -18,7 +18,7 @@ from machineLearning.dataset import DatasetError, SteadyStateDataset, load_datas
 from machineLearning.dataset.building.builder import build_dataset
 from machineLearning.models import MODEL_CLASSES, SteadyStateModel
 from machineLearning.report.generation import MATRIX, TABLES, generate_report
-from machineLearning.results import (
+from machineLearning.results.reporting.writer import (
     create_results_directory,
     save_experiment_summary,
     save_results,
@@ -81,7 +81,7 @@ def parse_arguments() -> argparse.Namespace:
         "--tuning-seconds",
         type=float,
         default=0.0,
-        help="Search budget per model per fold, shared by all three protocols. "
+        help="Search budget per model per fold, shared by all four protocols. "
         "Zero trains every model with its defaults.",
     )
     return parser.parse_args()

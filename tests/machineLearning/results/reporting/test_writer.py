@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from machineLearning import results
+from machineLearning.results.reporting import writer
 
 
 class ResultModel:
@@ -22,7 +22,7 @@ class ResultModel:
 
 class TestResultsWriter:
     def test_creates_a_unique_results_directory(self, tmp_path: Path) -> None:
-        training_id, directory = results.create_results_directory(
+        training_id, directory = writer.create_results_directory(
             tmp_path, "experiment_1"
         )
 
@@ -36,7 +36,7 @@ class TestResultsWriter:
         dataset = regression_dataset_factory("regular_test")
         predictions = dataset.targets + 1.0
 
-        summary = results.save_results(
+        summary = writer.save_results(
             tmp_path, dataset, ResultModel(), predictions, 0.25
         )
 
@@ -59,9 +59,7 @@ class TestResultsWriter:
     ) -> None:
         dataset = regression_dataset_factory()
         with pytest.raises(ValueError, match="returned predictions"):
-            results.save_results(
-                tmp_path, dataset, ResultModel(), np.empty((1, 2)), 0.1
-            )
+            writer.save_results(tmp_path, dataset, ResultModel(), np.empty((1, 2)), 0.1)
 
     def test_saves_an_insufficient_data_result(self, tmp_path: Path) -> None:
         dataset = SimpleNamespace(
@@ -71,7 +69,7 @@ class TestResultsWriter:
             group="combinatorial_generalization_test",
         )
 
-        summary = results.save_results(
+        summary = writer.save_results(
             tmp_path, dataset, ResultModel(), np.empty((0, 2)), 0.2
         )
 
@@ -98,7 +96,7 @@ class TestResultsWriter:
             },
         ]
 
-        results.save_experiment_summary(tmp_path, {"status": "completed"}, summaries)
+        writer.save_experiment_summary(tmp_path, {"status": "completed"}, summaries)
 
         assert (
             json.loads((tmp_path / "run_manifest.json").read_text())["status"]
