@@ -52,6 +52,10 @@ class TestStrategies:
         )
         (tmp_path / protocol.name).mkdir()
 
+        released = []
+        monkeypatch.setattr(
+            strategies, "release_freed_memory", lambda: released.append(True)
+        )
         task, outcome, error = strategies.train_task((0, 0, 0, 1))
         assert task == (0, 0, 0, 1) and error is None
         assert outcome["model"] == "dummy"
@@ -65,3 +69,7 @@ class TestStrategies:
             None,
             "RuntimeError: diverged",
         )
+        assert released == [True, True]
+
+    def test_releasing_memory_hands_freed_heap_back(self) -> None:
+        strategies.release_freed_memory()

@@ -62,6 +62,7 @@ def tune_model(
     validation: SteadyStateDataset,
     seconds: float,
     directory: Path,
+    label: str,
 ) -> tuple[TargetSelectedModel, SteadyStateModel | None, dict[str, Any]]:
     """Keep each target's best candidate; finish a trial crossing the deadline.
 
@@ -70,6 +71,7 @@ def tune_model(
     :param validation: Validation dataset driving the selection.
     :param seconds: Search budget per model, in seconds.
     :param directory: Directory receiving the trials file.
+    :param label: Protocol, fold and model, naming the search in terminal lines.
     :return: Target-selected model, actual defaults if usable, and tuning record.
     """
     if not np.isfinite(seconds) or seconds <= 0 or validation.sample_count == 0:
@@ -112,7 +114,7 @@ def tune_model(
                 output.flush()
                 print(
                     progress.trial_failed(
-                        model_class.name,
+                        label,
                         index,
                         trial["error"],
                         trial["elapsed_seconds"],
@@ -150,7 +152,7 @@ def tune_model(
             output.flush()
             print(
                 progress.trial_improved(
-                    model_class.name, index, improved, scores, trial["elapsed_seconds"]
+                    label, index, improved, scores, trial["elapsed_seconds"]
                 ),
                 flush=True,
             )

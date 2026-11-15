@@ -56,7 +56,12 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
         tuning, "candidates", lambda name: [{}, {"value": 10}, {"value": 20}]
     )
     winner, default, record = tuning.tune_model(
-        Model, dataset("regular_train"), dataset("regular_validation"), 60, tmp_path
+        Model,
+        dataset("regular_train"),
+        dataset("regular_validation"),
+        60,
+        tmp_path,
+        "label",
     )
     assert all(model.value == 10 for model, _ in winner.models.values())
     assert default.value == 0
@@ -68,7 +73,12 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
     assert [trial["trial"] for trial in recorded] == [0, 1]
     with pytest.raises(ValueError):
         tuning.tune_model(
-            Model, dataset("regular_train"), dataset("regular_validation"), 0, tmp_path
+            Model,
+            dataset("regular_train"),
+            dataset("regular_validation"),
+            0,
+            tmp_path,
+            "label",
         )
 
 
@@ -78,7 +88,12 @@ def test_deadline_stops_new_trials(monkeypatch, tmp_path):
     ticks = iter([0, 0, 2, 2, 2, 2])
     monkeypatch.setattr(tuning, "perf_counter", lambda: next(ticks))
     _, _, record = tuning.tune_model(
-        RidgeModel, dataset("regular_train"), dataset("regular_validation"), 1, tmp_path
+        RidgeModel,
+        dataset("regular_train"),
+        dataset("regular_validation"),
+        1,
+        tmp_path,
+        "label",
     )
     assert record["trials"] == 1
 
@@ -176,7 +191,7 @@ def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp
     )
     validation = dataset("regular_validation")
     winner, default, record = tuning.tune_model(
-        Model, dataset("regular_train"), validation, 60, tmp_path
+        Model, dataset("regular_train"), validation, 60, tmp_path, "label"
     )
     assert trained == [0, 1, 2, 3]
     assert default.variant == 0
@@ -219,6 +234,7 @@ def test_failed_default_is_not_replaced_by_another_candidate(monkeypatch, tmp_pa
         dataset("regular_validation"),
         60,
         tmp_path,
+        "label",
     )
     assert default is None
     assert record["default_validation_mape_by_target"] is None
@@ -238,6 +254,7 @@ def test_search_rejects_all_failed_candidates(monkeypatch, tmp_path):
             dataset("regular_validation"),
             60,
             tmp_path,
+            "label",
         )
     trial = json.loads((tmp_path / "knn_trials.jsonl").read_text())
     assert "requires at least n_neighbors" in trial["error"]
@@ -255,6 +272,7 @@ def test_winners_keep_only_their_target_estimator(monkeypatch, tmp_path):
         dataset("regular_validation"),
         60,
         tmp_path,
+        "label",
     )
     for target, (model, column) in winner.models.items():
         assert column == 0
@@ -274,6 +292,7 @@ def test_search_leaves_persisting_the_winner_to_the_protocol(monkeypatch, tmp_pa
         dataset("regular_validation"),
         60,
         tmp_path,
+        "label",
     )
 
     assert not (tmp_path / "models").exists()

@@ -164,7 +164,7 @@ def record_training(monkeypatch, datasets, tmp_path) -> list[tuple]:
     """
     calls: list[tuple] = []
 
-    def train(model_class, training, validation, seconds, directory):
+    def train(model_class, training, validation, seconds, directory, label):
         calls.append(
             (
                 seconds,

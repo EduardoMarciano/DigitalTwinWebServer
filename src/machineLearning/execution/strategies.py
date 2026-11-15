@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import ctypes
+import gc
+import math
 import multiprocessing
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +33,19 @@ PARALLEL_DISPATCH_ORDER = (
     "ridge",
     "dummy",
 )
+
+# Peak memory one training of each model may reach, in GB; estimates until measured.
+MEMORY_RESERVATION_GB = {
+    "mlp": 1.7,
+    "svr": 1.7,
+    "random_forest": 9.0,
+    "xgboost": 5.0,
+    "gam": 1.7,
+    "decision_tree": 1.7,
+    "knn": 1.7,
+    "ridge": 1.7,
+    "dummy": 1.7,
+}
 
 # Failed trainings named in the error that ends the run; the rest are only counted.
 LISTED_FAILURES = 10
@@ -178,6 +194,27 @@ def execute_fold(
     )
 
 
+def require_memory_budget(
+    memory_budget_gb: float | None, processes: int
+) -> float | None:
+    """Return the memory budget after checking every model's training fits in it.
+
+    :param memory_budget_gb: Memory the running trainings may reserve, or None for no limit.
+    :param processes: Training processes the run uses.
+    :return: float | None produced by the operation.
+    """
+    if memory_budget_gb is None:
+        return None
+    if processes == 1:
+        raise ValueError("A memory budget needs more than one training process")
+    largest = max(MEMORY_RESERVATION_GB[model.name] for model in MODEL_CLASSES)
+    if not math.isfinite(memory_budget_gb) or memory_budget_gb < largest:
+        raise ValueError(
+            f"The memory budget must be finite and fit the largest training, {largest} GB"
+        )
+    return memory_budget_gb
+
+
 def run_parallel(
     experiment_id: str,
     training_id: str,
@@ -186,6 +223,7 @@ def run_parallel(
     tuning_seconds: float,
     skip_build: bool,
     processes: int,
+    memory_budget_gb: float | None,
 ) -> list[list[dict[str, Any]]]:
     """Train every model of every fold on pinned processes, slowest models first.
 
@@ -196,6 +234,7 @@ def run_parallel(
     :param tuning_seconds: Search budget per model and per fold.
     :param skip_build: Whether the dataset already materialized was reused.
     :param processes: Training processes, each pinned to its own physical core.
+    :param memory_budget_gb: Memory the running trainings may reserve, or None for no limit.
     :return: Summaries each protocol reports, in the order of the plans.
     """
     model_count = len(MODEL_CLASSES)
@@ -215,7 +254,7 @@ def run_parallel(
         key=lambda task: PARALLEL_DISPATCH_ORDER.index(MODEL_CLASSES[task[2]].name)
     )
     cpus = physical_cpus()[:processes]
-    print(progress.parallel_plan(len(tasks), cpus), flush=True)
+    print(progress.parallel_plan(len(tasks), cpus, memory_budget_gb), flush=True)
 
     _parallel_run.update(
         experiment_id=experiment_id,
@@ -233,6 +272,10 @@ def run_parallel(
         [[] for _ in folds] for _, folds in plans
     ]
     failures = []
+    pending = list(tasks)
+    running: dict[Future, tuple[int, int, int, int]] = {}
+    reserved = 0.0
+    done = 0
     try:
         with ProcessPoolExecutor(
             processes,
@@ -240,42 +283,77 @@ def run_parallel(
             initializer=pin_worker,
             initargs=(reserved_cpus,),
         ) as pool:
-            futures = {pool.submit(train_task, task): task for task in tasks}
-            for done, future in enumerate(as_completed(futures), start=1):
-                task = futures[future]
-                try:
-                    _, outcome, error = future.result()
-                # A worker killed by the kernel breaks the pool: its pending trainings fail.
-                except Exception as broken:
-                    outcome, error = None, f"{type(broken).__name__}: {broken}"
-                plan_index, fold_index, model_index, _ = task
-                protocol, folds = plans[plan_index]
-                fold = folds[fold_index]
-                name = MODEL_CLASSES[model_index].name
-                print(
-                    progress.training_finished(
-                        done, len(tasks), protocol.name, fold.name, name, error
-                    ),
-                    flush=True,
-                )
-                if outcome is None:
-                    failures.append(f"{protocol.name} {fold.name} {name}: {error}")
-                    continue
-                outcomes = finished.setdefault((plan_index, fold_index), {})
-                outcomes[model_index] = outcome
-                if len(outcomes) == model_count:
-                    fold_summaries[plan_index][fold_index] = finish_fold(
-                        experiment_id,
-                        training_id,
-                        fold,
-                        protocol,
-                        fold_directory(
-                            protocol, results_directory / protocol.name, fold
+            while pending or running:
+                broken_pool = None
+                # Each free process takes the first waiting training whose memory still fits.
+                while pending and len(running) < processes:
+                    task = next(
+                        (
+                            waiting
+                            for waiting in pending
+                            if memory_budget_gb is None
+                            or reserved + task_reservation(waiting) <= memory_budget_gb
                         ),
-                        tuning_seconds,
-                        skip_build,
-                        [outcomes[index] for index in range(model_count)],
+                        None,
                     )
+                    if task is None:
+                        break
+                    pending.remove(task)
+                    try:
+                        running[pool.submit(train_task, task)] = task
+                    # A worker killed by the kernel breaks the pool: nothing else is accepted.
+                    except Exception as broken:
+                        broken_pool = f"{type(broken).__name__}: {broken}"
+                        pending.insert(0, task)
+                        break
+                    reserved += task_reservation(task)
+                if broken_pool is not None:
+                    completed = []
+                    abandoned = [(task, None, broken_pool) for task in pending]
+                    pending.clear()
+                else:
+                    completed, _ = wait(running, return_when=FIRST_COMPLETED)
+                    abandoned = []
+                results = []
+                for future in completed:
+                    task = running.pop(future)
+                    reserved -= task_reservation(task)
+                    try:
+                        _, outcome, error = future.result()
+                    # A worker killed by the kernel breaks the pool: its pending trainings fail.
+                    except Exception as broken:
+                        outcome, error = None, f"{type(broken).__name__}: {broken}"
+                    results.append((task, outcome, error))
+                for task, outcome, error in results + abandoned:
+                    done += 1
+                    plan_index, fold_index, model_index, _ = task
+                    protocol, folds = plans[plan_index]
+                    fold = folds[fold_index]
+                    name = MODEL_CLASSES[model_index].name
+                    print(
+                        progress.training_finished(
+                            done, len(tasks), protocol.name, fold.name, name, error
+                        ),
+                        flush=True,
+                    )
+                    if outcome is None:
+                        failures.append(f"{protocol.name} {fold.name} {name}: {error}")
+                        continue
+                    outcomes = finished.setdefault((plan_index, fold_index), {})
+                    outcomes[model_index] = outcome
+                    if len(outcomes) == model_count:
+                        fold_summaries[plan_index][fold_index] = finish_fold(
+                            experiment_id,
+                            training_id,
+                            fold,
+                            protocol,
+                            fold_directory(
+                                protocol, results_directory / protocol.name, fold
+                            ),
+                            tuning_seconds,
+                            skip_build,
+                            [outcomes[index] for index in range(model_count)],
+                        )
     finally:
         _parallel_run.clear()
     if failures:
@@ -323,4 +401,21 @@ def train_task(
         )
     except Exception as error:
         return task, None, f"{type(error).__name__}: {error}"
+    finally:
+        release_freed_memory()
     return task, outcome, None
+
+
+def release_freed_memory() -> None:
+    """Hand back to the system what a finished training freed, before the next one starts."""
+    gc.collect()
+    ctypes.CDLL("libc.so.6").malloc_trim(0)
+
+
+def task_reservation(task: tuple[int, int, int, int]) -> float:
+    """Give the memory one training reserves while it runs.
+
+    :param task: Plan, fold and model indices, and the position of the training.
+    :return: float peak memory of the model's training, in GB.
+    """
+    return MEMORY_RESERVATION_GB[MODEL_CLASSES[task[2]].name]

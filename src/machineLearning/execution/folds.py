@@ -75,6 +75,7 @@ def train_model(
     validation: SteadyStateDataset | None,
     tuning_seconds: float,
     results_directory: Path,
+    label: str,
 ) -> tuple[SteadyStateModel, SteadyStateModel | None, dict[str, Any] | None]:
     """Search the model hyperparameters, or fit it once with its defaults.
 
@@ -86,11 +87,17 @@ def train_model(
     :param validation: Validation dataset driving the selection.
     :param tuning_seconds: Search budget per model; zero disables tuning.
     :param results_directory: Directory receiving the trials file.
+    :param label: Protocol, fold and model, naming the search in terminal lines.
     :return: Trained model, the defaults model when searched, and its record.
     """
     if tuning_seconds and model_class.SEARCH_SPACE:
         return tune_model(
-            model_class, training_dataset, validation, tuning_seconds, results_directory
+            model_class,
+            training_dataset,
+            validation,
+            tuning_seconds,
+            results_directory,
+            label,
         )
     model = model_class()
     model.train(training_dataset, validation)
@@ -187,12 +194,16 @@ def train_fold_model(
         else frozenset({TRAINING_GROUP})
     )
     started_at = Utils.utc_now()
-    print(
-        progress.model_started(position, total_trainings, model_class.name), flush=True
-    )
+    label = progress.training_label(protocol.name, fold.name, model_class.name)
+    print(progress.model_started(position, total_trainings, label), flush=True)
     started_counter = perf_counter()
     model, default_model, tuning_record = train_model(
-        model_class, training_dataset, validation, tuning_seconds, results_directory
+        model_class,
+        training_dataset,
+        validation,
+        tuning_seconds,
+        results_directory,
+        label,
     )
     training_duration_seconds = perf_counter() - started_counter
     if protocol.persists_fitted_models:
@@ -219,7 +230,7 @@ def train_fold_model(
         progress.model_finished(
             position,
             total_trainings,
-            model_class.name,
+            label,
             training_duration_seconds,
             tuning_record,
         ),

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -128,10 +129,11 @@ class TestRunModels:
                 build_only=False,
                 tuning_seconds=0,
                 processes=1,
+                memory_budget_gb=None,
             ),
         )
 
-        def fail(experiment_id, skip_build=False, tuning_seconds=0.0, processes=1):
+        def fail(experiment_id, skip_build, tuning_seconds, processes, budget):
             raise run_models.DatasetError("invalid dataset")
 
         monkeypatch.setattr(run_models, "run", fail)
@@ -152,12 +154,13 @@ class TestRunModels:
                 build_only=False,
                 tuning_seconds=0,
                 processes=1,
+                memory_budget_gb=None,
             ),
         )
         monkeypatch.setattr(
             run_models,
             "run",
-            lambda experiment_id, skip_build=False, tuning_seconds=0.0, processes=1: (
+            lambda experiment_id, skip_build, tuning_seconds, processes, budget: (
                 tmp_path
             ),
         )
@@ -183,9 +186,16 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "run",
-            lambda experiment_id, skip_build=False, tuning_seconds=0.0, processes=1: (
+            lambda experiment_id, skip_build, tuning_seconds, processes, budget: (
                 calls.append(
-                    ("run", experiment_id, skip_build, tuning_seconds, processes)
+                    (
+                        "run",
+                        experiment_id,
+                        skip_build,
+                        tuning_seconds,
+                        processes,
+                        budget,
+                    )
                 )
                 or tmp_path
             ),
@@ -198,9 +208,9 @@ class TestRunModels:
             ),
         )
 
-        assert run_models.run_and_report("experiment_1", True, 30.0, 4) == 0
+        assert run_models.run_and_report("experiment_1", True, 30.0, 4, 300.0) == 0
         assert calls == [
-            ("run", "experiment_1", True, 30.0, 4),
+            ("run", "experiment_1", True, 30.0, 4, 300.0),
             ("table-report", "experiment_1"),
             ("matrix-report", "experiment_1"),
         ]
@@ -257,11 +267,11 @@ class TestRun:
 
         lines = capsys.readouterr().out.splitlines()
         folds = [line for line in lines if line.startswith("Fold ")]
-        trainings = [line for line in lines if line.endswith("Training dummy...")]
+        trainings = [line for line in lines if line.endswith(" dummy...")]
         assert folds[0] == "Fold 1/%d: regular regular" % total
         assert folds[-1].startswith(f"Fold {total}/{total}: extrapolation ")
-        assert trainings[0] == f"[1/{total}] Training dummy..."
-        assert trainings[-1] == f"[{total}/{total}] Training dummy..."
+        assert trainings[0] == f"[1/{total}] Training regular dummy..."
+        assert trainings[-1].startswith(f"[{total}/{total}] Training extrapolation ")
 
     def test_archives_every_fold_without_serializing_its_estimator(
         self, datasets, monkeypatch, tmp_path
@@ -423,10 +433,10 @@ class TestParallelRun:
         single_core(monkeypatch)
         trained = folds.train_model
 
-        def train(model_class, training, validation, seconds, directory):
+        def train(model_class, training, validation, seconds, directory, label):
             if directory.name == "s_01":
                 raise RuntimeError("diverged")
-            return trained(model_class, training, validation, seconds, directory)
+            return trained(model_class, training, validation, seconds, directory, label)
 
         monkeypatch.setattr(folds, "train_model", train)
 
@@ -455,16 +465,70 @@ class TestParallelRun:
         single_core(monkeypatch)
         trained = folds.train_model
 
-        def train(model_class, training, validation, seconds, directory):
+        def train(model_class, training, validation, seconds, directory, label):
             if directory.name == "s_01":
                 os._exit(1)
-            return trained(model_class, training, validation, seconds, directory)
+            return trained(model_class, training, validation, seconds, directory, label)
 
         monkeypatch.setattr(folds, "train_model", train)
 
         with pytest.raises(ValueError, match="BrokenProcessPool"):
             run_models.run("experiment_1", True, 0, 2)
         assert not (tmp_path / "summary.json").exists()
+
+    def test_the_memory_budget_keeps_reservations_from_overlapping(
+        self, datasets, monkeypatch, tmp_path
+    ) -> None:
+        record_training(monkeypatch, datasets, tmp_path)
+        monkeypatch.setattr(strategies, "MODEL_CLASSES", [DummyRegressor, RidgeModel])
+        monkeypatch.setattr(folds, "generate_report", lambda *args: None)
+        monkeypatch.setattr(
+            strategies, "MEMORY_RESERVATION_GB", {"dummy": 6.0, "ridge": 6.0}
+        )
+        single_core(monkeypatch)
+        log = tmp_path / "intervals.log"
+        trained = folds.train_model
+
+        def train(model_class, training, validation, seconds, directory, label):
+            started = time.monotonic()
+            result = trained(
+                model_class, training, validation, seconds, directory, label
+            )
+            with log.open("a") as output:
+                output.write(f"{started} {time.monotonic()}\n")
+            return result
+
+        monkeypatch.setattr(folds, "train_model", train)
+        directory = tmp_path / "budgeted"
+        monkeypatch.setattr(
+            run_models,
+            "create_results_directory",
+            lambda *args: ("test_run", directory),
+        )
+
+        run_models.run("experiment_1", True, 0, 2, 10.0)
+
+        intervals = sorted(
+            tuple(map(float, line.split())) for line in log.read_text().splitlines()
+        )
+        assert len(intervals) == 2 * 64
+        assert all(
+            previous[1] <= following[0]
+            for previous, following in zip(intervals, intervals[1:])
+        )
+        manifest = json.loads((directory / "run_manifest.json").read_text())
+        assert manifest["memory_budget_gb"] == 10.0
+
+    def test_refuses_a_memory_budget_that_cannot_hold_a_training(
+        self, monkeypatch
+    ) -> None:
+        assert strategies.require_memory_budget(None, 1) is None
+        assert strategies.require_memory_budget(300.0, 64) == 300.0
+        for budget, processes in ((300.0, 1), (4.0, 2), (float("inf"), 2)):
+            with pytest.raises(ValueError, match="memory budget"):
+                strategies.require_memory_budget(budget, processes)
+        with pytest.raises(ValueError, match="memory budget"):
+            run_models.run("experiment_1", True, 0, 1, 300.0)
 
     def test_refuses_more_processes_than_physical_cores(self, monkeypatch) -> None:
         monkeypatch.setattr(cpus, "physical_cpus", lambda: [0, 2])

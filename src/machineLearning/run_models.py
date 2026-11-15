@@ -13,7 +13,11 @@ from time import perf_counter
 from machineLearning.dataset import DatasetError, load_datasets
 from machineLearning.dataset.building.builder import build_dataset
 from machineLearning.execution.cpus import require_processes
-from machineLearning.execution.strategies import run_parallel, run_sequential
+from machineLearning.execution.strategies import (
+    require_memory_budget,
+    run_parallel,
+    run_sequential,
+)
 from machineLearning.report.generation import MATRIX, TABLES, generate_report
 from machineLearning.results.reporting import progress
 from machineLearning.results.reporting.manifests import build_training_manifest
@@ -65,6 +69,13 @@ def parse_arguments() -> argparse.Namespace:
         help="Training processes, each pinned to its own physical core. "
         "One trains every model in turn.",
     )
+    parser.add_argument(
+        "--memory-budget-gb",
+        type=float,
+        default=None,
+        help="Memory the running trainings may reserve together, by the peak each "
+        "model's training reaches. Without it, every free process takes a training.",
+    )
     return parser.parse_args()
 
 
@@ -99,6 +110,7 @@ def run(
     skip_build: bool = False,
     tuning_seconds: float = 0.0,
     processes: int = 1,
+    memory_budget_gb: float | None = None,
 ) -> Path:
     """Train and evaluate all configured models under every protocol.
 
@@ -106,10 +118,12 @@ def run(
     :param skip_build: Whether to reuse the dataset already materialized.
     :param tuning_seconds: Search budget per model and per fold.
     :param processes: Training processes, each pinned to its own physical core.
+    :param memory_budget_gb: Memory the running trainings may reserve, or None for no limit.
     :return: Path produced by the operation.
     """
     tuning_seconds = require_tuning_seconds(tuning_seconds)
     processes = require_processes(processes)
+    memory_budget_gb = require_memory_budget(memory_budget_gb, processes)
     repository_directory = paths.repository_root()
     if skip_build:
         print(
@@ -151,6 +165,7 @@ def run(
             tuning_seconds,
             skip_build,
             processes,
+            memory_budget_gb,
         )
     reported = [
         summary
@@ -167,6 +182,7 @@ def run(
             skip_build,
             tuning_seconds,
             processes,
+            memory_budget_gb,
             started_at,
         ),
         reported,
@@ -179,6 +195,7 @@ def run_and_report(
     skip_build: bool = False,
     tuning_seconds: float = 0.0,
     processes: int = 1,
+    memory_budget_gb: float | None = None,
 ) -> int:
     """Train every model and write the reports the training results feed.
 
@@ -186,11 +203,14 @@ def run_and_report(
     :param skip_build: Whether the materialized dataset should be reused.
     :param tuning_seconds: Search budget per model and per fold.
     :param processes: Training processes, each pinned to its own physical core.
+    :param memory_budget_gb: Memory the running trainings may reserve, or None for no limit.
     :return: int produced by the operation.
     """
     print(f"Training the models for {experiment_id}...", flush=True)
     try:
-        results_directory = run(experiment_id, skip_build, tuning_seconds, processes)
+        results_directory = run(
+            experiment_id, skip_build, tuning_seconds, processes, memory_budget_gb
+        )
     except (DatasetError, OSError, ValueError) as error:
         print(
             f"Models not trained ({type(error).__name__}): {error}. The training "
@@ -217,6 +237,7 @@ def main() -> int:
         arguments.skip_build,
         arguments.tuning_seconds,
         arguments.processes,
+        arguments.memory_budget_gb,
     )
 
 
