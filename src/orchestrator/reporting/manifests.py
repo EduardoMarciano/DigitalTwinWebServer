@@ -138,7 +138,9 @@ def build_run_manifest(
     }
 
 
-def build_machine_identity(processor: dict[str, Any], instance: dict[str, str | None], software: dict[str, str]) -> dict[str, Any]:
+def build_machine_identity(
+    processor: dict[str, Any], instance: dict[str, str | None], software: dict[str, str]
+) -> dict[str, Any]:
     """Describe the host a run ran on, for audit and never as a feature.
 
     :param processor: Processor and kernel of the host.

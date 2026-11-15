@@ -55,8 +55,7 @@ def instance() -> dict[str, str | None]:
     :return: dict[str, str | None] produced by the operation.
     """
     return {
-        name: os.environ.get(variable)
-        for name, variable in INSTANCE_VARIABLES.items()
+        name: os.environ.get(variable) for name, variable in INSTANCE_VARIABLES.items()
     }
 
 

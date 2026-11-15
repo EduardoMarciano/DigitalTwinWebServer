@@ -135,7 +135,12 @@ def run(
     started_at = utc_now()
     if processes == 1:
         protocol_summaries = run_sequential(
-            experiment_id, training_id, plans, results_directory, tuning_seconds, skip_build
+            experiment_id,
+            training_id,
+            plans,
+            results_directory,
+            tuning_seconds,
+            skip_build,
         )
     else:
         protocol_summaries = run_parallel(

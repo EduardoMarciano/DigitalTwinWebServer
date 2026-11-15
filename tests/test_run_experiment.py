@@ -187,7 +187,9 @@ class TestRunExperiment:
 
         assert error.value.code == 2
 
-    def test_execution_argument_rejects_an_execution_that_leaves_the_plan_empty(self, monkeypatch) -> None:
+    def test_execution_argument_rejects_an_execution_that_leaves_the_plan_empty(
+        self, monkeypatch
+    ) -> None:
         monkeypatch.setattr(
             sys, "argv", ["run_experiment.py", "dev_minimal", "--execution", "1"]
         )
@@ -197,7 +199,9 @@ class TestRunExperiment:
 
         assert error.value.code == 2
 
-    def test_execution_argument_accepts_an_execution_that_keeps_a_run(self, monkeypatch) -> None:
+    def test_execution_argument_accepts_an_execution_that_keeps_a_run(
+        self, monkeypatch
+    ) -> None:
         monkeypatch.setattr(
             sys, "argv", ["run_experiment.py", "dev_minimal", "--execution", "3"]
         )

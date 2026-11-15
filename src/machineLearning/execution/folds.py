@@ -14,7 +14,10 @@ from machineLearning.models import SteadyStateModel
 from machineLearning.protocols import Evaluation, Fold, HeldOutGroupEvaluation
 from machineLearning.report.generation import TABLES, generate_report
 from machineLearning.results.reporting import progress
-from machineLearning.results.reporting.manifests import PARTITION_FILE, build_fold_manifest
+from machineLearning.results.reporting.manifests import (
+    PARTITION_FILE,
+    build_fold_manifest,
+)
 from machineLearning.results.reporting.writer import (
     save_experiment_summary,
     save_results,
@@ -152,7 +155,16 @@ def fold_directory(protocol: Evaluation, directory: Path, fold: Fold) -> Path:
     return directory
 
 
-def train_fold_model(experiment_id: str, fold: Fold, protocol: Evaluation, model_class: type[SteadyStateModel], results_directory: Path, tuning_seconds: float, position: int, total_trainings: int) -> dict[str, Any]:
+def train_fold_model(
+    experiment_id: str,
+    fold: Fold,
+    protocol: Evaluation,
+    model_class: type[SteadyStateModel],
+    results_directory: Path,
+    tuning_seconds: float,
+    position: int,
+    total_trainings: int,
+) -> dict[str, Any]:
     """Train one model on one fold and score it on every group of the fold.
 
     :param experiment_id: Experiment identifier.
@@ -175,7 +187,9 @@ def train_fold_model(experiment_id: str, fold: Fold, protocol: Evaluation, model
         else frozenset({TRAINING_GROUP})
     )
     started_at = Utils.utc_now()
-    print(progress.model_started(position, total_trainings, model_class.name), flush=True)
+    print(
+        progress.model_started(position, total_trainings, model_class.name), flush=True
+    )
     started_counter = perf_counter()
     model, default_model, tuning_record = train_model(
         model_class, training_dataset, validation, tuning_seconds, results_directory
@@ -220,7 +234,16 @@ def train_fold_model(experiment_id: str, fold: Fold, protocol: Evaluation, model
     }
 
 
-def finish_fold(experiment_id: str, training_id: str, fold: Fold, protocol: Evaluation, results_directory: Path, tuning_seconds: float, skip_build: bool, outcomes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def finish_fold(
+    experiment_id: str,
+    training_id: str,
+    fold: Fold,
+    protocol: Evaluation,
+    results_directory: Path,
+    tuning_seconds: float,
+    skip_build: bool,
+    outcomes: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Write the partition, manifest and summaries of a fold whose models are trained.
 
     :param experiment_id: Experiment identifier.
@@ -267,7 +290,14 @@ def finish_fold(experiment_id: str, training_id: str, fold: Fold, protocol: Eval
     return summaries
 
 
-def finish_protocol(experiment_id: str, protocol: Evaluation, folds: list[Fold], directory: Path, tuning_seconds: float, fold_summaries: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+def finish_protocol(
+    experiment_id: str,
+    protocol: Evaluation,
+    folds: list[Fold],
+    directory: Path,
+    tuning_seconds: float,
+    fold_summaries: list[list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
     """Reduce the summaries of every fold of one protocol to what it reports.
 
     :param experiment_id: Experiment identifier.

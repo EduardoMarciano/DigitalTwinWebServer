@@ -260,7 +260,6 @@ def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
 def test_cli_exposes_search(monkeypatch):
     import sys
     from machineLearning import run_models
-    from machineLearning.execution import strategies
 
     monkeypatch.setattr(
         sys, "argv", ["run_models.py", "experiment_86", "--tuning-seconds", "60"]

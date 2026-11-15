@@ -154,7 +154,14 @@ def parallel_plan(trainings: int, cpus: Sequence[int]) -> str:
     )
 
 
-def training_finished(done: int, total: int, protocol_name: str, fold_name: str, model_name: str, error: str | None) -> str:
+def training_finished(
+    done: int,
+    total: int,
+    protocol_name: str,
+    fold_name: str,
+    model_name: str,
+    error: str | None,
+) -> str:
     """Report a training the pool finished, counted over every training of the run.
 
     :param done: Number of trainings finished so far.
@@ -166,4 +173,6 @@ def training_finished(done: int, total: int, protocol_name: str, fold_name: str,
     :return: str produced by the operation.
     """
     status = "done" if error is None else f"failed ({error})"
-    return f"[{done}/{total} finished] {protocol_name} {fold_name} {model_name} {status}"
+    return (
+        f"[{done}/{total} finished] {protocol_name} {fold_name} {model_name} {status}"
+    )

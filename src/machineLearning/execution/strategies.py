@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import multiprocessing
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -30,11 +31,21 @@ PARALLEL_DISPATCH_ORDER = (
     "dummy",
 )
 
+# Failed trainings named in the error that ends the run; the rest are only counted.
+LISTED_FAILURES = 10
+
 # Plans and directories the forked workers inherit, set just before the pool starts.
 _parallel_run: dict[str, Any] = {}
 
 
-def run_sequential(experiment_id: str, training_id: str, plans: list[tuple[Evaluation, list[Fold]]], results_directory: Path, tuning_seconds: float, skip_build: bool) -> list[list[dict[str, Any]]]:
+def run_sequential(
+    experiment_id: str,
+    training_id: str,
+    plans: list[tuple[Evaluation, list[Fold]]],
+    results_directory: Path,
+    tuning_seconds: float,
+    skip_build: bool,
+) -> list[list[dict[str, Any]]]:
     """Train every protocol, fold and model in turn, in a single process.
 
     :param experiment_id: Experiment identifier.
@@ -167,7 +178,15 @@ def execute_fold(
     )
 
 
-def run_parallel(experiment_id: str, training_id: str, plans: list[tuple[Evaluation, list[Fold]]], results_directory: Path, tuning_seconds: float, skip_build: bool, processes: int) -> list[list[dict[str, Any]]]:
+def run_parallel(
+    experiment_id: str,
+    training_id: str,
+    plans: list[tuple[Evaluation, list[Fold]]],
+    results_directory: Path,
+    tuning_seconds: float,
+    skip_build: bool,
+    processes: int,
+) -> list[list[dict[str, Any]]]:
     """Train every model of every fold on pinned processes, slowest models first.
 
     :param experiment_id: Experiment identifier.
@@ -192,7 +211,9 @@ def run_parallel(experiment_id: str, training_id: str, plans: list[tuple[Evaluat
                 position = fold_number * model_count + model_index + 1
                 tasks.append((plan_index, fold_index, model_index, position))
             fold_number += 1
-    tasks.sort(key=lambda task: PARALLEL_DISPATCH_ORDER.index(MODEL_CLASSES[task[2]].name))
+    tasks.sort(
+        key=lambda task: PARALLEL_DISPATCH_ORDER.index(MODEL_CLASSES[task[2]].name)
+    )
     cpus = physical_cpus()[:processes]
     print(progress.parallel_plan(len(tasks), cpus), flush=True)
 
@@ -213,10 +234,20 @@ def run_parallel(experiment_id: str, training_id: str, plans: list[tuple[Evaluat
     ]
     failures = []
     try:
-        with context.Pool(processes, pin_worker, (reserved_cpus,)) as pool:
-            for done, (task, outcome, error) in enumerate(
-                pool.imap_unordered(train_task, tasks), start=1
-            ):
+        with ProcessPoolExecutor(
+            processes,
+            mp_context=context,
+            initializer=pin_worker,
+            initargs=(reserved_cpus,),
+        ) as pool:
+            futures = {pool.submit(train_task, task): task for task in tasks}
+            for done, future in enumerate(as_completed(futures), start=1):
+                task = futures[future]
+                try:
+                    _, outcome, error = future.result()
+                # A worker killed by the kernel breaks the pool: its pending trainings fail.
+                except Exception as broken:
+                    outcome, error = None, f"{type(broken).__name__}: {broken}"
                 plan_index, fold_index, model_index, _ = task
                 protocol, folds = plans[plan_index]
                 fold = folds[fold_index]
@@ -238,7 +269,9 @@ def run_parallel(experiment_id: str, training_id: str, plans: list[tuple[Evaluat
                         training_id,
                         fold,
                         protocol,
-                        fold_directory(protocol, results_directory / protocol.name, fold),
+                        fold_directory(
+                            protocol, results_directory / protocol.name, fold
+                        ),
                         tuning_seconds,
                         skip_build,
                         [outcomes[index] for index in range(model_count)],
@@ -246,8 +279,11 @@ def run_parallel(experiment_id: str, training_id: str, plans: list[tuple[Evaluat
     finally:
         _parallel_run.clear()
     if failures:
+        listed = "; ".join(failures[:LISTED_FAILURES])
+        hidden = len(failures) - LISTED_FAILURES
         raise ValueError(
-            f"{len(failures)} of {len(tasks)} trainings failed: " + "; ".join(failures)
+            f"{len(failures)} of {len(tasks)} trainings failed: {listed}"
+            + (f"; and {hidden} more" if hidden > 0 else "")
         )
     return [
         finish_protocol(
@@ -262,7 +298,9 @@ def run_parallel(experiment_id: str, training_id: str, plans: list[tuple[Evaluat
     ]
 
 
-def train_task(task: tuple[int, int, int, int]) -> tuple[tuple[int, int, int, int], dict[str, Any] | None, str | None]:
+def train_task(
+    task: tuple[int, int, int, int],
+) -> tuple[tuple[int, int, int, int], dict[str, Any] | None, str | None]:
     """Train the model of one task inside a worker, returning a failure instead of raising.
 
     :param task: Plan, fold and model indices, and the position of the training.

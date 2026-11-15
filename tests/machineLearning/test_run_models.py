@@ -1,23 +1,22 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 
 from machineLearning import run_models
 from machineLearning.execution import cpus, folds, strategies
 from machineLearning.dataset.execution_roles import held_out_validation_execution
 from machineLearning.models import MODEL_CLASSES, DummyRegressor, RidgeModel
-from machineLearning.protocols import InterpolationEvaluation, RegularEvaluation
 from tests.machineLearning.protocols.support import (
-    BANDS,
     CONFIGURATION_IDS,
     CONFIGURATIONS,
-    EXECUTIONS,
     ORDERED_FACTOR_LEVELS,
     record_training,
 )
@@ -115,7 +114,9 @@ class TestRunModels:
         monkeypatch.setattr(run_models, "build_dataset", fail)
 
         assert run_models.main() == 1
-        assert capsys.readouterr().err == "Dataset build failed: No space left on device\n"
+        assert (
+            capsys.readouterr().err == "Dataset build failed: No space left on device\n"
+        )
 
     def test_main_reports_a_dataset_failure(self, monkeypatch, capsys) -> None:
         monkeypatch.setattr(
@@ -437,11 +438,32 @@ class TestParallelRun:
             raise AssertionError("A failed training must fail the run")
 
         assert message.startswith("1 of ")
-        assert "combinatorial_generalization s_01 dummy: RuntimeError: diverged" in message
+        assert (
+            "combinatorial_generalization s_01 dummy: RuntimeError: diverged" in message
+        )
         protocol = tmp_path / "combinatorial_generalization"
         assert (protocol / "s_02" / "summary.json").is_file()
         assert not (protocol / "s_01" / "summary.json").exists()
         assert not (protocol / "summary.json").exists()
+        assert not (tmp_path / "summary.json").exists()
+
+    def test_a_killed_worker_fails_the_run_instead_of_hanging(
+        self, datasets, monkeypatch, tmp_path
+    ) -> None:
+        record_training(monkeypatch, datasets, tmp_path)
+        monkeypatch.setattr(folds, "generate_report", lambda *args: None)
+        single_core(monkeypatch)
+        trained = folds.train_model
+
+        def train(model_class, training, validation, seconds, directory):
+            if directory.name == "s_01":
+                os._exit(1)
+            return trained(model_class, training, validation, seconds, directory)
+
+        monkeypatch.setattr(folds, "train_model", train)
+
+        with pytest.raises(ValueError, match="BrokenProcessPool"):
+            run_models.run("experiment_1", True, 0, 2)
         assert not (tmp_path / "summary.json").exists()
 
     def test_refuses_more_processes_than_physical_cores(self, monkeypatch) -> None:
