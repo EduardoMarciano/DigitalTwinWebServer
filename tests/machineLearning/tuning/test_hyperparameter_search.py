@@ -79,7 +79,7 @@ def test_deadline_stops_new_trials(monkeypatch, tmp_path):
 def test_search_covers_twelve_staircase_topologies():
     from itertools import islice
     from machineLearning.models.mlp.model import MLPModel, MLP_TOPOLOGIES
-    from machineLearning.run_models import MODEL_CLASSES
+    from machineLearning.models import MODEL_CLASSES
 
     assert len(set(MLP_TOPOLOGIES)) == 12
     assert {len(t) for t in MLP_TOPOLOGIES} == {2, 3, 4}
@@ -220,6 +220,7 @@ def test_search_leaves_persisting_the_winner_to_the_protocol(monkeypatch, tmp_pa
 
 def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
     from machineLearning import run_models
+    from machineLearning.execution import strategies
     from machineLearning.protocols import Fold, RegularEvaluation
     from machineLearning.models.ridge import RidgeModel
 
@@ -231,9 +232,9 @@ def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
     monkeypatch.setattr(
         run_models, "create_results_directory", lambda *args: ("test_run", tmp_path)
     )
-    monkeypatch.setattr(run_models, "MODEL_CLASSES", [RidgeModel])
+    monkeypatch.setattr(strategies, "MODEL_CLASSES", [RidgeModel])
     monkeypatch.setattr(tuning, "candidates", lambda name: [{}, {"alpha": 10}])
-    run_models.execute_fold(
+    strategies.execute_fold(
         "experiment_86",
         "test",
         Fold("regular", external=sources),
@@ -259,6 +260,7 @@ def test_run_integrates_search_and_default_comparison(monkeypatch, tmp_path):
 def test_cli_exposes_search(monkeypatch):
     import sys
     from machineLearning import run_models
+    from machineLearning.execution import strategies
 
     monkeypatch.setattr(
         sys, "argv", ["run_models.py", "experiment_86", "--tuning-seconds", "60"]
@@ -283,6 +285,7 @@ def test_search_parameters_reach_library_estimators():
 
 def test_run_refuses_missing_validation_and_invalid_budget(monkeypatch, tmp_path):
     from machineLearning import run_models
+    from machineLearning.execution import strategies
     from machineLearning.protocols import Fold, RegularEvaluation
 
     sources = {
@@ -293,7 +296,7 @@ def test_run_refuses_missing_validation_and_invalid_budget(monkeypatch, tmp_path
         run_models, "create_results_directory", lambda *args: ("test_run", tmp_path)
     )
     with pytest.raises(DatasetError, match="requires regular_validation"):
-        run_models.execute_fold(
+        strategies.execute_fold(
             "experiment_86",
             "test",
             Fold("regular", external=sources),
@@ -313,6 +316,7 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
     """The default budget is zero, so a missing validation split is not an error."""
     import json
     from machineLearning import run_models
+    from machineLearning.execution import strategies
     from machineLearning.protocols import Fold, RegularEvaluation
     from machineLearning.models.ridge import RidgeModel
 
@@ -323,8 +327,8 @@ def test_run_without_validation_trains_defaults_by_default(monkeypatch, tmp_path
     monkeypatch.setattr(
         run_models, "create_results_directory", lambda *args: ("test_run", tmp_path)
     )
-    monkeypatch.setattr(run_models, "MODEL_CLASSES", [RidgeModel])
-    run_models.execute_fold(
+    monkeypatch.setattr(strategies, "MODEL_CLASSES", [RidgeModel])
+    strategies.execute_fold(
         "experiment_86",
         "test",
         Fold("regular", external=sources),

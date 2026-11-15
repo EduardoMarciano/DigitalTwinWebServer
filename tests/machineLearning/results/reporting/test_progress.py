@@ -7,6 +7,17 @@ from machineLearning.results.reporting import progress
 
 
 class TestProgress:
+    def test_parallel_messages_name_the_cores_and_each_finished_training(self) -> None:
+        assert progress.parallel_plan(576, [0, 2, 4]) == (
+            "Running 576 trainings on 3 processes, pinned to CPUs 0, 2, 4"
+        )
+        assert progress.training_finished(
+            3, 576, "interpolation", "replicas=2", "mlp", None
+        ) == ("[3/576 finished] interpolation replicas=2 mlp done")
+        assert progress.training_finished(
+            4, 576, "regular", "regular", "svr", "RuntimeError: diverged"
+        ) == ("[4/576 finished] regular regular svr failed (RuntimeError: diverged)")
+
     def test_protocol_plan_names_the_folds_and_the_tuning_state(self) -> None:
         plans = [(InterpolationEvaluation(), [Fold(name="a"), Fold(name="b")])]
 

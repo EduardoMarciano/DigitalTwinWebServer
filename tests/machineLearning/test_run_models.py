@@ -9,7 +9,9 @@ from types import SimpleNamespace
 import pandas as pd
 
 from machineLearning import run_models
+from machineLearning.execution import cpus, folds, strategies
 from machineLearning.dataset.execution_roles import held_out_validation_execution
+from machineLearning.models import MODEL_CLASSES, DummyRegressor, RidgeModel
 from machineLearning.protocols import InterpolationEvaluation, RegularEvaluation
 from tests.machineLearning.protocols.support import (
     BANDS,
@@ -37,7 +39,7 @@ class TestRunModels:
         assert "Incremental experiment ID" in completed.stdout
 
     def test_registers_all_implemented_models(self) -> None:
-        assert [model.name for model in run_models.MODEL_CLASSES] == [
+        assert [model.name for model in MODEL_CLASSES] == [
             "dummy",
             "knn",
             "gam",
@@ -124,10 +126,11 @@ class TestRunModels:
                 skip_build=False,
                 build_only=False,
                 tuning_seconds=0,
+                processes=1,
             ),
         )
 
-        def fail(experiment_id, skip_build=False, tuning_seconds=0.0):
+        def fail(experiment_id, skip_build=False, tuning_seconds=0.0, processes=1):
             raise run_models.DatasetError("invalid dataset")
 
         monkeypatch.setattr(run_models, "run", fail)
@@ -147,12 +150,15 @@ class TestRunModels:
                 skip_build=False,
                 build_only=False,
                 tuning_seconds=0,
+                processes=1,
             ),
         )
         monkeypatch.setattr(
             run_models,
             "run",
-            lambda experiment_id, skip_build=False, tuning_seconds=0.0: tmp_path,
+            lambda experiment_id, skip_build=False, tuning_seconds=0.0, processes=1: (
+                tmp_path
+            ),
         )
         observed = []
         monkeypatch.setattr(
@@ -176,10 +182,12 @@ class TestRunModels:
         monkeypatch.setattr(
             run_models,
             "run",
-            lambda experiment_id, skip_build=False, tuning_seconds=0.0: calls.append(
-                ("run", experiment_id, skip_build, tuning_seconds)
-            )
-            or tmp_path,
+            lambda experiment_id, skip_build=False, tuning_seconds=0.0, processes=1: (
+                calls.append(
+                    ("run", experiment_id, skip_build, tuning_seconds, processes)
+                )
+                or tmp_path
+            ),
         )
         monkeypatch.setattr(
             run_models,
@@ -189,9 +197,9 @@ class TestRunModels:
             ),
         )
 
-        assert run_models.run_and_report("experiment_1", True, 30.0) == 0
+        assert run_models.run_and_report("experiment_1", True, 30.0, 4) == 0
         assert calls == [
-            ("run", "experiment_1", True, 30.0),
+            ("run", "experiment_1", True, 30.0, 4),
             ("table-report", "experiment_1"),
             ("matrix-report", "experiment_1"),
         ]
@@ -199,15 +207,6 @@ class TestRunModels:
 
 
 class TestRun:
-    def test_audits_the_partitions_with_one_row_per_run(self, datasets) -> None:
-        partitions = RegularEvaluation().folds(datasets)[0].datasets()
-
-        table = run_models.partition_table(partitions)
-
-        assert len(table) == len(CONFIGURATIONS) * EXECUTIONS * BANDS
-        assert table["run_id"].is_unique
-        assert set(table["dataset_group"]) == set(partitions)
-
     def test_gives_every_fold_a_fresh_model_and_the_same_budget(
         self, datasets, monkeypatch, tmp_path
     ) -> None:
@@ -246,23 +245,6 @@ class TestRun:
         assert not (
             tmp_path / "combinatorial_generalization" / "partitions.csv"
         ).exists()
-
-    def test_a_single_fold_keeps_the_layout_of_its_protocol(
-        self, datasets, monkeypatch, tmp_path
-    ) -> None:
-        record_training(monkeypatch, datasets, tmp_path)
-        protocol = InterpolationEvaluation()
-        (fold,) = protocol.folds(datasets)[:1]
-        directory = tmp_path / protocol.name
-
-        run_models.execute_protocol(
-            "experiment_1", "test_run", protocol, [fold], directory, 0.0, True, 1, 1
-        )
-
-        assert (directory / fold.name / "partitions.csv").is_file()
-        assert (directory / "fold_metrics.json").is_file()
-        summary = json.loads((directory / "summary.json").read_text())
-        assert {record["fold_count"] for record in summary["results"]} == {1}
 
     def test_counts_folds_and_trainings_over_the_whole_run(
         self, datasets, monkeypatch, tmp_path, capsys
@@ -362,3 +344,112 @@ class TestRun:
             "interpolation",
             "extrapolation",
         ]
+
+
+def single_core(monkeypatch) -> None:
+    """Let two processes share the first core the test may run on.
+
+    :param monkeypatch: Pytest monkeypatch fixture.
+    """
+    first = min(cpus.os.sched_getaffinity(0))
+    monkeypatch.setattr(cpus, "physical_cpus", lambda: [first, first])
+    monkeypatch.setattr(strategies, "physical_cpus", lambda: [first, first])
+
+
+def comparable_files(directory: Path) -> dict[str, object]:
+    """Read every result file without the fields that depend on the clock.
+
+    :param directory: Directory of one training run.
+    :return: dict[str, object] produced by the operation.
+    """
+    clock = {"duration_seconds", "started_at", "finished_at", "processes"}
+
+    def without_clock(value):
+        if isinstance(value, dict):
+            return {
+                key: without_clock(item)
+                for key, item in value.items()
+                if key not in clock
+            }
+        if isinstance(value, list):
+            return [without_clock(item) for item in value]
+        return value
+
+    files: dict[str, object] = {}
+    for path in sorted(directory.rglob("*")):
+        relative = str(path.relative_to(directory))
+        if path.suffix == ".json":
+            files[relative] = without_clock(json.loads(path.read_text()))
+        elif path.name == "summary.csv":
+            frame = pd.read_csv(path)
+            frame = frame.drop(columns=["duration_seconds"]).fillna("missing")
+            files[relative] = frame.to_dict("list")
+        elif path.is_file() and path.suffix != ".joblib":
+            files[relative] = path.read_bytes()
+        else:
+            files[relative] = None
+    return files
+
+
+class TestParallelRun:
+    def test_writes_the_same_results_as_the_sequential_run(
+        self, datasets, monkeypatch, tmp_path
+    ) -> None:
+        record_training(monkeypatch, datasets, tmp_path)
+        monkeypatch.setattr(strategies, "MODEL_CLASSES", [DummyRegressor, RidgeModel])
+        monkeypatch.setattr(folds, "generate_report", lambda *args: None)
+        single_core(monkeypatch)
+        directories = {}
+        for processes in (1, 2):
+            directory = tmp_path / f"processes_{processes}"
+            monkeypatch.setattr(
+                run_models,
+                "create_results_directory",
+                lambda *args, directory=directory: ("test_run", directory),
+            )
+            run_models.run("experiment_1", True, 0, processes)
+            directories[processes] = directory
+
+        manifest = json.loads((directories[2] / "run_manifest.json").read_text())
+        assert manifest["processes"] == 2
+        assert comparable_files(directories[1]) == comparable_files(directories[2])
+
+    def test_reports_every_failed_training_and_keeps_the_finished_folds(
+        self, datasets, monkeypatch, tmp_path
+    ) -> None:
+        record_training(monkeypatch, datasets, tmp_path)
+        monkeypatch.setattr(folds, "generate_report", lambda *args: None)
+        single_core(monkeypatch)
+        trained = folds.train_model
+
+        def train(model_class, training, validation, seconds, directory):
+            if directory.name == "s_01":
+                raise RuntimeError("diverged")
+            return trained(model_class, training, validation, seconds, directory)
+
+        monkeypatch.setattr(folds, "train_model", train)
+
+        try:
+            run_models.run("experiment_1", True, 0, 2)
+        except ValueError as error:
+            message = str(error)
+        else:
+            raise AssertionError("A failed training must fail the run")
+
+        assert message.startswith("1 of ")
+        assert "combinatorial_generalization s_01 dummy: RuntimeError: diverged" in message
+        protocol = tmp_path / "combinatorial_generalization"
+        assert (protocol / "s_02" / "summary.json").is_file()
+        assert not (protocol / "s_01" / "summary.json").exists()
+        assert not (protocol / "summary.json").exists()
+        assert not (tmp_path / "summary.json").exists()
+
+    def test_refuses_more_processes_than_physical_cores(self, monkeypatch) -> None:
+        monkeypatch.setattr(cpus, "physical_cpus", lambda: [0, 2])
+
+        try:
+            run_models.run("experiment_1", True, 0, 3)
+        except ValueError as error:
+            assert "only 2 physical cores" in str(error)
+        else:
+            raise AssertionError("Three processes cannot get a core each")

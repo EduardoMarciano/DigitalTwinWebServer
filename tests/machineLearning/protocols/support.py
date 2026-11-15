@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from machineLearning import run_models
+from machineLearning.execution import folds, strategies
 from machineLearning.configuration import FEATURE_COLUMNS, TARGET_COLUMNS
 from machineLearning.dataset import SteadyStateDataset, create_dataset
 from machineLearning.dataset.execution_roles import (
@@ -175,10 +176,10 @@ def record_training(monkeypatch, datasets, tmp_path) -> list[tuple]:
         model.train(training, validation)
         return model, None, None
 
-    monkeypatch.setattr(run_models, "MODEL_CLASSES", [DummyRegressor])
+    monkeypatch.setattr(strategies, "MODEL_CLASSES", [DummyRegressor])
     monkeypatch.setattr(run_models, "load_datasets", lambda *args: datasets)
     monkeypatch.setattr(
         run_models, "create_results_directory", lambda *args: ("test_run", tmp_path)
     )
-    monkeypatch.setattr(run_models, "train_model", train)
+    monkeypatch.setattr(folds, "train_model", train)
     return calls

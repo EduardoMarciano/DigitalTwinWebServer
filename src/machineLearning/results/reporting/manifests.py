@@ -164,6 +164,7 @@ def build_training_manifest(
     protocols: list[Evaluation],
     skip_build: bool,
     tuning_seconds: float,
+    processes: int,
     started_at: str,
 ) -> dict[str, Any]:
     """Describe the training run, whose summary carries one row per protocol test.
@@ -173,6 +174,7 @@ def build_training_manifest(
     :param protocols: Protocols the run executed.
     :param skip_build: Whether the dataset already materialized was reused.
     :param tuning_seconds: Search budget per model and per fold.
+    :param processes: Training processes, each pinned to its own physical core.
     :param started_at: Timestamp taken when the run started.
     :return: dict[str, Any] produced by the operation.
     """
@@ -187,6 +189,7 @@ def build_training_manifest(
             for protocol in protocols
         },
         "tuning_seconds_per_model_per_fold": tuning_seconds,
+        "processes": processes,
         "dataset_rebuilt": not skip_build,
         "models": [model_class.name for model_class in MODEL_CLASSES],
         "started_at": started_at,

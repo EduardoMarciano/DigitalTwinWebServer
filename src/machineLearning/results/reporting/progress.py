@@ -139,3 +139,31 @@ def trial_completed(
     """
     values = ", ".join(f"{target}={score:.3f}" for target, score in scores.items())
     return f"{model_name}: trial {index + 1}, validation MAPE by target: {values}, elapsed={elapsed_seconds:.1f}s"
+
+
+def parallel_plan(trainings: int, cpus: Sequence[int]) -> str:
+    """Announce how many trainings the pool runs and the core each process holds.
+
+    :param trainings: Number of trainings of the run.
+    :param cpus: Logical CPU reserved for each process, one per physical core.
+    :return: str produced by the operation.
+    """
+    return (
+        f"Running {trainings} trainings on {len(cpus)} processes, "
+        f"pinned to CPUs {', '.join(str(cpu) for cpu in cpus)}"
+    )
+
+
+def training_finished(done: int, total: int, protocol_name: str, fold_name: str, model_name: str, error: str | None) -> str:
+    """Report a training the pool finished, counted over every training of the run.
+
+    :param done: Number of trainings finished so far.
+    :param total: Number of trainings of the run.
+    :param protocol_name: Protocol the training belongs to.
+    :param fold_name: Fold the model was trained on.
+    :param model_name: Name of the trained model.
+    :param error: Failure of the training, or None when it completed.
+    :return: str produced by the operation.
+    """
+    status = "done" if error is None else f"failed ({error})"
+    return f"[{done}/{total} finished] {protocol_name} {fold_name} {model_name} {status}"
