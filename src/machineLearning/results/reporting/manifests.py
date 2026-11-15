@@ -49,7 +49,7 @@ def build_tuning_record(
     trial_count: int,
     failed_count: int,
     default_scores: dict[str, float] | None,
-    winners: dict[str, SteadyStateModel],
+    winners: dict[str, tuple[SteadyStateModel, int]],
     best_trials: dict[str, int],
     best_scores: dict[str, float],
     duration: float,
@@ -59,7 +59,7 @@ def build_tuning_record(
     :param trial_count: Candidates the search tried.
     :param failed_count: Candidates that could not be scored.
     :param default_scores: Validation MAPE of the defaults, or None when they failed.
-    :param winners: Best model of each target.
+    :param winners: Best model of each target and the prediction column it fills.
     :param best_trials: Trial index of each target's winner.
     :param best_scores: Validation MAPE of each target's winner.
     :param duration: Seconds the search took.
@@ -76,7 +76,7 @@ def build_tuning_record(
                 "validation_mape": best_scores[target],
                 "parameters": model.parameters(),
             }
-            for target, model in winners.items()
+            for target, (model, _) in winners.items()
         },
     }
 

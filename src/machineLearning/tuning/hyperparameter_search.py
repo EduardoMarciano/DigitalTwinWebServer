@@ -76,7 +76,7 @@ def tune_model(
         raise ValueError("Tuning needs a positive finite budget and validation rows")
     started = perf_counter()
     baseline = None
-    winners: dict[str, SteadyStateModel] = {}
+    winners: dict[str, tuple[SteadyStateModel, int]] = {}
     best_scores = {target: float("inf") for target in validation.target_names}
     best_trials: dict[str, int] = {}
     trial_count = 0
@@ -128,8 +128,11 @@ def tune_model(
                 for target, score in scores.items()
                 if score < best_scores[target]
             ]
+            # A winner keeps only its target's estimator where the technique allows it.
             for target in improved:
-                winners[target] = model
+                winners[target] = model.target_predictor(
+                    validation.target_names.index(target)
+                )
                 best_scores[target] = scores[target]
                 best_trials[target] = index
             # Only the defaults and each new best per target are kept, not every draw.

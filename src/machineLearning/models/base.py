@@ -51,6 +51,14 @@ class SteadyStateModel(ABC):
         :return: dict[str, object] produced by the operation.
         """
 
+    def target_predictor(self, column: int) -> tuple[SteadyStateModel, int]:
+        """Give what predicting one target needs; a multi-output model gives itself.
+
+        :param column: Position of the target in the model's predictions.
+        :return: tuple[SteadyStateModel, int] model and the prediction column to read.
+        """
+        return self, column
+
     @abstractmethod
     def save_model(self, directory: Path) -> None:
         """Persist the trained model.

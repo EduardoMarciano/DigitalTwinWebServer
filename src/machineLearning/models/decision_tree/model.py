@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import joblib
@@ -18,6 +19,10 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.single_target import (
+    single_target_regressor,
+    single_target_scaler,
+)
 from machineLearning.models.search_space import IntegerLogUniform, LogUniform
 
 
@@ -117,6 +122,22 @@ class DecisionTreeModel(SteadyStateModel):
         return np.asarray(
             self._target_scaler.inverse_transform(scaled_predictions), dtype=float
         )
+
+    def target_predictor(self, column: int) -> tuple[SteadyStateModel, int]:
+        """Keep only one target's tree, shared with this model instead of copied.
+
+        :param column: Position of the target in the model's predictions.
+        :return: tuple[SteadyStateModel, int] single-target model and its only column.
+        """
+        if not self._trained:
+            raise RuntimeError(
+                "DecisionTreeModel must be trained before keeping one target"
+            )
+        narrowed = copy.copy(self)
+        narrowed._regressor = single_target_regressor(self._regressor, column)
+        narrowed._target_scaler = single_target_scaler(self._target_scaler, column)
+        narrowed._target_names = (self._target_names[column],)
+        return narrowed, 0
 
     def parameters(self) -> dict[str, object]:
         """Return the model configuration parameters.

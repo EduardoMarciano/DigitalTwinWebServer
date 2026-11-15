@@ -49,13 +49,16 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
         def parameters(self):
             return {"value": self.value}
 
+        def target_predictor(self, column):
+            return self, column
+
     monkeypatch.setattr(
         tuning, "candidates", lambda name: [{}, {"value": 10}, {"value": 20}]
     )
     winner, default, record = tuning.tune_model(
         Model, dataset("regular_train"), dataset("regular_validation"), 60, tmp_path
     )
-    assert all(model.value == 10 for model in winner.models.values())
+    assert all(model.value == 10 for model, _ in winner.models.values())
     assert default.value == 0
     assert record["trials"] == 3
     recorded = [
@@ -165,6 +168,9 @@ def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp
         def parameters(self):
             return {"variant": self.variant}
 
+        def target_predictor(self, column):
+            return self, column
+
     monkeypatch.setattr(
         tuning, "candidates", lambda _: [{"variant": i} for i in range(4)]
     )
@@ -174,7 +180,7 @@ def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp
     )
     assert trained == [0, 1, 2, 3]
     assert default.variant == 0
-    assert [model.variant for model in winner.models.values()] == [1, 2, 3, 3]
+    assert [model.variant for model, _ in winner.models.values()] == [1, 2, 3, 3]
     np.testing.assert_array_equal(
         winner.predict(validation.prediction_input()), validation.targets
     )
@@ -218,7 +224,7 @@ def test_failed_default_is_not_replaced_by_another_candidate(monkeypatch, tmp_pa
     assert record["default_validation_mape_by_target"] is None
     assert record["failed_trials"] == 1
     assert {entry["trial"] for entry in record["best_by_target"].values()} == {1}
-    assert all(model.n_neighbors == 2 for model in winner.models.values())
+    assert all(model.n_neighbors == 2 for model, _ in winner.models.values())
 
 
 def test_search_rejects_all_failed_candidates(monkeypatch, tmp_path):
@@ -235,6 +241,26 @@ def test_search_rejects_all_failed_candidates(monkeypatch, tmp_path):
         )
     trial = json.loads((tmp_path / "knn_trials.jsonl").read_text())
     assert "requires at least n_neighbors" in trial["error"]
+
+
+def test_winners_keep_only_their_target_estimator(monkeypatch, tmp_path):
+    from machineLearning.models.decision_tree import DecisionTreeModel
+
+    monkeypatch.setattr(
+        tuning, "candidates", lambda _: [{"max_depth": 1}, {"max_depth": 8}]
+    )
+    winner, default, _ = tuning.tune_model(
+        DecisionTreeModel,
+        dataset("regular_train"),
+        dataset("regular_validation"),
+        60,
+        tmp_path,
+    )
+    for target, (model, column) in winner.models.items():
+        assert column == 0
+        assert len(model._regressor.estimators_) == 1
+        assert model.parameters()["target_names"] == [target]
+    assert len(default._regressor.estimators_) == 4
 
 
 def test_search_leaves_persisting_the_winner_to_the_protocol(monkeypatch, tmp_path):

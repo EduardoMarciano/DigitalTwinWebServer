@@ -22,12 +22,12 @@ class TargetSelectedModel(SteadyStateModel):
         self,
         name: str,
         target_names: tuple[str, ...],
-        models: dict[str, SteadyStateModel],
+        models: dict[str, tuple[SteadyStateModel, int]],
     ) -> None:
         """
         :param name: Name of the searched technique.
         :param target_names: Targets in the order the predictions use.
-        :param models: Fitted winner of each target.
+        :param models: Each target's winner and the column of its predictions to read.
         """
         if set(models) != set(target_names):
             raise ValueError("Every target needs a selected model")
@@ -61,11 +61,11 @@ class TargetSelectedModel(SteadyStateModel):
         predictions = np.empty((dataset.sample_count, len(self.target_names)))
         cached: dict[int, np.ndarray] = {}
         for column, target in enumerate(self.target_names):
-            model = self.models[target]
+            model, model_column = self.models[target]
             identity = id(model)
             if identity not in cached:
                 cached[identity] = model.predict(dataset)
-            predictions[:, column] = cached[identity][:, column]
+            predictions[:, column] = cached[identity][:, model_column]
         return predictions
 
     def parameters(self) -> dict[str, object]:
@@ -78,7 +78,8 @@ class TargetSelectedModel(SteadyStateModel):
             "selection": "per_target_validation_mape",
             "target_names": list(self.target_names),
             "models_by_target": {
-                target: self.models[target].parameters() for target in self.target_names
+                target: self.models[target][0].parameters()
+                for target in self.target_names
             },
         }
 
