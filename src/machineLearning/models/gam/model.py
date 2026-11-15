@@ -17,6 +17,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import Choice, IntegerLogUniform, LogUniform
 
 
 class GAMModel(SteadyStateModel):
@@ -25,9 +26,9 @@ class GAMModel(SteadyStateModel):
     name = "gam"
 
     SEARCH_SPACE = {
-        "lam": [10.0 ** (power / 2) for power in range(-8, 13)],
-        "n_splines": [5, 8, 10, 15, 20, 30, 40, 60, 80],
-        "spline_order": [2, 3],
+        "lam": LogUniform(1e-4, 1e6),
+        "n_splines": IntegerLogUniform(5, 80),
+        "spline_order": Choice((2, 3)),
     }
 
     def __init__(

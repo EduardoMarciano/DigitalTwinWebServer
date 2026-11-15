@@ -18,6 +18,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import Choice, IntegerLogUniform
 
 
 class RandomForestModel(SteadyStateModel):
@@ -26,10 +27,10 @@ class RandomForestModel(SteadyStateModel):
     name = "random_forest"
 
     SEARCH_SPACE = {
-        "n_estimators": [100, 200, 300, 500, 800, 1200],
-        "max_depth": [5, 10, 15, 20, 30, None],
-        "min_samples_leaf": [1, 2, 4, 8, 16, 32, 64],
-        "max_features": [0.4, 0.6, 0.8, 1.0],
+        "n_estimators": IntegerLogUniform(100, 1200),
+        "max_depth": IntegerLogUniform(5, 64),
+        "min_samples_leaf": IntegerLogUniform(1, 64),
+        "max_features": Choice((1, 2, 3, 4, 5)),
     }
 
     def __init__(
@@ -38,13 +39,13 @@ class RandomForestModel(SteadyStateModel):
         max_depth: int | None = None,
         min_samples_leaf: int = 1,
         random_state: int = RANDOM_SEED,
-        max_features: float = 1.0,
+        max_features: int | float = 1.0,
     ) -> None:
         """
         :param n_estimators: N estimators used by the operation.
         :param max_depth: Max depth used by the operation.
         :param min_samples_leaf: Min samples leaf used by the operation.
-        :param max_features: Fraction of features considered at each split.
+        :param max_features: Features tried at each split, a count or a fraction.
         :param random_state: Deterministic initialization seed.
         """
         self.max_features = max_features

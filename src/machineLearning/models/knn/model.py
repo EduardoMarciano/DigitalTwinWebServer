@@ -17,6 +17,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import Choice, IntegerLogUniform
 
 WEIGHTS = ("uniform", "distance")
 
@@ -27,9 +28,9 @@ class KNearestNeighboursModel(SteadyStateModel):
     name = "knn"
 
     SEARCH_SPACE = {
-        "n_neighbors": list(range(1, 33)) + [48, 64, 96, 128, 192, 256],
-        "weights": ["uniform", "distance"],
-        "p": [1, 2, 3],
+        "n_neighbors": IntegerLogUniform(1, 1024),
+        "weights": Choice(WEIGHTS),
+        "p": Choice((1, 2, 3)),
     }
 
     def __init__(

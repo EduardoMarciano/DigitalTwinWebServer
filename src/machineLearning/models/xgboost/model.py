@@ -17,17 +17,22 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import (
+    IntegerLogUniform,
+    IntegerUniform,
+    LogUniform,
+)
 
 
 class XGBoostModel(SteadyStateModel):
     name = "xgboost"
 
     SEARCH_SPACE = {
-        "n_estimators": [100, 200, 300, 600, 1000, 1500, 2000],
-        "max_depth": [2, 3, 4, 5, 6, 8, 10],
-        "learning_rate": [0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.3],
-        "min_child_weight": [1, 2, 5, 10, 20, 50],
-        "reg_lambda": [0.01, 0.1, 0.5, 1, 5, 10, 50, 100],
+        "n_estimators": IntegerLogUniform(100, 2000),
+        "max_depth": IntegerUniform(2, 10),
+        "learning_rate": LogUniform(0.005, 0.3),
+        "min_child_weight": LogUniform(1.0, 50.0),
+        "reg_lambda": LogUniform(0.01, 100.0),
     }
 
     def __init__(

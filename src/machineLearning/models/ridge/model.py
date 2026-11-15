@@ -17,6 +17,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import LogUniform
 
 
 class RidgeModel(SteadyStateModel):
@@ -25,7 +26,7 @@ class RidgeModel(SteadyStateModel):
     name = "ridge"
 
     SEARCH_SPACE = {
-        "alpha": [10.0 ** (power / 4) for power in range(-24, 33)],
+        "alpha": LogUniform(1e-6, 1e8),
     }
 
     def __init__(self, alpha: float = 1.0) -> None:

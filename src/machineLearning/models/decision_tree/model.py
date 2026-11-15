@@ -18,6 +18,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import IntegerLogUniform, LogUniform
 
 
 class DecisionTreeModel(SteadyStateModel):
@@ -26,10 +27,10 @@ class DecisionTreeModel(SteadyStateModel):
     name = "decision_tree"
 
     SEARCH_SPACE = {
-        "max_depth": [3, 5, 8, 12, 16, 24, 32, None],
-        "min_samples_leaf": [1, 2, 4, 8, 16, 32, 64, 128],
-        "min_samples_split": [2, 4, 8, 16, 32, 64],
-        "ccp_alpha": [0.0, 1e-6, 1e-5, 1e-4, 1e-3, 0.01, 0.1],
+        "max_depth": IntegerLogUniform(3, 64),
+        "min_samples_leaf": IntegerLogUniform(1, 128),
+        "min_samples_split": IntegerLogUniform(2, 64),
+        "ccp_alpha": LogUniform(1e-12, 0.1),
     }
 
     def __init__(

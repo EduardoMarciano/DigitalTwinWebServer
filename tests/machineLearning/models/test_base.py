@@ -9,6 +9,7 @@ import pytest
 
 from machineLearning.configuration import TARGET_COLUMNS
 from machineLearning.models import MODEL_CLASSES, SteadyStateModel
+from machineLearning.models.search_space import Distribution
 
 
 @pytest.fixture(params=MODEL_CLASSES, ids=lambda model_class: model_class.name)
@@ -31,7 +32,10 @@ class TestModelContract:
         accepted = set(inspect.signature(model_class.__init__).parameters)
 
         assert set(model_class.SEARCH_SPACE).issubset(accepted)
-        assert all(values for values in model_class.SEARCH_SPACE.values())
+        assert all(
+            isinstance(distribution, Distribution)
+            for distribution in model_class.SEARCH_SPACE.values()
+        )
 
     def test_only_the_baseline_opts_out_of_the_search(self, model_class) -> None:
         assert bool(model_class.SEARCH_SPACE) == (model_class.name != "dummy")

@@ -68,6 +68,6 @@ class TestProgress:
         assert progress.trial_failed("svr", 0, "ValueError: bad", 2.04) == (
             "svr: trial 1 failed, ValueError: bad, elapsed=2.0s"
         )
-        assert progress.trial_completed("svr", 4, {"cpu": 12.3456}, 9.94) == (
-            "svr: trial 5, validation MAPE by target: cpu=12.346, elapsed=9.9s"
-        )
+        assert progress.trial_improved(
+            "svr", 4, ["cpu"], {"cpu": 12.3456, "memory": 3.0}, 9.94
+        ) == ("svr: trial 5, new best validation MAPE: cpu=12.346, elapsed=9.9s")

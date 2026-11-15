@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
 from machineLearning.dataset.contract.prediction_input import PredictionInput
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
+from machineLearning.models.search_space import Distribution
 
 
 class SteadyStateModel(ABC):
@@ -21,7 +21,7 @@ class SteadyStateModel(ABC):
     """
 
     name: str
-    SEARCH_SPACE: dict[str, list[Any]] = {}
+    SEARCH_SPACE: dict[str, Distribution] = {}
 
     @abstractmethod
     def train(

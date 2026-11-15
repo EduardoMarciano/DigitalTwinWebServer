@@ -18,15 +18,27 @@ def build_tuning_trial(
     index: int,
     parameters: dict[str, Any],
     scores: dict[str, float] | None,
+    improved_targets: list[str],
     duration: float,
     elapsed: float,
     error: str | None = None,
 ) -> dict[str, Any]:
-    """Describe one completed or failed hyperparameter attempt."""
+    """Describe a hyperparameter attempt that failed or became a target's best.
+
+    :param index: Zero-based index of the trial.
+    :param parameters: Hyperparameters of the candidate.
+    :param scores: Validation MAPE by target, or None when the candidate failed.
+    :param improved_targets: Targets whose best score the candidate improved.
+    :param duration: Seconds the candidate took.
+    :param elapsed: Seconds since the search started.
+    :param error: Error raised by a failed candidate.
+    :return: dict[str, Any] produced by the operation.
+    """
     return {
         "trial": index,
         "parameters": parameters,
         "validation_mape_by_target": scores,
+        "improved_targets": improved_targets,
         "duration_seconds": duration,
         "elapsed_seconds": elapsed,
         **({"error": error} if error is not None else {}),
@@ -34,17 +46,29 @@ def build_tuning_trial(
 
 
 def build_tuning_record(
-    trials: list[dict[str, Any]],
+    trial_count: int,
+    failed_count: int,
+    default_scores: dict[str, float] | None,
     winners: dict[str, SteadyStateModel],
     best_trials: dict[str, int],
     best_scores: dict[str, float],
     duration: float,
 ) -> dict[str, Any]:
-    """Record each target's winner and the actual default trial's scores."""
+    """Record each target's winner and the actual default trial's scores.
+
+    :param trial_count: Candidates the search tried.
+    :param failed_count: Candidates that could not be scored.
+    :param default_scores: Validation MAPE of the defaults, or None when they failed.
+    :param winners: Best model of each target.
+    :param best_trials: Trial index of each target's winner.
+    :param best_scores: Validation MAPE of each target's winner.
+    :param duration: Seconds the search took.
+    :return: dict[str, Any] produced by the operation.
+    """
     return {
-        "trials": len(trials),
-        "failed_trials": sum("error" in trial for trial in trials),
-        "default_validation_mape_by_target": trials[0]["validation_mape_by_target"],
+        "trials": trial_count,
+        "failed_trials": failed_count,
+        "default_validation_mape_by_target": default_scores,
         "duration_seconds": duration,
         "best_by_target": {
             target: {

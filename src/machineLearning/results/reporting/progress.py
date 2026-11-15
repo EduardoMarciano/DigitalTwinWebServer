@@ -126,19 +126,24 @@ def trial_failed(
     return f"{model_name}: trial {index + 1} failed, {error}, elapsed={elapsed_seconds:.1f}s"
 
 
-def trial_completed(
-    model_name: str, index: int, scores: dict[str, float], elapsed_seconds: float
+def trial_improved(
+    model_name: str,
+    index: int,
+    improved: list[str],
+    scores: dict[str, float],
+    elapsed_seconds: float,
 ) -> str:
-    """Report the validation score of a hyperparameter candidate.
+    """Report a hyperparameter candidate that became the best of some targets.
 
     :param model_name: Name of the searched model.
     :param index: Zero-based index of the trial.
+    :param improved: Targets whose best score the candidate improved.
     :param scores: Validation MAPE of the candidate for each target.
     :param elapsed_seconds: Seconds since the search started.
     :return: str produced by the operation.
     """
-    values = ", ".join(f"{target}={score:.3f}" for target, score in scores.items())
-    return f"{model_name}: trial {index + 1}, validation MAPE by target: {values}, elapsed={elapsed_seconds:.1f}s"
+    values = ", ".join(f"{target}={scores[target]:.3f}" for target in improved)
+    return f"{model_name}: trial {index + 1}, new best validation MAPE: {values}, elapsed={elapsed_seconds:.1f}s"
 
 
 def parallel_plan(trainings: int, cpus: Sequence[int]) -> str:

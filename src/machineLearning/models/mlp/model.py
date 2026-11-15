@@ -18,6 +18,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import Choice, IntegerLogUniform, LogUniform
 from machineLearning.results.metrics import validation_mapes
 
 MLP_TOPOLOGIES = [
@@ -33,11 +34,11 @@ class MLPModel(SteadyStateModel):
     name = "mlp"
 
     SEARCH_SPACE = {
-        "hidden_layer_sizes": MLP_TOPOLOGIES,
-        "learning_rate": [0.00001, 0.00003, 0.0001, 0.0003, 0.001, 0.003, 0.01],
-        "alpha": [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 0.01, 0.1],
-        "batch_size": [16, 32, 64, 128, 256],
-        "activation": ["relu", "tanh"],
+        "hidden_layer_sizes": Choice(tuple(MLP_TOPOLOGIES)),
+        "learning_rate": LogUniform(1e-5, 1e-2),
+        "alpha": LogUniform(1e-7, 0.1),
+        "batch_size": IntegerLogUniform(16, 256),
+        "activation": Choice(("relu", "tanh")),
     }
 
     def __init__(

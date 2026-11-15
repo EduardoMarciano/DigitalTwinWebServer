@@ -19,6 +19,7 @@ from machineLearning.dataset.contract.prediction_input import (
 )
 from machineLearning.dataset.contract.steady_state_dataset import SteadyStateDataset
 from machineLearning.models.base import SteadyStateModel
+from machineLearning.models.search_space import LogUniform
 
 
 class SVRModel(SteadyStateModel):
@@ -27,9 +28,9 @@ class SVRModel(SteadyStateModel):
     name = "svr"
 
     SEARCH_SPACE = {
-        "c": [10.0 ** (power / 2) for power in range(-4, 9)],
-        "gamma": ["scale"] + [10.0 ** (power / 2) for power in range(-10, 3)],
-        "epsilon": [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5],
+        "c": LogUniform(1e-2, 1e4),
+        "gamma": LogUniform(1e-5, 10.0),
+        "epsilon": LogUniform(1e-3, 0.5),
     }
 
     def __init__(

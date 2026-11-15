@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import inspect
 import json
+import math
 from pathlib import Path
 from time import perf_counter
 from typing import Any
 from collections.abc import Iterator
 
 import numpy as np
-from sklearn.model_selection import ParameterGrid
 from threadpoolctl import threadpool_limits
 
 from machineLearning.configuration import RANDOM_SEED
@@ -26,13 +26,13 @@ from machineLearning.results.reporting.manifests import (
 
 
 def candidates(model_class: type[SteadyStateModel]) -> Iterator[dict[str, Any]]:
-    """Yield defaults, MLP topologies, then the whole grid in a seeded random order.
+    """Yield the defaults, then seeded draws from every SEARCH_SPACE distribution.
 
     :param model_class: Model class whose SEARCH_SPACE is explored.
     :return: Iterator[dict[str, Any]] produced by the operation.
     """
     space = model_class.SEARCH_SPACE
-    defaults = {
+    yield {
         name: parameter.default
         for name, parameter in inspect.signature(
             model_class.__init__
@@ -40,22 +40,20 @@ def candidates(model_class: type[SteadyStateModel]) -> Iterator[dict[str, Any]]:
         if name in space and parameter.default is not inspect.Parameter.empty
     }
     random = np.random.RandomState(RANDOM_SEED)
-    initial: list[dict[str, Any]] = [defaults]
-    if model_class.name == "mlp":
-        default_topology = defaults["hidden_layer_sizes"]
-        topologies = [
-            dict(defaults, hidden_layer_sizes=topology)
-            for topology in space["hidden_layer_sizes"]
-            if topology != default_topology
-        ]
-        random.shuffle(topologies)
-        initial += topologies
-    yield from initial
-    grid = ParameterGrid(space)
-    for index in random.permutation(len(grid)):
-        parameters = grid[index]
-        if parameters not in initial:
-            yield parameters
+    sizes = [distribution.size for distribution in space.values()]
+    # Only a space without a continuous range can draw the same candidate twice.
+    combinations = None if None in sizes else math.prod(sizes)
+    drawn: set[tuple[Any, ...]] = set()
+    while combinations is None or len(drawn) < combinations:
+        parameters = {
+            name: distribution.sample(random) for name, distribution in space.items()
+        }
+        if combinations is not None:
+            key = tuple(parameters.values())
+            if key in drawn:
+                continue
+            drawn.add(key)
+        yield parameters
 
 
 def tune_model(
@@ -81,12 +79,15 @@ def tune_model(
     winners: dict[str, SteadyStateModel] = {}
     best_scores = {target: float("inf") for target in validation.target_names}
     best_trials: dict[str, int] = {}
-    trials: list[dict[str, Any]] = []
+    trial_count = 0
+    failed_count = 0
+    default_scores: dict[str, float] | None = None
     path = directory / f"{model_class.name}_trials.jsonl"
     with threadpool_limits(limits=1), path.open("x", encoding="utf-8") as output:
         for index, parameters in enumerate(candidates(model_class)):
             if index and perf_counter() - started >= seconds:
                 break
+            trial_count += 1
             trial_start = perf_counter()
             try:
                 model = model_class(**parameters)
@@ -97,15 +98,16 @@ def tune_model(
                     validation.target_names,
                 )
             except Exception as error:
+                failed_count += 1
                 trial = build_tuning_trial(
                     index,
                     parameters,
                     None,
+                    [],
                     perf_counter() - trial_start,
                     perf_counter() - started,
                     f"{type(error).__name__}: {error}",
                 )
-                trials.append(trial)
                 output.write(json.dumps(trial) + "\n")
                 output.flush()
                 print(
@@ -120,24 +122,32 @@ def tune_model(
                 continue
             if index == 0:
                 baseline = model
-            for target, score in scores.items():
-                if score < best_scores[target]:
-                    winners[target] = model
-                    best_scores[target] = score
-                    best_trials[target] = index
+                default_scores = scores
+            improved = [
+                target
+                for target, score in scores.items()
+                if score < best_scores[target]
+            ]
+            for target in improved:
+                winners[target] = model
+                best_scores[target] = scores[target]
+                best_trials[target] = index
+            # Only the defaults and each new best per target are kept, not every draw.
+            if not improved:
+                continue
             trial = build_tuning_trial(
                 index,
                 parameters,
                 scores,
+                improved,
                 perf_counter() - trial_start,
                 perf_counter() - started,
             )
-            trials.append(trial)
             output.write(json.dumps(trial) + "\n")
             output.flush()
             print(
-                progress.trial_completed(
-                    model_class.name, index, scores, trial["elapsed_seconds"]
+                progress.trial_improved(
+                    model_class.name, index, improved, scores, trial["elapsed_seconds"]
                 ),
                 flush=True,
             )
@@ -149,6 +159,12 @@ def tune_model(
         TargetSelectedModel(model_class.name, validation.target_names, winners),
         baseline,
         build_tuning_record(
-            trials, winners, best_trials, best_scores, perf_counter() - started
+            trial_count,
+            failed_count,
+            default_scores,
+            winners,
+            best_trials,
+            best_scores,
+            perf_counter() - started,
         ),
     )

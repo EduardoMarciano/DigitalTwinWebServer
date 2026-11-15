@@ -58,7 +58,11 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
     assert all(model.value == 10 for model in winner.models.values())
     assert default.value == 0
     assert record["trials"] == 3
-    assert len((tmp_path / "ridge_trials.jsonl").read_text().splitlines()) == 3
+    recorded = [
+        json.loads(line)
+        for line in (tmp_path / "ridge_trials.jsonl").read_text().splitlines()
+    ]
+    assert [trial["trial"] for trial in recorded] == [0, 1]
     with pytest.raises(ValueError):
         tuning.tune_model(
             Model, dataset("regular_train"), dataset("regular_validation"), 0, tmp_path
@@ -76,38 +80,62 @@ def test_deadline_stops_new_trials(monkeypatch, tmp_path):
     assert record["trials"] == 1
 
 
-def test_search_covers_twelve_staircase_topologies():
+def test_mlp_draws_all_twelve_staircase_topologies():
     from itertools import islice
     from machineLearning.models.mlp.model import MLPModel, MLP_TOPOLOGIES
-    from machineLearning.models import MODEL_CLASSES
 
     assert len(set(MLP_TOPOLOGIES)) == 12
     assert {len(t) for t in MLP_TOPOLOGIES} == {2, 3, 4}
     assert (256, 128, 64, 32) in MLP_TOPOLOGIES
-    proposals = list(islice(tuning.candidates(MLPModel), 12))
-    assert {tuple(p.get("hidden_layer_sizes", (64, 32))) for p in proposals} == set(
-        MLP_TOPOLOGIES
-    )
-    for model_class in MODEL_CLASSES:
-        if model_class.name != "dummy":
-            defaults = next(tuning.candidates(model_class))
-            assert model_class(**defaults).parameters() == model_class().parameters()
+    draws = list(islice(tuning.candidates(MLPModel), 1, 1001))
+    assert {p["hidden_layer_sizes"] for p in draws} == set(MLP_TOPOLOGIES)
 
 
-def test_candidates_shuffle_the_whole_grid_reproducibly_without_repeating_defaults():
-    from sklearn.model_selection import ParameterGrid
+def test_candidates_start_with_defaults_then_draw_inside_each_distribution():
+    from itertools import islice
     from machineLearning.models import MODEL_CLASSES
+    from machineLearning.models.search_space import Choice
 
     for model_class in MODEL_CLASSES:
         if not model_class.SEARCH_SPACE:
             continue
-        proposals = list(tuning.candidates(model_class))
-        assert proposals == list(tuning.candidates(model_class))
-        keys = [tuple(sorted(parameters.items())) for parameters in proposals]
-        assert len(keys) == len(set(keys))
-        grid = list(ParameterGrid(model_class.SEARCH_SPACE))
-        assert {tuple(sorted(parameters.items())) for parameters in grid}.issubset(keys)
-        assert proposals[1:10] != grid[:9]
+        proposals = list(islice(tuning.candidates(model_class), 301))
+        assert proposals == list(islice(tuning.candidates(model_class), 301))
+        defaults = proposals[0]
+        assert model_class(**defaults).parameters() == model_class().parameters()
+        for parameters in proposals[1:]:
+            assert set(parameters) == set(model_class.SEARCH_SPACE)
+            for name, value in parameters.items():
+                distribution = model_class.SEARCH_SPACE[name]
+                if isinstance(distribution, Choice):
+                    assert value in distribution.values
+                else:
+                    assert distribution.low <= value <= distribution.high
+            json.dumps(parameters)
+
+
+def test_continuous_space_keeps_drawing_new_candidates():
+    from itertools import islice
+    from machineLearning.models.ridge import RidgeModel
+
+    alphas = [p["alpha"] for p in islice(tuning.candidates(RidgeModel), 1, 5001)]
+    assert len(set(alphas)) == 5000
+
+
+def test_discrete_space_draws_each_candidate_once_including_the_defaults():
+    from machineLearning.models.search_space import Choice, IntegerUniform
+
+    class Model:
+        SEARCH_SPACE = {"a": Choice(("x", "y")), "b": IntegerUniform(1, 3)}
+
+        def __init__(self, a="x", b=1):
+            self.a = a
+            self.b = b
+
+    proposals = list(tuning.candidates(Model))
+    assert proposals[0] == {"a": "x", "b": 1}
+    draws = [tuple(p.values()) for p in proposals[1:]]
+    assert sorted(draws) == [(a, b) for a in ("x", "y") for b in (1, 2, 3)]
 
 
 def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp_path):
@@ -164,6 +192,13 @@ def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp
         assert selected["validation_mape"] == min(
             trial["validation_mape_by_target"][target] for trial in trials
         )
+    targets = list(validation.target_names)
+    assert [trial["improved_targets"] for trial in trials] == [
+        targets,
+        [targets[0], targets[2], targets[3]],
+        targets[1:],
+        targets[2:],
+    ]
 
 
 def test_failed_default_is_not_replaced_by_another_candidate(monkeypatch, tmp_path):
