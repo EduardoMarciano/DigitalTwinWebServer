@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from time import perf_counter
 
 import joblib
 import numpy as np
@@ -101,6 +102,15 @@ class MLPModel(SteadyStateModel):
         self._best_validation_error: float | None = None
         self._early_stopping_monitor = "loss"
         self._stopped_early = False
+        self._deadline: float | None = None
+        self._stopped_by_deadline = False
+
+    def stop_training_at(self, deadline: float) -> None:
+        """Stop the epoch loop at the first epoch ending after the instant, keeping the best weights.
+
+        :param deadline: perf_counter instant after which no further epoch starts.
+        """
+        self._deadline = deadline
 
     def _build_regressor(self) -> MLPRegressor:
         """Create the scikit-learn network driven one epoch at a time.
@@ -140,6 +150,7 @@ class MLPModel(SteadyStateModel):
         features = self._feature_scaler.fit_transform(require_features(dataset, "MLP"))
         targets = self._target_scaler.fit_transform(dataset.targets)
         self._regressor = self._build_regressor()
+        self._stopped_by_deadline = False
 
         if validation_dataset is None or validation_dataset.sample_count == 0:
             self._early_stopping_monitor = "loss"
@@ -197,9 +208,13 @@ class MLPModel(SteadyStateModel):
                 )
                 self._best_epoch = epoch
                 without_improvement = 0
-                continue
-            without_improvement += 1
-            if without_improvement >= self.patience:
+            else:
+                without_improvement += 1
+                if without_improvement >= self.patience:
+                    break
+            # The search budget ends the loop like early stopping: the trial is kept and scored.
+            if self._deadline is not None and perf_counter() >= self._deadline:
+                self._stopped_by_deadline = True
                 break
         if best_weights is not None:
             self._regressor.coefs_, self._regressor.intercepts_ = best_weights
@@ -265,6 +280,7 @@ class MLPModel(SteadyStateModel):
                 "best_epoch": self._best_epoch,
                 "best_validation_error": self._best_validation_error,
                 "stopped_early": self._stopped_early,
+                "stopped_by_deadline": self._stopped_by_deadline,
                 "trainable_parameters": int(trainable),
             }
         )

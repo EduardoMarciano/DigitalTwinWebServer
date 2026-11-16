@@ -64,7 +64,7 @@ def tune_model(
     directory: Path,
     label: str,
 ) -> tuple[TargetSelectedModel, SteadyStateModel | None, dict[str, Any]]:
-    """Keep each target's best candidate; finish a trial crossing the deadline.
+    """Keep each target's best candidate; a trial crossing the deadline ends at its next checkpoint.
 
     :param model_class: Model class whose SEARCH_SPACE is explored.
     :param train: Training dataset.
@@ -93,6 +93,7 @@ def tune_model(
             trial_start = perf_counter()
             try:
                 model = model_class(**parameters)
+                model.stop_training_at(started + seconds)
                 model.train(train, validation)
                 scores = validation_mapes(
                     validation.targets,

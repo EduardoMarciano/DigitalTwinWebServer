@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from time import perf_counter
 
 import numpy as np
 import pytest
@@ -61,6 +62,25 @@ class TestMLPModel:
         assert parameters["early_stopping_tolerance_unit"] == "percentage_points"
         assert parameters["early_stopping_patience"] == 3
         assert 1 <= parameters["best_epoch"] <= parameters["epochs_ran"]
+
+    def test_search_deadline_ends_the_epoch_loop_and_keeps_the_trial(
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
+    ) -> None:
+        training = regression_dataset_factory("regular_train")
+        validation = regression_dataset_factory("regular_validation")
+        bounded = MLPModel(hidden_layer_sizes=(4,), epochs=50, patience=50)
+        bounded.stop_training_at(perf_counter())
+        bounded.train(training, validation)
+        parameters = bounded.parameters()
+        assert parameters["epochs_ran"] == 1
+        assert parameters["best_epoch"] == 1
+        assert parameters["stopped_by_deadline"] is True
+        assert np.isfinite(bounded.predict(validation.prediction_input())).all()
+
+        unbounded = MLPModel(hidden_layer_sizes=(4,), epochs=5, patience=50)
+        unbounded.train(training, validation)
+        assert unbounded.parameters()["epochs_ran"] == 5
+        assert unbounded.parameters()["stopped_by_deadline"] is False
 
     @pytest.mark.parametrize(
         ("arguments", "message"),

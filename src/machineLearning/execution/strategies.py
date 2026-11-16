@@ -34,17 +34,18 @@ PARALLEL_DISPATCH_ORDER = (
     "dummy",
 )
 
-# Peak memory one training of each model may reach, in GB; estimates until measured.
+# Peak PSS one training of each model reached in the hour probe, in GB, rounded up to 0.1;
+# XGBoost is estimated for the max_depth ceiling of 24, which the probe did not run.
 MEMORY_RESERVATION_GB = {
-    "mlp": 1.7,
-    "svr": 1.7,
-    "random_forest": 9.0,
-    "xgboost": 5.0,
-    "gam": 1.7,
-    "decision_tree": 1.7,
-    "knn": 1.7,
-    "ridge": 1.7,
-    "dummy": 1.7,
+    "mlp": 0.1,
+    "svr": 0.3,
+    "random_forest": 5.0,
+    "xgboost": 9.0,
+    "gam": 0.7,
+    "decision_tree": 0.1,
+    "knn": 0.3,
+    "ridge": 0.1,
+    "dummy": 0.1,
 }
 
 # Failed trainings named in the error that ends the run; the rest are only counted.

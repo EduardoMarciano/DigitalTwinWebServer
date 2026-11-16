@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from time import perf_counter
 
 import numpy as np
 import pytest
@@ -47,6 +48,7 @@ class TestModelContract:
         validation = regression_dataset_factory("regular_validation")
 
         model = model_class()
+        model.stop_training_at(perf_counter() + 3600)
         model.train(training, validation)
         predictions = model.predict(validation.prediction_input())
 

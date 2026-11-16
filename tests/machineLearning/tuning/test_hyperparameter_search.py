@@ -29,6 +29,8 @@ def test_score_uses_original_units_for_each_target():
 
 
 def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_path):
+    deadlines = []
+
     class Model:
         name = "ridge"
 
@@ -52,6 +54,9 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
         def target_predictor(self, column):
             return self, column
 
+        def stop_training_at(self, deadline):
+            deadlines.append(deadline)
+
     monkeypatch.setattr(
         tuning, "candidates", lambda name: [{}, {"value": 10}, {"value": 20}]
     )
@@ -66,6 +71,7 @@ def test_search_selects_validation_winner_and_keeps_default(monkeypatch, tmp_pat
     assert all(model.value == 10 for model, _ in winner.models.values())
     assert default.value == 0
     assert record["trials"] == 3
+    assert len(deadlines) == 3 and len(set(deadlines)) == 1
     recorded = [
         json.loads(line)
         for line in (tmp_path / "ridge_trials.jsonl").read_text().splitlines()
@@ -185,6 +191,9 @@ def test_targets_choose_different_candidates_without_retraining(monkeypatch, tmp
 
         def target_predictor(self, column):
             return self, column
+
+        def stop_training_at(self, deadline):
+            pass
 
     monkeypatch.setattr(
         tuning, "candidates", lambda _: [{"variant": i} for i in range(4)]

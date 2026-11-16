@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+from sklearn.exceptions import ConvergenceWarning
 
 from machineLearning.dataset import SteadyStateDataset
 from machineLearning.models.svr import SVRModel
@@ -39,6 +40,22 @@ class TestSVRModel:
             "memory_usage_bytes_avg",
         ]
         assert len(parameters["support_vector_counts"]) == 4
+        assert parameters["max_iterations"] == 1_000_000
+        assert all(
+            0 < count < 1_000_000 for count in parameters["iterations_by_target"]
+        )
+
+    def test_iteration_cap_stops_the_fit_unconverged_and_still_predicts(
+        self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
+    ) -> None:
+        dataset = regression_dataset_factory()
+        model = SVRModel(c=100.0, epsilon=0.001, max_iterations=2)
+
+        with pytest.warns(ConvergenceWarning):
+            model.train(dataset)
+
+        assert model.parameters()["iterations_by_target"] == [2, 2, 2, 2]
+        assert np.isfinite(model.predict(dataset.prediction_input())).all()
 
     def test_prediction_requires_training(
         self, regression_dataset_factory: Callable[[str], SteadyStateDataset]
@@ -54,6 +71,7 @@ class TestSVRModel:
             ({"epsilon": -1.0}, "epsilon"),
             ({"gamma": 0.0}, "gamma"),
             ({"tolerance": 0.0}, "tolerance"),
+            ({"max_iterations": 0}, "max_iterations"),
         ],
     )
     def test_rejects_invalid_hyperparameters(self, arguments, message) -> None:

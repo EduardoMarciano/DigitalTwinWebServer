@@ -29,7 +29,8 @@ class XGBoostModel(SteadyStateModel):
 
     SEARCH_SPACE = {
         "n_estimators": IntegerLogUniform(100, 2000),
-        "max_depth": IntegerUniform(2, 10),
+        # Above ~21 levels the trees stop on their own, so 24 reaches the unlimited depth.
+        "max_depth": IntegerUniform(2, 24),
         "learning_rate": LogUniform(0.005, 0.3),
         "min_child_weight": LogUniform(1.0, 50.0),
         "reg_lambda": LogUniform(0.01, 100.0),

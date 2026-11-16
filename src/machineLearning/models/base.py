@@ -51,6 +51,12 @@ class SteadyStateModel(ABC):
         :return: dict[str, object] produced by the operation.
         """
 
+    def stop_training_at(self, deadline: float) -> None:
+        """Bound the next training by an instant; a model trained in one library call ignores it.
+
+        :param deadline: perf_counter instant after which training stops at its next epoch.
+        """
+
     def target_predictor(self, column: int) -> tuple[SteadyStateModel, int]:
         """Give what predicting one target needs; a multi-output model gives itself.
 

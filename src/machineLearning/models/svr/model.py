@@ -33,9 +33,9 @@ class SVRModel(SteadyStateModel):
     name = "svr"
 
     SEARCH_SPACE = {
-        "c": LogUniform(1e-2, 1e4),
+        "c": LogUniform(1e-2, 1e3),
         "gamma": LogUniform(1e-5, 10.0),
-        "epsilon": LogUniform(1e-3, 0.5),
+        "epsilon": LogUniform(1e-2, 0.5),
     }
 
     def __init__(
@@ -45,6 +45,7 @@ class SVRModel(SteadyStateModel):
         epsilon: float = 0.1,
         gamma: str | float = "scale",
         tolerance: float = 0.001,
+        max_iterations: int = 1_000_000,
     ) -> None:
         """
         :param kernel: Kernel used by the operation.
@@ -52,6 +53,7 @@ class SVRModel(SteadyStateModel):
         :param epsilon: Epsilon used by the operation.
         :param gamma: Gamma used by the operation.
         :param tolerance: Tolerance used by the operation.
+        :param max_iterations: libsvm iterations per target before the fit stops unconverged.
         """
         if not kernel:
             raise ValueError("SVR kernel must not be empty")
@@ -63,12 +65,15 @@ class SVRModel(SteadyStateModel):
             raise ValueError("SVR tolerance must be a finite number greater than zero")
         if isinstance(gamma, float) and (not math.isfinite(gamma) or gamma <= 0):
             raise ValueError("SVR gamma must be a finite number greater than zero")
+        if max_iterations <= 0:
+            raise ValueError("SVR max_iterations must be greater than zero")
 
         self.kernel = kernel
         self.c = float(c)
         self.epsilon = float(epsilon)
         self.gamma = gamma
         self.tolerance = float(tolerance)
+        self.max_iterations = max_iterations
         self._pipeline = Pipeline(
             [
                 ("scaler", StandardScaler()),
@@ -81,6 +86,8 @@ class SVRModel(SteadyStateModel):
                             epsilon=self.epsilon,
                             gamma=self.gamma,
                             tol=self.tolerance,
+                            # A cap, not a budget: C high with epsilon at its floor ran over an hour.
+                            max_iter=self.max_iterations,
                         ),
                         n_jobs=1,
                     ),
@@ -169,6 +176,7 @@ class SVRModel(SteadyStateModel):
             "epsilon": self.epsilon,
             "gamma": self.gamma,
             "tolerance": self.tolerance,
+            "max_iterations": self.max_iterations,
             "feature_scaling": "standard_scaler",
             "target_scaling": "standard_scaler",
             "multi_target_strategy": "one_svr_per_target",
@@ -186,6 +194,10 @@ class SVRModel(SteadyStateModel):
                 "target_scaler_scales": self._target_scaler.scale_.tolist(),
                 "support_vector_counts": [
                     int(len(estimator.support_)) for estimator in regressor.estimators_
+                ],
+                "iterations_by_target": [
+                    int(np.ravel(estimator.n_iter_)[0])
+                    for estimator in regressor.estimators_
                 ],
             }
         )
