@@ -14,13 +14,16 @@ Experimental base for the undergraduate thesis **“Comparative Analysis of Mach
 
 ## Prerequisites
 
-Docker and Python 3.12.
+Docker Engine, the Docker Compose plugin and Python 3.12.9.
 
 ```bash
 python3.12 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install -e .
+cp webServer/.env.example webServer/.env
 ```
+
+Replace the example passwords in `webServer/.env` before running a campaign or scenario.
 
 The `-e .` installs the dependencies from `requirements.txt` and registers `src/` in
 the environment. Without this registration, imports between packages fail.
@@ -46,7 +49,7 @@ To run scenarios, load and metric collection, use:
 run-experiment s_01
 ```
 
-Argument: scenario. Use `dev` for five scenarios, `dev_all` for the 54 with a reduced plan, or `all` for all of them. Add `--no-validation` to skip validation in the development modes, or `--no-training` to collect without training at the end.
+Argument: scenario. Use `dev` for seven scenarios, `dev_all` for the 54 with a reduced plan, `dev_minimal` for two runs of the central scenario, or `all` for all of them. Add `--no-validation` to skip validation in the development modes, or `--no-training` to collect without training at the end. Use `--execution N` to collect only execution N of the selected plan.
 
 Data in `data/raw/<experiment_id>/<scenario>/`, separated by execution and band.
 
@@ -60,11 +63,10 @@ experiment that looks complete without being so.
 To inspect the application without collecting data. Run:
 
 ```bash
-cp webServer/.env.example webServer/.env
 run-scenario s_01
 ```
 
-In another terminal, with the scenario already up, run:
+In another terminal with the virtual environment activated and the scenario already up, run:
 
 ```bash
 run-workload --nominal-users 563 --execution-number 1
@@ -84,4 +86,4 @@ The dataset is built automatically. To generate only the dataset, use:
 run-models experiment_1 --build-only
 ```
 
-Dataset in `data/processed/<experiment_id>/` and results in `data/results/<experiment_id>/`.
+Dataset in `data/processed/<experiment_id>/` and results in `data/results/<experiment_id>/<training_id>/`.

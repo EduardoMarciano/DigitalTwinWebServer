@@ -4,7 +4,7 @@ This directory contains the Locust used to generate load against the API without
 
 ## Prerequisite
 
-First start an API scenario. This process creates the shared Docker network `digital-twin-experiment`:
+Prepare the environment as described in the [project README](../../README.md), then start an API scenario. This process creates the shared Docker network `digital-twin-experiment`:
 
 ```bash
 run-scenario s_01
@@ -12,7 +12,7 @@ run-scenario s_01
 
 ## Run the load
 
-In another terminal:
+In another terminal with the virtual environment activated:
 
 ```bash
 run-workload --nominal-users 563 --execution-number 1
@@ -23,7 +23,7 @@ The required arguments are:
 1. `--nominal-users`: centre of the band the AR(1) varies around;
 2. `--execution-number`: selects the band's frozen trajectory.
 
-The duration is derived from the band. The load changes every 10 s, after a 60 s warm-up at the top of the band.
+The duration is derived from the band. The load changes every 10 s, after a 60 s warm-up at the top of the band. A final 5 s interval lets pending requests finish.
 
 The spawn rate is not given: it is always `users / 50`, so that the full population is created in 50 s, leaving the last 10 s of the warm-up at full load. The test runs in headless mode and finishes automatically.
 

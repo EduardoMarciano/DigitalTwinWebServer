@@ -4,6 +4,8 @@ This directory contains the Spring Boot API used as the target system. The defau
 
 ## Configuration
 
+Prepare the Python environment as described in the [project README](../README.md). Run the commands below from `webServer/`.
+
 Copy `.env.example` to `.env` and replace the example passwords:
 
 ```bash
@@ -26,9 +28,11 @@ run-scenario s_20
 run-scenario s_36
 ```
 
+Use `--run-directory PATH` to choose where the Nginx and container logs are saved. Press Ctrl+C to stop the scenario and remove its containers and volumes.
+
 ## Tests and coverage
 
-To run the tests, use:
+With Maven and JDK 25 installed, run:
 ```bash
 mvn test
 ```
