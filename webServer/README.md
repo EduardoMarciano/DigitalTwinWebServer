@@ -4,13 +4,7 @@ This directory contains the Spring Boot API used as the target system. The defau
 
 ## Configuration
 
-Prepare the Python environment as described in the [project README](../README.md). Run the commands below from `webServer/`.
-
-Copy `.env.example` to `.env` and replace the example passwords:
-
-```bash
-cp .env.example .env
-```
+Prepare the Python environment and the `.env` file as described in the [project README](../README.md). Run the commands below from `webServer/`.
 
 ## Run a scenario
 
