@@ -1,0 +1,54 @@
+{
+  "model": "mlp",
+  "library": "scikit-learn",
+  "backend": "scikit-learn",
+  "hidden_layer_sizes": [
+    64,
+    32
+  ],
+  "activation": "relu",
+  "solver": "adam",
+  "learning_rate": 0.001,
+  "alpha": 0.0001,
+  "epochs": 400,
+  "batch_size": 32,
+  "early_stopping_patience": 15,
+  "early_stopping_monitor": "mean_validation_mape",
+  "early_stopping_tolerance": 0.0001,
+  "early_stopping_tolerance_unit": "percentage_points",
+  "random_state": 312,
+  "feature_scaling": "standard_scaler",
+  "target_scaling": "standard_scaler",
+  "fitted_parameters": true,
+  "feature_names": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "users"
+  ],
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "target_scaler_means": [
+    861.9466706664335,
+    970.2872434169605,
+    80.7848252831022,
+    372113901.5379483
+  ],
+  "target_scaler_scales": [
+    862.4809513747936,
+    921.0400164521933,
+    25.70469813785798,
+    61108536.81892079
+  ],
+  "epochs_ran": 62,
+  "best_epoch": 47,
+  "best_validation_error": 18.973484225113804,
+  "stopped_early": true,
+  "stopped_by_deadline": false,
+  "trainable_parameters": 2596
+}

@@ -1,0 +1,196 @@
+{
+  "model": "random_forest",
+  "selection": "per_target_validation_mape",
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "models_by_target": {
+    "upstream_response_time_ms_avg": {
+      "model": "random_forest",
+      "n_estimators": 200,
+      "max_depth": null,
+      "min_samples_leaf": 1,
+      "random_state": 312,
+      "n_jobs": 1,
+      "max_features": 1.0,
+      "multi_strategy": "one_forest_per_target",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg"
+      ],
+      "target_scaler_means": [
+        861.6489559416048
+      ],
+      "target_scaler_scales": [
+        862.5740406034644
+      ],
+      "feature_importances": [
+        0.23625429470283418,
+        0.028326547194465264,
+        0.2693666500025523,
+        0.02790937500996604,
+        0.43814313309018216
+      ],
+      "feature_importances_by_target": [
+        [
+          0.23625429470283418,
+          0.028326547194465264,
+          0.2693666500025523,
+          0.02790937500996604,
+          0.43814313309018216
+        ]
+      ],
+      "forests": 1
+    },
+    "upstream_response_time_ms_p95": {
+      "model": "random_forest",
+      "n_estimators": 200,
+      "max_depth": null,
+      "min_samples_leaf": 1,
+      "random_state": 312,
+      "n_jobs": 1,
+      "max_features": 1.0,
+      "multi_strategy": "one_forest_per_target",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_p95"
+      ],
+      "target_scaler_means": [
+        970.1214320270925
+      ],
+      "target_scaler_scales": [
+        921.117542713136
+      ],
+      "feature_importances": [
+        0.2525207330938349,
+        0.03306609500887198,
+        0.2487720656597641,
+        0.029943693148180465,
+        0.4356974130893487
+      ],
+      "feature_importances_by_target": [
+        [
+          0.2525207330938349,
+          0.03306609500887198,
+          0.2487720656597641,
+          0.029943693148180465,
+          0.4356974130893487
+        ]
+      ],
+      "forests": 1
+    },
+    "cpu_usage_percent_avg": {
+      "model": "random_forest",
+      "n_estimators": 266,
+      "max_depth": 12,
+      "min_samples_leaf": 2,
+      "random_state": 312,
+      "n_jobs": 1,
+      "max_features": 5,
+      "multi_strategy": "one_forest_per_target",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "cpu_usage_percent_avg"
+      ],
+      "target_scaler_means": [
+        80.78823744050605
+      ],
+      "target_scaler_scales": [
+        25.713840918266925
+      ],
+      "feature_importances": [
+        0.2812773645265149,
+        0.0024914201553105364,
+        0.10119778034520234,
+        0.02990184080658246,
+        0.5851315941663898
+      ],
+      "feature_importances_by_target": [
+        [
+          0.2812773645265149,
+          0.0024914201553105364,
+          0.10119778034520234,
+          0.02990184080658246,
+          0.5851315941663898
+        ]
+      ],
+      "forests": 1
+    },
+    "memory_usage_bytes_avg": {
+      "model": "random_forest",
+      "n_estimators": 142,
+      "max_depth": 11,
+      "min_samples_leaf": 5,
+      "random_state": 312,
+      "n_jobs": 1,
+      "max_features": 5,
+      "multi_strategy": "one_forest_per_target",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        373366633.23678076
+      ],
+      "target_scaler_scales": [
+        62725601.84562817
+      ],
+      "feature_importances": [
+        0.004813989314409371,
+        0.3736134162012876,
+        0.019251842462386246,
+        0.5452746042030552,
+        0.057046147818861664
+      ],
+      "feature_importances_by_target": [
+        [
+          0.004813989314409371,
+          0.3736134162012876,
+          0.019251842462386246,
+          0.5452746042030552,
+          0.057046147818861664
+        ]
+      ],
+      "forests": 1
+    }
+  }
+}

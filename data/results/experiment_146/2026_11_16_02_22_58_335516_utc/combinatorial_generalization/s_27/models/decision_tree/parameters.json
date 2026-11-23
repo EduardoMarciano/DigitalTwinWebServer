@@ -1,0 +1,216 @@
+{
+  "model": "decision_tree",
+  "selection": "per_target_validation_mape",
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "models_by_target": {
+    "upstream_response_time_ms_avg": {
+      "model": "decision_tree",
+      "library": "scikit-learn",
+      "max_depth": 19,
+      "min_samples_leaf": 1,
+      "min_samples_split": 4,
+      "ccp_alpha": 6.033363661089548e-11,
+      "random_state": 312,
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg"
+      ],
+      "target_scaler_means": [
+        858.7803283663662
+      ],
+      "target_scaler_scales": [
+        863.581606427203
+      ],
+      "feature_importances": [
+        0.23807984081881967,
+        0.03010209837479041,
+        0.2704213444652858,
+        0.027946161360300585,
+        0.43345055498080354
+      ],
+      "feature_importances_by_target": [
+        [
+          0.23807984081881967,
+          0.03010209837479041,
+          0.2704213444652858,
+          0.027946161360300585,
+          0.43345055498080354
+        ]
+      ],
+      "trees": 1,
+      "grown_depth": [
+        19
+      ],
+      "leaves": [
+        11949
+      ]
+    },
+    "upstream_response_time_ms_p95": {
+      "model": "decision_tree",
+      "library": "scikit-learn",
+      "max_depth": 17,
+      "min_samples_leaf": 1,
+      "min_samples_split": 2,
+      "ccp_alpha": 4.938970606528531e-09,
+      "random_state": 312,
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_p95"
+      ],
+      "target_scaler_means": [
+        966.5998289446409
+      ],
+      "target_scaler_scales": [
+        922.3281900663883
+      ],
+      "feature_importances": [
+        0.257434112740312,
+        0.03365117155407192,
+        0.2474385371149171,
+        0.030797043199331065,
+        0.4306791353913679
+      ],
+      "feature_importances_by_target": [
+        [
+          0.257434112740312,
+          0.03365117155407192,
+          0.2474385371149171,
+          0.030797043199331065,
+          0.4306791353913679
+        ]
+      ],
+      "trees": 1,
+      "grown_depth": [
+        17
+      ],
+      "leaves": [
+        13170
+      ]
+    },
+    "cpu_usage_percent_avg": {
+      "model": "decision_tree",
+      "library": "scikit-learn",
+      "max_depth": 24,
+      "min_samples_leaf": 2,
+      "min_samples_split": 5,
+      "ccp_alpha": 2.076948342576545e-07,
+      "random_state": 312,
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "cpu_usage_percent_avg"
+      ],
+      "target_scaler_means": [
+        80.50913953822104
+      ],
+      "target_scaler_scales": [
+        25.727737854132716
+      ],
+      "feature_importances": [
+        0.2765348033747733,
+        0.002427457311081591,
+        0.10415983181661706,
+        0.0332600856324474,
+        0.5836178218650807
+      ],
+      "feature_importances_by_target": [
+        [
+          0.2765348033747733,
+          0.002427457311081591,
+          0.10415983181661706,
+          0.0332600856324474,
+          0.5836178218650807
+        ]
+      ],
+      "trees": 1,
+      "grown_depth": [
+        23
+      ],
+      "leaves": [
+        1474
+      ]
+    },
+    "memory_usage_bytes_avg": {
+      "model": "decision_tree",
+      "library": "scikit-learn",
+      "max_depth": 29,
+      "min_samples_leaf": 1,
+      "min_samples_split": 2,
+      "ccp_alpha": 5.39441150408859e-07,
+      "random_state": 312,
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        373328418.41878355
+      ],
+      "target_scaler_scales": [
+        62697089.73892393
+      ],
+      "feature_importances": [
+        0.005085798650273208,
+        0.3731597143061198,
+        0.019282920905377195,
+        0.5438283367540893,
+        0.05864322938414055
+      ],
+      "feature_importances_by_target": [
+        [
+          0.005085798650273208,
+          0.3731597143061198,
+          0.019282920905377195,
+          0.5438283367540893,
+          0.05864322938414055
+        ]
+      ],
+      "trees": 1,
+      "grown_depth": [
+        25
+      ],
+      "leaves": [
+        652
+      ]
+    }
+  }
+}

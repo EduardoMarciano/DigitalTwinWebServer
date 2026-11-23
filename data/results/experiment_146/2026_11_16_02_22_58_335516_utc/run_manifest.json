@@ -1,0 +1,40 @@
+{
+  "experiment_id": "experiment_146",
+  "training_id": "2026_11_16_02_22_58_335516_utc",
+  "protocols": {
+    "regular": {
+      "claim": "error on a new execution of a configuration already seen",
+      "test_dataset_group": "regular_test"
+    },
+    "combinatorial_generalization": {
+      "claim": "error on a combination of factor levels never seen in training",
+      "test_dataset_group": "combinatorial_generalization_test"
+    },
+    "interpolation": {
+      "claim": "error on a factor level inside the range seen in training",
+      "test_dataset_group": "interpolation"
+    },
+    "extrapolation": {
+      "claim": "error on a factor level outside the range seen in training",
+      "test_dataset_group": "extrapolation"
+    }
+  },
+  "tuning_seconds_per_model_per_fold": 3600.0,
+  "processes": 64,
+  "memory_budget_gb": 300.0,
+  "dataset_rebuilt": false,
+  "models": [
+    "dummy",
+    "knn",
+    "gam",
+    "ridge",
+    "svr",
+    "mlp",
+    "decision_tree",
+    "random_forest",
+    "xgboost"
+  ],
+  "started_at": "2026-11-16T02:22:58.335784Z",
+  "finished_at": "2026-11-16T10:35:17.122865Z",
+  "status": "completed"
+}

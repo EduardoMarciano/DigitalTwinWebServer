@@ -1,0 +1,212 @@
+{
+  "model": "xgboost",
+  "selection": "per_target_validation_mape",
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "models_by_target": {
+    "upstream_response_time_ms_avg": {
+      "model": "xgboost",
+      "n_estimators": 915,
+      "max_depth": 12,
+      "learning_rate": 0.0691272822445263,
+      "subsample": 1.0,
+      "colsample_bytree": 1.0,
+      "reg_lambda": 0.4921075052400727,
+      "min_child_weight": 1.0474903306895724,
+      "objective": "reg:squarederror",
+      "tree_method": "hist",
+      "random_state": 312,
+      "n_jobs": 1,
+      "multi_strategy": "one_output_per_tree",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        862.6037728222578,
+        972.2104119151289,
+        81.078534650963,
+        375209390.20880806
+      ],
+      "target_scaler_scales": [
+        862.1835023269393,
+        920.2940582829846,
+        25.58444554935557,
+        62600142.61691923
+      ],
+      "feature_importances": [
+        0.26164594292640686,
+        0.09815621376037598,
+        0.2377268522977829,
+        0.25059744715690613,
+        0.15187348425388336
+      ]
+    },
+    "upstream_response_time_ms_p95": {
+      "model": "xgboost",
+      "n_estimators": 142,
+      "max_depth": 11,
+      "learning_rate": 0.09890365565407837,
+      "subsample": 1.0,
+      "colsample_bytree": 1.0,
+      "reg_lambda": 0.6147444046936651,
+      "min_child_weight": 7.845098544723929,
+      "objective": "reg:squarederror",
+      "tree_method": "hist",
+      "random_state": 312,
+      "n_jobs": 1,
+      "multi_strategy": "one_output_per_tree",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        862.6037728222578,
+        972.2104119151289,
+        81.078534650963,
+        375209390.20880806
+      ],
+      "target_scaler_scales": [
+        862.1835023269393,
+        920.2940582829846,
+        25.58444554935557,
+        62600142.61691923
+      ],
+      "feature_importances": [
+        0.2677181661128998,
+        0.10334081202745438,
+        0.28821370005607605,
+        0.23004759848117828,
+        0.11067972332239151
+      ]
+    },
+    "cpu_usage_percent_avg": {
+      "model": "xgboost",
+      "n_estimators": 1278,
+      "max_depth": 10,
+      "learning_rate": 0.009229346498386418,
+      "subsample": 1.0,
+      "colsample_bytree": 1.0,
+      "reg_lambda": 0.4266028129337648,
+      "min_child_weight": 28.852885161808434,
+      "objective": "reg:squarederror",
+      "tree_method": "hist",
+      "random_state": 312,
+      "n_jobs": 1,
+      "multi_strategy": "one_output_per_tree",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        862.6037728222578,
+        972.2104119151289,
+        81.078534650963,
+        375209390.20880806
+      ],
+      "target_scaler_scales": [
+        862.1835023269393,
+        920.2940582829846,
+        25.58444554935557,
+        62600142.61691923
+      ],
+      "feature_importances": [
+        0.2500164806842804,
+        0.10653563588857651,
+        0.33190250396728516,
+        0.2100590020418167,
+        0.10148639976978302
+      ]
+    },
+    "memory_usage_bytes_avg": {
+      "model": "xgboost",
+      "n_estimators": 290,
+      "max_depth": 10,
+      "learning_rate": 0.03704935645631852,
+      "subsample": 1.0,
+      "colsample_bytree": 1.0,
+      "reg_lambda": 13.64464742621043,
+      "min_child_weight": 4.054657971825456,
+      "objective": "reg:squarederror",
+      "tree_method": "hist",
+      "random_state": 312,
+      "n_jobs": 1,
+      "multi_strategy": "one_output_per_tree",
+      "feature_scaling": "none",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        862.6037728222578,
+        972.2104119151289,
+        81.078534650963,
+        375209390.20880806
+      ],
+      "target_scaler_scales": [
+        862.1835023269393,
+        920.2940582829846,
+        25.58444554935557,
+        62600142.61691923
+      ],
+      "feature_importances": [
+        0.2730652391910553,
+        0.11026690900325775,
+        0.25993454456329346,
+        0.2250221073627472,
+        0.1317111998796463
+      ]
+    }
+  }
+}

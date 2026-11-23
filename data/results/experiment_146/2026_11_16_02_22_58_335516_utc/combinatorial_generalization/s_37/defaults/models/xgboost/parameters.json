@@ -1,0 +1,50 @@
+{
+  "model": "xgboost",
+  "n_estimators": 200,
+  "max_depth": 6,
+  "learning_rate": 0.05,
+  "subsample": 1.0,
+  "colsample_bytree": 1.0,
+  "reg_lambda": 1.0,
+  "min_child_weight": 1.0,
+  "objective": "reg:squarederror",
+  "tree_method": "hist",
+  "random_state": 312,
+  "n_jobs": 1,
+  "multi_strategy": "one_output_per_tree",
+  "feature_scaling": "none",
+  "target_scaling": "standard_scaler",
+  "fitted_parameters": true,
+  "feature_names": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "users"
+  ],
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "target_scaler_means": [
+    844.8109010705829,
+    952.8911863293938,
+    80.79439007888443,
+    374457146.6121901
+  ],
+  "target_scaler_scales": [
+    857.7110264155958,
+    916.6624043738775,
+    25.86886025705217,
+    63035098.48826999
+  ],
+  "feature_importances": [
+    0.21440106630325317,
+    0.13052943348884583,
+    0.18050341308116913,
+    0.24472744762897491,
+    0.22983863949775696
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "model": "gam",
+  "library": "pygam",
+  "n_splines": 20,
+  "spline_order": 3,
+  "lam": 0.6,
+  "multi_strategy": "one_model_per_target",
+  "feature_scaling": "standard_scaler",
+  "target_scaling": "standard_scaler",
+  "fitted_parameters": true,
+  "feature_names": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "users"
+  ],
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "target_scaler_means": [
+    854.586501226141,
+    963.0549018591477,
+    80.42866920034996,
+    375058862.3880971
+  ],
+  "target_scaler_scales": [
+    863.734182754478,
+    922.387892168668,
+    25.767173306948806,
+    62746557.21667533
+  ],
+  "effective_degrees_of_freedom": [
+    25.743827183872654,
+    25.743827183872654,
+    25.743827183872654,
+    25.743827183872654
+  ],
+  "models": 4
+}

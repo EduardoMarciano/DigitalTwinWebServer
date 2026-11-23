@@ -1,0 +1,36 @@
+{
+  "model": "knn",
+  "library": "scikit-learn",
+  "n_neighbors": 5,
+  "weights": "distance",
+  "p": 2,
+  "feature_scaling": "standard_scaler",
+  "target_scaling": "standard_scaler",
+  "fitted_parameters": true,
+  "feature_names": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "users"
+  ],
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "target_scaler_means": [
+    840.8874148341312,
+    948.3533450825905,
+    80.37107584468374,
+    374463289.96108794
+  ],
+  "target_scaler_scales": [
+    853.295232858876,
+    911.775120677047,
+    25.78855191380874,
+    63033499.55334159
+  ],
+  "stored_samples": 28938
+}

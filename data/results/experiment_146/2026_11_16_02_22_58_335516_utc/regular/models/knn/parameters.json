@@ -1,0 +1,156 @@
+{
+  "model": "knn",
+  "selection": "per_target_validation_mape",
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "models_by_target": {
+    "upstream_response_time_ms_avg": {
+      "model": "knn",
+      "library": "scikit-learn",
+      "n_neighbors": 4,
+      "weights": "uniform",
+      "p": 1,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        852.031577982359,
+        960.2119341563799,
+        80.58576465145381,
+        374187540.2892904
+      ],
+      "target_scaler_scales": [
+        858.4693182029708,
+        916.5041271973475,
+        25.761636626829006,
+        62479552.9270451
+      ],
+      "stored_samples": 25272
+    },
+    "upstream_response_time_ms_p95": {
+      "model": "knn",
+      "library": "scikit-learn",
+      "n_neighbors": 4,
+      "weights": "uniform",
+      "p": 1,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        852.031577982359,
+        960.2119341563799,
+        80.58576465145381,
+        374187540.2892904
+      ],
+      "target_scaler_scales": [
+        858.4693182029708,
+        916.5041271973475,
+        25.761636626829006,
+        62479552.9270451
+      ],
+      "stored_samples": 25272
+    },
+    "cpu_usage_percent_avg": {
+      "model": "knn",
+      "library": "scikit-learn",
+      "n_neighbors": 6,
+      "weights": "distance",
+      "p": 3,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        852.031577982359,
+        960.2119341563799,
+        80.58576465145381,
+        374187540.2892904
+      ],
+      "target_scaler_scales": [
+        858.4693182029708,
+        916.5041271973475,
+        25.761636626829006,
+        62479552.9270451
+      ],
+      "stored_samples": 25272
+    },
+    "memory_usage_bytes_avg": {
+      "model": "knn",
+      "library": "scikit-learn",
+      "n_neighbors": 10,
+      "weights": "uniform",
+      "p": 1,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        852.031577982359,
+        960.2119341563799,
+        80.58576465145381,
+        374187540.2892904
+      ],
+      "target_scaler_scales": [
+        858.4693182029708,
+        916.5041271973475,
+        25.761636626829006,
+        62479552.9270451
+      ],
+      "stored_samples": 25272
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "protocol": "extrapolation",
+  "claim": "error on a factor level outside the range seen in training",
+  "test_group": "extrapolation",
+  "fold_count": 6,
+  "folds": [
+    "cpu_limit_cores=0.5",
+    "cpu_limit_cores=1.5",
+    "memory_limit_bytes=536870912",
+    "memory_limit_bytes=1073741824",
+    "replicas=1",
+    "replicas=3"
+  ],
+  "validation_assignment": "configuration:HELD_OUT_VALIDATION_ASSIGNMENT",
+  "tuning_seconds_per_model_per_fold": 3600.0,
+  "status": "completed"
+}

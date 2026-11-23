@@ -1,0 +1,895 @@
+{
+  "results": [
+    {
+      "model": "dummy",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 0.0020352760002424475,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 2095.3169213938913,
+          "mdape": 56.66335452685897,
+          "mae": 629.1235785608575,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 1211.6345245069583,
+          "mdape": 53.3544753377857,
+          "mae": 676.370900097038,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 57.96654702132167,
+          "mdape": 19.54256592513778,
+          "mae": 21.092437045830145,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 13.953467470487473,
+          "mdape": 12.555684579192596,
+          "mae": 53450487.00905029,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "dummy",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 0.0012250119980308227,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 2079.0092920933475,
+          "mdape": 57.28700397518126,
+          "mae": 630.0257306782811,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 1193.7705057617152,
+          "mdape": 53.62662074359155,
+          "mae": 676.8529547229797,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 58.69765876094744,
+          "mdape": 19.541194156266634,
+          "mae": 21.06265873922484,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 13.974335532223657,
+          "mdape": 12.587929487231515,
+          "mae": 53487389.8419865,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "dummy",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 0.0011417870009609032,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 1832.90235218247,
+          "mdape": 36.95006966495926,
+          "mae": 407.05636745691123,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 942.9302822963259,
+          "mdape": 35.35488538332764,
+          "mae": 437.8961853790864,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 39.48172849177082,
+          "mdape": 19.564225619391106,
+          "mae": 21.943744473443203,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 16.67299803638961,
+          "mdape": 14.063742234143824,
+          "mae": 52950152.99571381,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "knn",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3600.977970818003,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 7.020158744320993e-14,
+          "mdape": 0.0,
+          "mae": 1.4150451953090944e-14,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 10.458678458986384,
+          "mdape": 1.9399307139028235,
+          "mae": 27.079711797636325,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.105895101179807,
+          "mdape": 0.29861933559891257,
+          "mae": 0.5559211441566733,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.0,
+          "mdape": 0.0,
+          "mae": 0.0,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "knn",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3600.1533430830023,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 13.424170141548256,
+          "mdape": 1.7796442660730247,
+          "mae": 21.752265631233232,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 14.984501635806152,
+          "mdape": 2.5895146520145067,
+          "mae": 36.12867380261248,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.5420056027810172,
+          "mdape": 0.4075352597348806,
+          "mae": 0.7625168827956379,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.47873785721545614,
+          "mdape": 0.2358189831618285,
+          "mae": 1738137.525172997,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "knn",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3600.0453372830016,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 75.78978921112636,
+          "mdape": 9.560737053771438,
+          "mae": 84.1984012671587,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 46.79590452775353,
+          "mdape": 9.834165399025562,
+          "mae": 89.72632211538462,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 3.6527656359038225,
+          "mdape": 0.22538959183745585,
+          "mae": 2.7907965706228404,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.4934014222012498,
+          "mdape": 0.3182461806657838,
+          "mae": 1559432.51054135,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "gam",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3607.662599076002,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 817.609139309373,
+          "mdape": 27.540900459277943,
+          "mae": 270.2783687332635,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 452.3880978743977,
+          "mdape": 24.761183495075972,
+          "mae": 282.49957836128186,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 14.9436674772503,
+          "mdape": 7.384665255937174,
+          "mae": 8.118589591526824,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 6.6825332281043845,
+          "mdape": 7.556693323610026,
+          "mae": 24354653.598492004,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "gam",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3606.873596235999,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 805.5962995251364,
+          "mdape": 27.156662529363945,
+          "mae": 270.4067307607361,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 442.4344571610755,
+          "mdape": 24.879783017561444,
+          "mae": 282.1221850606059,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 14.709391051789542,
+          "mdape": 7.234564210187264,
+          "mae": 7.99328177132062,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 6.683537442514646,
+          "mdape": 7.533010890990022,
+          "mae": 24345736.026723206,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "gam",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3606.7641708240008,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 271.63571912765747,
+          "mdape": 14.007464354622337,
+          "mae": 100.44796321958064,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 122.15307325694798,
+          "mdape": 12.493381864078794,
+          "mae": 103.40018516868253,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 8.694092025754996,
+          "mdape": 2.4525913003872413,
+          "mae": 5.26471307216389,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 11.83642192732155,
+          "mdape": 11.533776551007975,
+          "mae": 38063910.90647517,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "ridge",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3600.010840218998,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 674.8330014422377,
+          "mdape": 33.475864168076846,
+          "mae": 281.60625556044226,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 395.7080442779656,
+          "mdape": 28.56630887800624,
+          "mae": 298.47278444905305,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 32.496857254891445,
+          "mdape": 14.212276710676932,
+          "mae": 13.605115355034197,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 6.917496410213303,
+          "mdape": 7.334943143094205,
+          "mae": 25461509.144117873,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "ridge",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3600.0039735390055,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 676.9252549834397,
+          "mdape": 34.34061637690054,
+          "mae": 283.57735709281286,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 391.71390084341465,
+          "mdape": 29.193108629725202,
+          "mae": 300.2400802036892,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 32.88966661380117,
+          "mdape": 14.07178002259448,
+          "mae": 13.629512898473939,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 6.94376683683588,
+          "mdape": 7.292911260463033,
+          "mae": 25530743.745136477,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "ridge",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3600.003306454997,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 220.6886362676724,
+          "mdape": 10.69776507362197,
+          "mae": 83.71707762630852,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 123.03641752581112,
+          "mdape": 9.249617418290573,
+          "mae": 81.85342266334568,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 26.45723115965322,
+          "mdape": 11.507230311516928,
+          "mae": 13.332834750477536,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 11.351475751905655,
+          "mdape": 11.031086266904929,
+          "mae": 36330322.59844168,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "svr",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 4232.741012905,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 59.04771155085402,
+          "mdape": 2.8560899364841714,
+          "mae": 26.067410187221565,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 36.958466714149175,
+          "mdape": 3.2923291293429475,
+          "mae": 38.41928759473243,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.3837005478675795,
+          "mdape": 0.6052923054581307,
+          "mae": 0.7902397495986841,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.5004524471033178,
+          "mdape": 0.3020035030910829,
+          "mae": 1812134.93903484,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "svr",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 4208.885795799999,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 63.20777207149011,
+          "mdape": 3.073032842367459,
+          "mae": 28.19213337987144,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 38.54115022405262,
+          "mdape": 3.386376318323369,
+          "mae": 39.77774201284532,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.5920359905334565,
+          "mdape": 0.6708087775043228,
+          "mae": 0.8906717709044246,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.5633600369638831,
+          "mdape": 0.31417415400914717,
+          "mae": 2028587.7045421107,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "svr",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 4205.635616034,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 1630.9381576291244,
+          "mdape": 29.957116150930204,
+          "mae": 350.6724615981542,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 827.0841466027256,
+          "mdape": 29.499863618835022,
+          "mae": 376.11575926569736,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 42.435222246861834,
+          "mdape": 27.371604550611245,
+          "mae": 27.40614219848147,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 11.740013729959923,
+          "mdape": 9.242066572861592,
+          "mae": 37086939.155445896,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "mlp",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3600.6490626329996,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 24.75312200477594,
+          "mdape": 3.0062010095443985,
+          "mae": 25.369056267082005,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 21.587414657463917,
+          "mdape": 3.7215018377116382,
+          "mae": 38.616180542956315,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.448664896697422,
+          "mdape": 0.4390257518352695,
+          "mae": 0.7361237178565124,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.5093879833413683,
+          "mdape": 0.3089610765162484,
+          "mae": 1852578.1112304446,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "mlp",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3600.319756647,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 28.201195210692838,
+          "mdape": 2.9272563281696726,
+          "mae": 26.310938305266067,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 23.220690015917985,
+          "mdape": 3.6747248935037953,
+          "mae": 39.429243117098174,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.576287267493243,
+          "mdape": 0.4454089374978499,
+          "mae": 0.7937262839827656,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.5504257287488693,
+          "mdape": 0.3089452805251794,
+          "mae": 2002063.8824458406,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "mlp",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3600.2872325199987,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 38.340520389919675,
+          "mdape": 4.956542175300978,
+          "mae": 33.781113980075446,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 31.696697456782505,
+          "mdape": 4.666982680935613,
+          "mae": 43.614970120791135,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.7856026519255614,
+          "mdape": 0.8560515982055936,
+          "mae": 1.0865636018506313,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.6215219819666151,
+          "mdape": 0.536370733660794,
+          "mae": 1983557.4582567764,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "decision_tree",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3600.0846602650017,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 1.9734528497539807,
+          "mdape": 0.2262825380373444,
+          "mae": 4.069452037912337,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 4.366860220707959,
+          "mdape": 1.1635672884454078,
+          "mae": 16.105073787959608,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 0.8710753062598077,
+          "mdape": 0.3106814851038675,
+          "mae": 0.4608580638125557,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.2848999749472905,
+          "mdape": 0.18985379550525205,
+          "mae": 1028295.2576444563,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "decision_tree",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3600.076420040001,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 9.488463364614375,
+          "mdape": 1.9321880701594387,
+          "mae": 24.21784262597392,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 10.563465409249236,
+          "mdape": 2.667644183773203,
+          "mae": 36.94433558549178,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.266931187111165,
+          "mdape": 0.35806349668105963,
+          "mae": 0.6893726681434413,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.40253217995074214,
+          "mdape": 0.22096059727827314,
+          "mae": 1466222.3625938816,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "decision_tree",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3600.0748808419994,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 16.155197026926935,
+          "mdape": 4.02504660805112,
+          "mae": 39.520664564531806,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 12.655780426157795,
+          "mdape": 3.8871127850281746,
+          "mae": 36.13900472414059,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 0.9447762706350056,
+          "mdape": 0.147976642246,
+          "mae": 0.5526080121481217,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.23636501420277284,
+          "mdape": 0.1806006684107204,
+          "mae": 761401.4015140372,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "random_forest",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3603.385734063,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 2.9380984205784983,
+          "mdape": 0.5798425008898827,
+          "mae": 7.121171072445829,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 3.5565469459993158,
+          "mdape": 0.8570263797214421,
+          "mae": 12.262229991706427,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 0.8117834406026553,
+          "mdape": 0.30062144395335055,
+          "mae": 0.45876472356441733,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.32898708479485506,
+          "mdape": 0.167342145882994,
+          "mae": 1203131.37359666,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "random_forest",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3601.8139511299996,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 9.913595320816869,
+          "mdape": 1.6654604431695332,
+          "mae": 21.217363189055074,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 11.08952152941125,
+          "mdape": 2.4154551825651094,
+          "mae": 34.05493916303817,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.2015921353483892,
+          "mdape": 0.3683830382824449,
+          "mae": 0.6548438991643402,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.4297488129690157,
+          "mdape": 0.21837988690222865,
+          "mae": 1562264.4863631777,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "random_forest",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3601.4171027049997,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 16.56411809760641,
+          "mdape": 3.3657779033867365,
+          "mae": 34.65694390187667,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 13.306775322149438,
+          "mdape": 3.897664668061312,
+          "mae": 34.92265344551279,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 0.805331281095619,
+          "mdape": 0.14591890608578728,
+          "mae": 0.4578140671017526,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.24076427383493196,
+          "mdape": 0.18749384143509423,
+          "mae": 772127.4288355865,
+          "positive_sample_count": 624
+        }
+      }
+    },
+    {
+      "model": "xgboost",
+      "dataset_group": "regular_train",
+      "status": "completed",
+      "sample_count": 28938,
+      "duration_seconds": 3679.720047390003,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 7.126453737761974,
+          "mdape": 1.1868110649480519,
+          "mae": 13.22355217534759,
+          "positive_sample_count": 28938
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 10.506564221803204,
+          "mdape": 2.0680166087965026,
+          "mae": 26.084472816757824,
+          "positive_sample_count": 28938
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.1233272634630211,
+          "mdape": 0.3333921222123003,
+          "mae": 0.58100362458351,
+          "positive_sample_count": 28938
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.3494183190074728,
+          "mdape": 0.17912866638307978,
+          "mae": 1278828.9197226255,
+          "positive_sample_count": 28938
+        }
+      }
+    },
+    {
+      "model": "xgboost",
+      "dataset_group": "regular_validation",
+      "status": "completed",
+      "sample_count": 4134,
+      "duration_seconds": 3657.732016224001,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 12.363557123427343,
+          "mdape": 1.9291918295847432,
+          "mae": 22.78995263970728,
+          "positive_sample_count": 4134
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 14.016438886275655,
+          "mdape": 2.655812325736913,
+          "mae": 34.86311398207652,
+          "positive_sample_count": 4134
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.3576451781551255,
+          "mdape": 0.3926033202649494,
+          "mae": 0.7035268237992264,
+          "positive_sample_count": 4134
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.43534883915914346,
+          "mdape": 0.22103758186518901,
+          "mae": 1582022.2838896953,
+          "positive_sample_count": 4134
+        }
+      }
+    },
+    {
+      "model": "xgboost",
+      "dataset_group": "combinatorial_generalization_test",
+      "status": "completed",
+      "sample_count": 624,
+      "duration_seconds": 3654.5366520650005,
+      "metrics_by_target": {
+        "upstream_response_time_ms_avg": {
+          "mape": 20.949946127232725,
+          "mdape": 3.9228067045497896,
+          "mae": 34.857124549551955,
+          "positive_sample_count": 624
+        },
+        "upstream_response_time_ms_p95": {
+          "mape": 20.327757049484802,
+          "mdape": 4.126843817759122,
+          "mae": 36.751708866999685,
+          "positive_sample_count": 624
+        },
+        "cpu_usage_percent_avg": {
+          "mape": 1.0349804511966227,
+          "mdape": 0.16339705646889932,
+          "mae": 0.5629745653049903,
+          "positive_sample_count": 624
+        },
+        "memory_usage_bytes_avg": {
+          "mape": 0.30359230133830345,
+          "mdape": 0.25293067783302586,
+          "mae": 965690.9333333328,
+          "positive_sample_count": 624
+        }
+      }
+    }
+  ]
+}

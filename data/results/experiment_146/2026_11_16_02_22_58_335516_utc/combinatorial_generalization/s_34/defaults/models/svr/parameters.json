@@ -1,0 +1,51 @@
+{
+  "model": "svr",
+  "kernel": "rbf",
+  "C": 1.0,
+  "epsilon": 0.1,
+  "gamma": "scale",
+  "tolerance": 0.001,
+  "max_iterations": 1000000,
+  "feature_scaling": "standard_scaler",
+  "target_scaling": "standard_scaler",
+  "multi_target_strategy": "one_svr_per_target",
+  "n_jobs": 1,
+  "fitted_parameters": true,
+  "feature_names": [
+    "cpu_limit_cores",
+    "memory_limit_bytes",
+    "replicas",
+    "cache_enabled",
+    "users"
+  ],
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "target_scaler_means": [
+    858.6769736451887,
+    968.0844391457603,
+    80.53415687531455,
+    375215835.6361721
+  ],
+  "target_scaler_scales": [
+    863.6719580279305,
+    922.1249393071096,
+    25.734826135142782,
+    62605255.61651026
+  ],
+  "support_vector_counts": [
+    3065,
+    5071,
+    9597,
+    3743
+  ],
+  "iterations_by_target": [
+    14035,
+    16649,
+    34030,
+    11360
+  ]
+}

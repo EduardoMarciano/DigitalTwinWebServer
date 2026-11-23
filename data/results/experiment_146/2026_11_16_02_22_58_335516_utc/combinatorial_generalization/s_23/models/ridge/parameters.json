@@ -1,0 +1,288 @@
+{
+  "model": "ridge",
+  "selection": "per_target_validation_mape",
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "models_by_target": {
+    "upstream_response_time_ms_avg": {
+      "model": "ridge",
+      "alpha": 8602.582929338938,
+      "fit_intercept": true,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        860.0504086983897,
+        968.3664835164836,
+        80.6201972433604,
+        374708980.9442377
+      ],
+      "target_scaler_scales": [
+        862.9975380462929,
+        921.505900693453,
+        25.663293172411283,
+        62929539.682206936
+      ],
+      "coefficients": [
+        [
+          -0.2863588567991181,
+          -0.07181783872937553,
+          -0.34359720753034917,
+          0.030616344379160075,
+          0.4930081752419351
+        ],
+        [
+          -0.307412886353383,
+          -0.06865257958501675,
+          -0.33162748486128846,
+          0.07023404954550112,
+          0.49163818796429065
+        ],
+        [
+          -0.37768082561669,
+          0.00227902886555761,
+          -0.08463201764312747,
+          0.07991883559204445,
+          0.42800364689153664
+        ],
+        [
+          -0.011943539477810034,
+          0.31159345865810667,
+          -0.07163609405341205,
+          0.5763282892278425,
+          0.15393002517556664
+        ]
+      ],
+      "intercepts": [
+        -7.283639295393577e-15,
+        -5.197998428002206e-16,
+        1.5156377392584547e-14,
+        -4.322264756973127e-14
+      ]
+    },
+    "upstream_response_time_ms_p95": {
+      "model": "ridge",
+      "alpha": 8132.743977991617,
+      "fit_intercept": true,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        860.0504086983897,
+        968.3664835164836,
+        80.6201972433604,
+        374708980.9442377
+      ],
+      "target_scaler_scales": [
+        862.9975380462929,
+        921.505900693453,
+        25.663293172411283,
+        62929539.682206936
+      ],
+      "coefficients": [
+        [
+          -0.2899891819765773,
+          -0.07263322136554158,
+          -0.3479192938611144,
+          0.030934846207364305,
+          0.49925089069621603
+        ],
+        [
+          -0.3113100500246098,
+          -0.06944082111405502,
+          -0.3357891835734596,
+          0.07105714579574543,
+          0.4978634216053823
+        ],
+        [
+          -0.3824684475400443,
+          0.002315612440125668,
+          -0.08568002423681803,
+          0.08090757410615115,
+          0.43342683851664976
+        ],
+        [
+          -0.012095218598391414,
+          0.3154296161138086,
+          -0.07249533953024759,
+          0.5835445153480258,
+          0.15587585994202177
+        ]
+      ],
+      "intercepts": [
+        -7.28618404942698e-15,
+        -5.209309279523665e-16,
+        1.5158721031587753e-14,
+        -4.318950310888603e-14
+      ]
+    },
+    "cpu_usage_percent_avg": {
+      "model": "ridge",
+      "alpha": 1.00007181538629e-06,
+      "fit_intercept": true,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        860.0504086983897,
+        968.3664835164836,
+        80.6201972433604,
+        374708980.9442377
+      ],
+      "target_scaler_scales": [
+        862.9975380462929,
+        921.505900693453,
+        25.663293172411283,
+        62929539.682206936
+      ],
+      "coefficients": [
+        [
+          -0.3715159951617075,
+          -0.09031208694583596,
+          -0.4447873689082199,
+          0.03761807976462127,
+          0.6393968293577884
+        ],
+        [
+          -0.3988288071444748,
+          -0.08659798200315019,
+          -0.4289954377416101,
+          0.08909106199368327,
+          0.6376160574202245
+        ],
+        [
+          -0.4899819673102557,
+          0.0031869881086088914,
+          -0.10905624105055073,
+          0.10295335507987577,
+          0.5551980866849198
+        ],
+        [
+          -0.015503238170850496,
+          0.4008305992151936,
+          -0.09146076945822992,
+          0.7450314727853855,
+          0.19953749531391635
+        ]
+      ],
+      "intercepts": [
+        -7.342174506322477e-15,
+        -5.454591334013103e-16,
+        1.5211121589714925e-14,
+        -4.244949008490741e-14
+      ]
+    },
+    "memory_usage_bytes_avg": {
+      "model": "ridge",
+      "alpha": 2365.865550881304,
+      "fit_intercept": true,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        860.0504086983897,
+        968.3664835164836,
+        80.6201972433604,
+        374708980.9442377
+      ],
+      "target_scaler_scales": [
+        862.9975380462929,
+        921.505900693453,
+        25.663293172411283,
+        62929539.682206936
+      ],
+      "coefficients": [
+        [
+          -0.34342880372298895,
+          -0.08435837017751732,
+          -0.4114557712040346,
+          0.03541745748102096,
+          0.5911247711619297
+        ],
+        [
+          -0.3686774089120985,
+          -0.08080493913181876,
+          -0.3969384604884524,
+          0.0829757509739551,
+          0.5894796502318465
+        ],
+        [
+          -0.4529425977806322,
+          0.0028760443855580593,
+          -0.10103700012592058,
+          0.0953924364141942,
+          0.5132500261913201
+        ],
+        [
+          -0.014328749911295261,
+          0.3715703572960991,
+          -0.08499870067128897,
+          0.6895189921543231,
+          0.18450323962553758
+        ]
+      ],
+      "intercepts": [
+        -7.323135097582915e-15,
+        -5.371973899150779e-16,
+        1.5193118624441432e-14,
+        -4.2703504682919483e-14
+      ]
+    }
+  }
+}

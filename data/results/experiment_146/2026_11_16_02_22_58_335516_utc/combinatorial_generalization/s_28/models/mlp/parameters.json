@@ -1,0 +1,234 @@
+{
+  "model": "mlp",
+  "selection": "per_target_validation_mape",
+  "target_names": [
+    "upstream_response_time_ms_avg",
+    "upstream_response_time_ms_p95",
+    "cpu_usage_percent_avg",
+    "memory_usage_bytes_avg"
+  ],
+  "models_by_target": {
+    "upstream_response_time_ms_avg": {
+      "model": "mlp",
+      "library": "scikit-learn",
+      "backend": "scikit-learn",
+      "hidden_layer_sizes": [
+        64,
+        32,
+        16,
+        8
+      ],
+      "activation": "tanh",
+      "solver": "adam",
+      "learning_rate": 0.00184743326581169,
+      "alpha": 0.0004714942808045942,
+      "epochs": 400,
+      "batch_size": 238,
+      "early_stopping_patience": 15,
+      "early_stopping_monitor": "mean_validation_mape",
+      "early_stopping_tolerance": 0.0001,
+      "early_stopping_tolerance_unit": "percentage_points",
+      "random_state": 312,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        858.6998759979716,
+        968.1115090883964,
+        80.52878126904378,
+        375206705.6241464
+      ],
+      "target_scaler_scales": [
+        863.6772701420977,
+        922.1340353394464,
+        25.747382422988572,
+        62613497.17011472
+      ],
+      "epochs_ran": 400,
+      "best_epoch": 400,
+      "best_validation_error": 14.769951987879564,
+      "stopped_early": false,
+      "stopped_by_deadline": false,
+      "trainable_parameters": 3164
+    },
+    "upstream_response_time_ms_p95": {
+      "model": "mlp",
+      "library": "scikit-learn",
+      "backend": "scikit-learn",
+      "hidden_layer_sizes": [
+        256,
+        128,
+        64
+      ],
+      "activation": "relu",
+      "solver": "adam",
+      "learning_rate": 1.946343395125193e-05,
+      "alpha": 0.0005102565209809159,
+      "epochs": 400,
+      "batch_size": 124,
+      "early_stopping_patience": 15,
+      "early_stopping_monitor": "mean_validation_mape",
+      "early_stopping_tolerance": 0.0001,
+      "early_stopping_tolerance_unit": "percentage_points",
+      "random_state": 312,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        858.6998759979716,
+        968.1115090883964,
+        80.52878126904378,
+        375206705.6241464
+      ],
+      "target_scaler_scales": [
+        863.6772701420977,
+        922.1340353394464,
+        25.747382422988572,
+        62613497.17011472
+      ],
+      "epochs_ran": 400,
+      "best_epoch": 400,
+      "best_validation_error": 14.349166260374249,
+      "stopped_early": false,
+      "stopped_by_deadline": false,
+      "trainable_parameters": 42948
+    },
+    "cpu_usage_percent_avg": {
+      "model": "mlp",
+      "library": "scikit-learn",
+      "backend": "scikit-learn",
+      "hidden_layer_sizes": [
+        256,
+        128,
+        64
+      ],
+      "activation": "relu",
+      "solver": "adam",
+      "learning_rate": 1.946343395125193e-05,
+      "alpha": 0.0005102565209809159,
+      "epochs": 400,
+      "batch_size": 124,
+      "early_stopping_patience": 15,
+      "early_stopping_monitor": "mean_validation_mape",
+      "early_stopping_tolerance": 0.0001,
+      "early_stopping_tolerance_unit": "percentage_points",
+      "random_state": 312,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        858.6998759979716,
+        968.1115090883964,
+        80.52878126904378,
+        375206705.6241464
+      ],
+      "target_scaler_scales": [
+        863.6772701420977,
+        922.1340353394464,
+        25.747382422988572,
+        62613497.17011472
+      ],
+      "epochs_ran": 400,
+      "best_epoch": 400,
+      "best_validation_error": 14.349166260374249,
+      "stopped_early": false,
+      "stopped_by_deadline": false,
+      "trainable_parameters": 42948
+    },
+    "memory_usage_bytes_avg": {
+      "model": "mlp",
+      "library": "scikit-learn",
+      "backend": "scikit-learn",
+      "hidden_layer_sizes": [
+        128,
+        64,
+        32,
+        16
+      ],
+      "activation": "tanh",
+      "solver": "adam",
+      "learning_rate": 0.0004940829707752432,
+      "alpha": 0.0019741040414274907,
+      "epochs": 400,
+      "batch_size": 204,
+      "early_stopping_patience": 15,
+      "early_stopping_monitor": "mean_validation_mape",
+      "early_stopping_tolerance": 0.0001,
+      "early_stopping_tolerance_unit": "percentage_points",
+      "random_state": 312,
+      "feature_scaling": "standard_scaler",
+      "target_scaling": "standard_scaler",
+      "fitted_parameters": true,
+      "feature_names": [
+        "cpu_limit_cores",
+        "memory_limit_bytes",
+        "replicas",
+        "cache_enabled",
+        "users"
+      ],
+      "target_names": [
+        "upstream_response_time_ms_avg",
+        "upstream_response_time_ms_p95",
+        "cpu_usage_percent_avg",
+        "memory_usage_bytes_avg"
+      ],
+      "target_scaler_means": [
+        858.6998759979716,
+        968.1115090883964,
+        80.52878126904378,
+        375206705.6241464
+      ],
+      "target_scaler_scales": [
+        863.6772701420977,
+        922.1340353394464,
+        25.747382422988572,
+        62613497.17011472
+      ],
+      "epochs_ran": 400,
+      "best_epoch": 400,
+      "best_validation_error": 19.147240911218763,
+      "stopped_early": false,
+      "stopped_by_deadline": false,
+      "trainable_parameters": 11700
+    }
+  }
+}
